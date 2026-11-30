@@ -77,8 +77,11 @@ Runtime identities are SHA-256 or HMAC-SHA-256 digests. Raw client addresses,
 repository names, API keys, source archives, and scan reports are not stored in
 the rate-limit table. When report caching is enabled, Neon stores a validated
 successful report keyed by a repository digest, immutable commit, selected
-project path, and scanner contract versions. Source files and archives are
-never cached. Expired windows and cache rows are removed in bounded batches
+project path, and scanner contract versions. The cache is read right after
+the repository's publicness and commit are resolved. If the project path is
+explicit, or the root app that automatic selection always prefers is cached,
+a hit is served without downloading the GitHub tree. Source files and
+archives are never cached. Expired windows and cache rows are removed in bounded batches
 during normal traffic.
 
 Async dispatch uses Vercel Queues topic `shadscan-scans`, configured by the

@@ -15,7 +15,10 @@ import {
   materializeResolvedGitHubSource,
   resolvePublicGitHubSource,
 } from "../shadscan-api/github-source";
-import { discoverGitHubProjectCandidates } from "../shadscan-api/github-tree";
+import {
+  discoverGitHubProjectCandidates,
+  type GitHubTreeEntry,
+} from "../shadscan-api/github-tree";
 import { runHostedScan } from "../shadscan-api/run-hosted-scan";
 import { getWebAsyncConfig, type WebAsyncConfig } from "./async-config";
 import {
@@ -134,6 +137,86 @@ const resolveProjectSelection = (
   );
 };
 
+interface ScanCacheLookup {
+  cacheConfig: ScanCacheConfig;
+  commitSha: string;
+  readCache: typeof readScanCacheFailOpen;
+  repository: NormalizedGitHubRepository;
+  signal: AbortSignal;
+}
+
+const createWebScanCacheIdentity = (
+  lookup: ScanCacheLookup,
+  projectPath: string
+): ScanCacheIdentity => ({
+  commitSha: lookup.commitSha,
+  projectPath,
+  repositoryKey: lookup.repository.repositoryKey,
+});
+
+const readCachedScanState = async (
+  lookup: ScanCacheLookup,
+  projectPath: string
+): Promise<WebScanCompleteState | undefined> => {
+  const cachedResult = await lookup.readCache(
+    lookup.cacheConfig,
+    createWebScanCacheIdentity(lookup, projectPath)
+  );
+  lookup.signal.throwIfAborted();
+  if (cachedResult?.scan.resolvedRevision !== lookup.commitSha) {
+    return;
+  }
+  return WebScanCompleteStateSchema.parse({
+    projectPath,
+    repository: lookup.repository.repository,
+    repositoryUrl: lookup.repository.repositoryUrl,
+    result: cachedResult,
+    status: "complete",
+  });
+};
+
+type ProjectResolution =
+  | { kind: "done"; state: WebProjectSelectionState | WebScanCompleteState }
+  | { kind: "selected"; projectPath: string; treeEntries: GitHubTreeEntry[] };
+
+const resolveCachedOrSelectedProject = async (
+  cacheLookup: ScanCacheLookup,
+  loadSelectionTree: () => Promise<GitHubTreeEntry[]>
+): Promise<ProjectResolution> => {
+  const { repository } = cacheLookup;
+  // An explicit project path, or the root path that automatic selection
+  // always prefers, is known before the tree. Only a successful scan of a
+  // discovered project at this immutable commit can populate that key, so a
+  // hit skips the recursive tree download without changing selection.
+  const precheckedProjectPath = repository.projectPath ?? ".";
+  const precheckedState = await readCachedScanState(
+    cacheLookup,
+    precheckedProjectPath
+  );
+  if (precheckedState) {
+    return { kind: "done", state: precheckedState };
+  }
+
+  const treeEntries = await loadSelectionTree();
+  const projectSelection = resolveProjectSelection(
+    discoverGitHubProjectCandidates(treeEntries),
+    repository
+  );
+  if (typeof projectSelection !== "string") {
+    return { kind: "done", state: projectSelection };
+  }
+  if (projectSelection !== precheckedProjectPath) {
+    const cachedState = await readCachedScanState(
+      cacheLookup,
+      projectSelection
+    );
+    if (cachedState) {
+      return { kind: "done", state: cachedState };
+    }
+  }
+  return { kind: "selected", projectPath: projectSelection, treeEntries };
+};
+
 const enforceAsyncScanRateLimit = async (
   isAsync: boolean,
   enforceRateLimit: (input: WebRateLimitInput) => Promise<unknown> | unknown,
@@ -175,38 +258,32 @@ const executeWebRepositoryScan = async (
         dependencies.fetchImplementation,
         signal
       );
-      const loadTree = dependencies.loadTree ?? loadGitHubRepositoryTree;
-      const treeEntries = await loadTree(
-        repository.repository,
-        resolvedSource.commitSha,
-        sourceConfig.limits.maxRawEntries,
-        dependencies.fetchImplementation,
-        signal
-      );
-      const projects = discoverGitHubProjectCandidates(treeEntries);
-      const projectSelection = resolveProjectSelection(projects, repository);
-      if (typeof projectSelection !== "string") {
-        return projectSelection;
-      }
-      const projectPath = projectSelection;
-
-      const cacheConfig = dependencies.cacheConfig ?? getScanCacheConfig();
-      const cacheIdentity: ScanCacheIdentity = {
+      const cacheLookup: ScanCacheLookup = {
+        cacheConfig: dependencies.cacheConfig ?? getScanCacheConfig(),
         commitSha: resolvedSource.commitSha,
-        projectPath,
-        repositoryKey: repository.repositoryKey,
+        readCache: dependencies.readCache ?? readScanCacheFailOpen,
+        repository,
+        signal,
       };
-      const readCache = dependencies.readCache ?? readScanCacheFailOpen;
-      const cachedResult = await readCache(cacheConfig, cacheIdentity);
-      if (cachedResult?.scan.resolvedRevision === resolvedSource.commitSha) {
-        return WebScanCompleteStateSchema.parse({
-          projectPath,
-          repository: repository.repository,
-          repositoryUrl: repository.repositoryUrl,
-          result: cachedResult,
-          status: "complete",
-        });
+      const loadTree = dependencies.loadTree ?? loadGitHubRepositoryTree;
+      const resolution = await resolveCachedOrSelectedProject(cacheLookup, () =>
+        loadTree(
+          repository.repository,
+          resolvedSource.commitSha,
+          sourceConfig.limits.maxRawEntries,
+          dependencies.fetchImplementation,
+          signal
+        )
+      );
+      if (resolution.kind === "done") {
+        return resolution.state;
       }
+      const { projectPath, treeEntries } = resolution;
+      const { cacheConfig } = cacheLookup;
+      const cacheIdentity = createWebScanCacheIdentity(
+        cacheLookup,
+        projectPath
+      );
 
       const asyncConfig = dependencies.asyncConfig ?? getWebAsyncConfig();
       const classifyWorkload =

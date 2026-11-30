@@ -254,9 +254,119 @@ describe("executeWebRepositoryScan", () => {
       }
     );
     expect(dependencies.enforceRateLimit).not.toHaveBeenCalled();
+    expect(dependencies.resolveSource).toHaveBeenCalledOnce();
+    expect(dependencies.loadTree).not.toHaveBeenCalled();
+    expect(readCache).toHaveBeenCalledOnce();
 
     activeOperation.resolve();
     await activeRun;
+  });
+
+  it("serves an explicit project-path cache hit before loading the tree", async () => {
+    const dependencies = createDiscoveryDependencies();
+    const readCache = vi.fn(() =>
+      Promise.resolve(WEB_SCAN_COMPLETE_FIXTURE.result)
+    );
+
+    const result = await executeWebRepositoryScan(
+      {
+        clientAddress: "203.0.113.4",
+        projectPath: "apps/web",
+        repositoryInput: "acme/monorepo",
+      },
+      {
+        ...dependencies,
+        cacheConfig: { enabled: true, ttlSeconds: 3600 },
+        readCache,
+      }
+    );
+
+    expect(result).toMatchObject({
+      projectPath: "apps/web",
+      repository: "acme/monorepo",
+      status: "complete",
+    });
+    expect(readCache).toHaveBeenCalledExactlyOnceWith(
+      { enabled: true, ttlSeconds: 3600 },
+      {
+        commitSha: COMMIT_SHA,
+        projectPath: "apps/web",
+        repositoryKey: "acme/monorepo",
+      }
+    );
+    expect(dependencies.loadTree).not.toHaveBeenCalled();
+    expect(dependencies.enforceRateLimit).not.toHaveBeenCalled();
+  });
+
+  it("reads the cache after tree selection when one nested app is auto-selected", async () => {
+    const dependencies = createDiscoveryDependencies([
+      blob("package.json"),
+      blob("pnpm-workspace.yaml"),
+      blob("apps/web/package.json"),
+      blob("apps/web/src/main.tsx"),
+    ]);
+    const readCache = vi.fn(
+      (_config: unknown, identity: { projectPath: string }) =>
+        Promise.resolve(
+          identity.projectPath === "apps/web"
+            ? WEB_SCAN_COMPLETE_FIXTURE.result
+            : undefined
+        )
+    );
+
+    const result = await executeWebRepositoryScan(
+      {
+        clientAddress: "203.0.113.4",
+        repositoryInput: "acme/monorepo",
+      },
+      {
+        ...dependencies,
+        cacheConfig: { enabled: true, ttlSeconds: 3600 },
+        readCache,
+      }
+    );
+
+    expect(result).toMatchObject({
+      projectPath: "apps/web",
+      status: "complete",
+    });
+    expect(readCache.mock.calls.map(([, identity]) => identity)).toEqual([
+      {
+        commitSha: COMMIT_SHA,
+        projectPath: ".",
+        repositoryKey: "acme/monorepo",
+      },
+      {
+        commitSha: COMMIT_SHA,
+        projectPath: "apps/web",
+        repositoryKey: "acme/monorepo",
+      },
+    ]);
+    expect(dependencies.loadTree).toHaveBeenCalledOnce();
+    expect(dependencies.enforceRateLimit).not.toHaveBeenCalled();
+  });
+
+  it("validates an explicit project path against the tree on a cache miss", async () => {
+    const dependencies = createDiscoveryDependencies();
+    const readCache = vi.fn(() => Promise.resolve(undefined));
+
+    await expect(
+      executeWebRepositoryScan(
+        {
+          clientAddress: "203.0.113.4",
+          projectPath: "apps/missing",
+          repositoryInput: "acme/widget",
+        },
+        {
+          ...dependencies,
+          cacheConfig: { enabled: true, ttlSeconds: 3600 },
+          readCache,
+        }
+      )
+    ).rejects.toMatchObject({ code: "PROJECT_DISCOVERY_FAILED" });
+    expect(readCache).toHaveBeenCalledOnce();
+    expect(dependencies.loadTree).toHaveBeenCalledOnce();
+    expect(dependencies.enforceRateLimit).not.toHaveBeenCalled();
   });
 
   it("dispatches only a hard-bounded project above the async soft threshold", async () => {
