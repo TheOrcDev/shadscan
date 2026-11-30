@@ -170,6 +170,58 @@ describe("runAudit", () => {
     expect(JSON.stringify(report)).not.toContain(rootDir);
   });
 
+  it("fails the scan when shared project preparation fails", async () => {
+    const rootDir = await createReactFixture();
+    let ruleRan = false;
+    const preparationError = new RangeError("Maximum call stack size exceeded");
+
+    await expect(
+      runAudit(rootDir, {
+        prepareProject: () => Promise.reject(preparationError),
+        rules: [
+          createRule({
+            id: "passing-rule",
+            run: () => {
+              ruleRan = true;
+              return { status: "pass" };
+            },
+          }),
+        ],
+      })
+    ).rejects.toBe(preparationError);
+    expect(ruleRan).toBe(false);
+  });
+
+  it("prepares the project once before any rule runs", async () => {
+    const rootDir = await createReactFixture();
+    const events: string[] = [];
+
+    await runAudit(rootDir, {
+      prepareProject: () => {
+        events.push("prepare");
+        return Promise.resolve();
+      },
+      rules: [
+        createRule({
+          id: "first-rule",
+          run: () => {
+            events.push("first-rule");
+            return { status: "pass" };
+          },
+        }),
+        createRule({
+          id: "second-rule",
+          run: () => {
+            events.push("second-rule");
+            return { status: "pass" };
+          },
+        }),
+      ],
+    });
+
+    expect(events).toEqual(["prepare", "first-rule", "second-rule"]);
+  });
+
   it("does not degrade coverage-sensitive rules that run after a failed rule", async () => {
     const fixture = await createRuleFixture();
     tempDirs.push(fixture.rootDir);
