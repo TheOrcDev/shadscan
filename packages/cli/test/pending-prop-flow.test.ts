@@ -156,6 +156,106 @@ export function Home() {
     expect(await getStatus(rootDir)).toBe("pass");
   });
 
+  // Issue #93: an identifier parameter binds the prop as `props.isPending`,
+  // which must still be followed into the next component.
+  it("follows a prop read from a non-destructured props parameter", async () => {
+    const rootDir = await createFixture();
+    await writeBaseProject(rootDir);
+    await writeFixtureFile(
+      rootDir,
+      "src/routes/index.tsx",
+      `import { SaveForm } from "@/components/save-form";
+import { useMutation } from "@/lib/use-mutation";
+
+export function Home() {
+  const save = useMutation();
+
+  return <SaveForm isPending={save.isPending} onSubmit={() => save.mutate()} />;
+}
+`
+    );
+    await writeFixtureFile(
+      rootDir,
+      "src/components/save-form.tsx",
+      `import { SubmitRow } from "@/components/submit-row";
+
+export function SaveForm(props: { isPending: boolean; onSubmit: () => void }) {
+  return (
+    <form onSubmit={props.onSubmit}>
+      <SubmitRow busy={props.isPending} />
+    </form>
+  );
+}
+`
+    );
+    await writeFixtureFile(
+      rootDir,
+      "src/components/submit-row.tsx",
+      `import { Spinner } from "@/components/spinner";
+
+export function SubmitRow({ busy }) {
+  return (
+    <button disabled={busy} type="submit">
+      {busy ? <Spinner /> : "Save"}
+    </button>
+  );
+}
+`
+    );
+
+    expect(await getStatus(rootDir)).toBe("pass");
+  });
+
+  it("does not follow a same-named property on another object", async () => {
+    const rootDir = await createFixture();
+    await writeBaseProject(rootDir);
+    await writeFixtureFile(
+      rootDir,
+      "src/routes/index.tsx",
+      `import { SaveForm } from "@/components/save-form";
+import { useMutation } from "@/lib/use-mutation";
+
+export function Home() {
+  const save = useMutation();
+
+  return <SaveForm isPending={save.isPending} onSubmit={() => save.mutate()} />;
+}
+`
+    );
+    await writeFixtureFile(
+      rootDir,
+      "src/components/save-form.tsx",
+      `import { SubmitRow } from "@/components/submit-row";
+
+export function SaveForm(props: { isPending: boolean; onSubmit: () => void }) {
+  const other = { isPending: false };
+
+  return (
+    <form onSubmit={props.onSubmit}>
+      <SubmitRow busy={other.isPending} />
+    </form>
+  );
+}
+`
+    );
+    await writeFixtureFile(
+      rootDir,
+      "src/components/submit-row.tsx",
+      `import { Spinner } from "@/components/spinner";
+
+export function SubmitRow({ busy }) {
+  return (
+    <button disabled={busy} type="submit">
+      {busy ? <Spinner /> : "Save"}
+    </button>
+  );
+}
+`
+    );
+
+    expect(await getStatus(rootDir)).toBe("fail");
+  });
+
   it("fails when the receiving component never disables the trigger", async () => {
     const rootDir = await createFixture();
     await writeBaseProject(rootDir);
