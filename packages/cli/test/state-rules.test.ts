@@ -208,6 +208,103 @@ describe("state rules", () => {
     }
   });
 
+  it("requires collection-shaped use of query data", async () => {
+    const fixture = await createRuleFixture();
+
+    try {
+      await fixture.write(
+        "src/profile.tsx",
+        'export function Profile() { const { data: user } = useQuery({ queryKey: ["me"], queryFn: fetchMe }); return <Card>{user?.name}</Card>; }'
+      );
+      await fixture.write(
+        "src/settings.tsx",
+        'export function Settings() { const settings = useQuery({ queryKey: ["settings"] }); return <p>{settings.data?.theme.length}</p>; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, emptyStatePresentRule)).status
+      ).toBe("not-applicable");
+
+      const listScenarios = [
+        'const { data: posts } = useQuery({ queryKey: ["posts"] }); return <ul>{posts?.map((post) => <li key={post.id}>{post.title}</li>)}</ul>;',
+        'const query = useQuery({ queryKey: ["posts"] }); const rows = query.data?.filter(isVisible) ?? []; return <PostTable rows={rows} />;',
+        "const { data } = api.post.all.useQuery(); return <p>{data.length} posts</p>;",
+        'const { data } = useInfiniteQuery({ queryKey: ["feed"] }); return <Feed pages={data?.pages} />;',
+      ];
+
+      for (const scenario of listScenarios) {
+        await fixture.write(
+          "src/posts.tsx",
+          `export function Posts() { ${scenario} }`
+        );
+        const finding = await runRule(fixture.rootDir, emptyStatePresentRule);
+        expect(finding.status, scenario).toBe("fail");
+        expect(finding.evidence[0]?.filePath, scenario).toBe("src/posts.tsx");
+      }
+
+      await fixture.write(
+        "src/posts.tsx",
+        'export function Posts() { const { data: posts = [] } = useQuery({ queryKey: ["posts"] }); if (posts.length === 0) return <Empty>No posts yet</Empty>; return <ul>{posts.map((post) => <li key={post.id}>{post.title}</li>)}</ul>; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, emptyStatePresentRule)).status
+      ).toBe("pass");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  it("recognizes common collection names and their empty states", async () => {
+    for (const name of ["items", "posts", "tasks", "products", "todos"]) {
+      const fixture = await createRuleFixture();
+
+      try {
+        await fixture.write(
+          "src/list.tsx",
+          `export function List({ ${name} }) { return <ul>{${name}.map((entry) => <li key={entry.id}>{entry.label}</li>)}</ul>; }`
+        );
+        expect(
+          (await runRule(fixture.rootDir, emptyStatePresentRule)).status,
+          name
+        ).toBe("fail");
+
+        await fixture.write(
+          "src/list.tsx",
+          `export function List({ ${name} }) { if (!${name}.length) return <p>No ${name} yet</p>; return <ul>{${name}.map((entry) => <li key={entry.id}>{entry.label}</li>)}</ul>; }`
+        );
+        expect(
+          (await runRule(fixture.rootDir, emptyStatePresentRule)).status,
+          name
+        ).toBe("pass");
+      } finally {
+        await fixture.cleanup();
+      }
+    }
+  });
+
+  it("ignores collections mapped into navigation and menu containers", async () => {
+    const fixture = await createRuleFixture();
+
+    try {
+      await fixture.write(
+        "src/nav-main.tsx",
+        "export function NavMain({ items }) { return <SidebarGroup><SidebarMenu>{items.map((item) => <SidebarMenuItem key={item.title}><a href={item.url}>{item.title}</a></SidebarMenuItem>)}</SidebarMenu></SidebarGroup>; }"
+      );
+      await fixture.write(
+        "src/project-switcher.tsx",
+        "export function ProjectSwitcher({ projects }) { return <DropdownMenu><DropdownMenuContent>{projects.map((project) => <DropdownMenuItem key={project.id}>{project.name}</DropdownMenuItem>)}</DropdownMenuContent></DropdownMenu>; }"
+      );
+      await fixture.write(
+        "src/faq.tsx",
+        'export function Faq({ items }) { return <Accordion type="single">{items.map((item) => <AccordionItem key={item.q} value={item.q}>{item.a}</AccordionItem>)}</Accordion>; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, emptyStatePresentRule)).status
+      ).toBe("not-applicable");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
   it("ignores collection transforms outside UI source files", async () => {
     const fixture = await createRuleFixture();
 
