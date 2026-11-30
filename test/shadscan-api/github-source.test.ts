@@ -37,6 +37,55 @@ const createEntry = (
   type,
 });
 
+const getSubtreeName = (index: number): string =>
+  `pkg-${index.toString().padStart(2, "0")}`;
+
+const getSubtreeSha = (index: number): string =>
+  (index + 1).toString(16).padStart(40, "a");
+
+// A truncated recursive tree whose root lists `subtreeCount` directories.
+// `respondToSubtree` answers each non-recursive subtree request.
+const createWideTreeFetch = (
+  subtreeCount: number,
+  respondToSubtree: (
+    index: number,
+    sha: string,
+    signal?: AbortSignal | null
+  ) => Promise<Response>
+) => {
+  const subtreeIndexes = new Map(
+    Array.from({ length: subtreeCount }, (_, index) => [
+      getSubtreeSha(index),
+      index,
+    ])
+  );
+  return vi.fn<typeof fetch>((input, init) => {
+    const url = getFetchUrl(input);
+    if (url.endsWith(`/git/trees/${COMMIT_SHA}?recursive=1`)) {
+      return Promise.resolve(
+        Response.json({ sha: COMMIT_SHA, tree: [], truncated: true })
+      );
+    }
+    if (url.endsWith(`/git/trees/${COMMIT_SHA}`)) {
+      return Promise.resolve(
+        Response.json({
+          sha: COMMIT_SHA,
+          tree: Array.from({ length: subtreeCount }, (_, index) =>
+            createEntry(getSubtreeName(index), getSubtreeSha(index), "tree")
+          ),
+          truncated: false,
+        })
+      );
+    }
+    const sha = url.split("/").at(-1) ?? "";
+    const index = subtreeIndexes.get(sha);
+    if (index === undefined) {
+      throw new Error(`Unexpected GitHub request: ${url}`);
+    }
+    return respondToSubtree(index, sha, init?.signal);
+  });
+};
+
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -237,6 +286,116 @@ describe("GitHub source acquisition", () => {
       "package.json",
     ]);
     expect(fetchImplementation).toHaveBeenCalledTimes(5);
+  });
+
+  it("expands truncated subtrees concurrently in deterministic order", async () => {
+    const subtreeCount = 12;
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const fetchImplementation = createWideTreeFetch(
+      subtreeCount,
+      async (index, sha) => {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        // Later subtrees answer first to prove ordering is independent of
+        // response order.
+        await new Promise((resolve) =>
+          setTimeout(resolve, (subtreeCount - index) * 2)
+        );
+        inFlight -= 1;
+        return Response.json({
+          sha,
+          tree: [createEntry("index.ts", sha, "blob", 10)],
+          truncated: false,
+        });
+      }
+    );
+
+    const entries = await loadGitHubRepositoryTree(
+      "acme/wide",
+      COMMIT_SHA,
+      100,
+      fetchImplementation
+    );
+
+    expect(maxInFlight).toBe(6);
+    expect(entries.map((entry) => entry.path)).toEqual(
+      Array.from({ length: subtreeCount }, (_, index) => [
+        getSubtreeName(index),
+        `${getSubtreeName(index)}/index.ts`,
+      ]).flat()
+    );
+    expect(fetchImplementation).toHaveBeenCalledTimes(subtreeCount + 2);
+  });
+
+  it("keeps the subtree request budget and checks it before fetching a level", async () => {
+    const leafResponse = (_index: number, sha: string) =>
+      Promise.resolve(Response.json({ sha, tree: [], truncated: false }));
+    const withinBudget = createWideTreeFetch(98, leafResponse);
+    const overBudget = createWideTreeFetch(99, leafResponse);
+
+    await expect(
+      loadGitHubRepositoryTree("acme/wide", COMMIT_SHA, 1000, withinBudget)
+    ).resolves.toHaveLength(98);
+    expect(withinBudget).toHaveBeenCalledTimes(100);
+
+    await expect(
+      loadGitHubRepositoryTree("acme/wide", COMMIT_SHA, 1000, overBudget)
+    ).rejects.toMatchObject({ code: "GITHUB_TREE_TOO_LARGE" });
+    expect(overBudget).toHaveBeenCalledTimes(2);
+  });
+
+  it("cancels in-flight subtree requests when one subtree fails", async () => {
+    const abortedSubtrees: number[] = [];
+    const fetchImplementation = createWideTreeFetch(
+      6,
+      (index, _sha, signal) => {
+        if (index === 0) {
+          return Promise.resolve(new Response("unavailable", { status: 500 }));
+        }
+        return new Promise<Response>((_resolve, reject) => {
+          signal?.addEventListener(
+            "abort",
+            () => {
+              abortedSubtrees.push(index);
+              reject(signal.reason);
+            },
+            { once: true }
+          );
+        });
+      }
+    );
+
+    await expect(
+      loadGitHubRepositoryTree(
+        "acme/wide",
+        COMMIT_SHA,
+        100,
+        fetchImplementation
+      )
+    ).rejects.toMatchObject({ code: "GITHUB_UPSTREAM_ERROR" });
+    expect(abortedSubtrees.sort()).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("reports the first expanded entry beyond the limit regardless of response order", async () => {
+    const fetchImplementation = createWideTreeFetch(4, (_index, sha) =>
+      Promise.resolve(
+        Response.json({
+          sha,
+          tree: ["a.ts", "b.ts", "c.ts"].map((name) =>
+            createEntry(name, sha, "blob", 1)
+          ),
+          truncated: false,
+        })
+      )
+    );
+
+    await expect(
+      loadGitHubRepositoryTree("acme/wide", COMMIT_SHA, 5, fetchImplementation)
+    ).rejects.toMatchObject({
+      code: "ARCHIVE_TOO_MANY_ENTRIES",
+      sourceLimit: { limit: 5, observed: 6 },
+    });
   });
 
   it("returns exact tree-entry telemetry when recursive metadata is over budget", async () => {
