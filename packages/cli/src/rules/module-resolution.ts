@@ -4,32 +4,17 @@ import {
   getParsedCommandLineOfConfigFile,
   resolveModuleName,
 } from "typescript";
+import { type ParsedSourceFile, parseProjectSourceFiles } from "../ast";
+import { MODULE_CANDIDATE_SUFFIXES } from "../component-render-graph/constants";
+import {
+  getViteAliases,
+  mergeViteAliasesIntoCompilerOptions,
+} from "../component-render-graph/vite-aliases";
 import type { ProjectDiscovery } from "../discovery";
 import {
   type ConfinedTypeScriptHost,
   createConfinedTypeScriptHost,
 } from "../typescript-host";
-
-/**
- * Extension and index shapes a bundler alias may omit. Ordered so an exact
- * path wins before an extension guess, and a file wins before a directory
- * index.
- */
-const MODULE_CANDIDATE_SUFFIXES = [
-  "",
-  ".ts",
-  ".tsx",
-  ".js",
-  ".jsx",
-  ".mts",
-  ".cts",
-  ".mjs",
-  ".cjs",
-  "/index.ts",
-  "/index.tsx",
-  "/index.js",
-  "/index.jsx",
-] as const;
 
 const NODE_MODULES_SEGMENT = `${path.sep}node_modules${path.sep}`;
 
@@ -53,32 +38,58 @@ interface ResolveProjectModulePathOptions {
 
 const resolverCache = new WeakMap<
   ProjectDiscovery,
-  Map<string, ProjectModuleResolver>
+  Map<string, Promise<ProjectModuleResolver>>
 >();
 
+/**
+ * Reads the project's tsconfig compiler options. When `parsedFiles` is
+ * given, statically readable Vite `resolve.alias` entries are merged in
+ * exactly as the render graph merges them, so rules and the graph resolve
+ * the same alias specifiers.
+ */
 const getCompilerOptions = (
   project: ProjectDiscovery,
-  host: ConfinedTypeScriptHost
+  host: ConfinedTypeScriptHost,
+  parsedFiles?: ParsedSourceFile[]
 ): CompilerOptions => {
-  if (!project.paths.tsconfig) {
-    return {};
+  const configuredOptions = project.paths.tsconfig
+    ? (getParsedCommandLineOfConfigFile(project.paths.tsconfig, {}, host)
+        ?.options ?? {})
+    : {};
+
+  if (!parsedFiles) {
+    return configuredOptions;
   }
 
-  return (
-    getParsedCommandLineOfConfigFile(project.paths.tsconfig, {}, host)
-      ?.options ?? {}
+  return mergeViteAliasesIntoCompilerOptions(
+    project.rootDir,
+    configuredOptions,
+    getViteAliases(parsedFiles).aliases
   );
+};
+
+const createProjectModuleResolver = async (
+  project: ProjectDiscovery,
+  filesystemRoot: string
+): Promise<ProjectModuleResolver> => {
+  const host = createConfinedTypeScriptHost(filesystemRoot);
+  const parsedFiles = await parseProjectSourceFiles(project);
+
+  return {
+    compilerOptions: getCompilerOptions(project, host, parsedFiles),
+    host,
+  };
 };
 
 /**
  * Builds — and reuses — the confined host and parsed compiler options for a
- * project. Reading tsconfig once per scan instead of once per rule is the
- * only behavior this sharing changes.
+ * project. Reading tsconfig and the Vite config once per scan instead of
+ * once per rule is the only behavior this sharing changes.
  */
 const getProjectModuleResolver = (
   project: ProjectDiscovery,
   filesystemRoot: string
-): ProjectModuleResolver => {
+): Promise<ProjectModuleResolver> => {
   const byRoot = resolverCache.get(project) ?? new Map();
   const cached = byRoot.get(filesystemRoot);
 
@@ -86,11 +97,7 @@ const getProjectModuleResolver = (
     return cached;
   }
 
-  const host = createConfinedTypeScriptHost(filesystemRoot);
-  const resolver: ProjectModuleResolver = {
-    compilerOptions: getCompilerOptions(project, host),
-    host,
-  };
+  const resolver = createProjectModuleResolver(project, filesystemRoot);
 
   byRoot.set(filesystemRoot, resolver);
   resolverCache.set(project, byRoot);
@@ -143,9 +150,9 @@ const resolveThroughTypeScript = ({
 
 /**
  * Resolves an import specifier to a project file the caller already indexed,
- * or null. TypeScript's own resolver runs first so tsconfig `paths` win;
- * relative and `@/` specifiers fall back to a suffix search for projects that
- * declare their alias only to the bundler.
+ * or null. TypeScript's own resolver runs first, over tsconfig `paths` plus
+ * statically readable Vite aliases; relative and `@/` specifiers fall back to
+ * a suffix search for aliases that could not be read statically.
  *
  * Never leaves the scan boundary: the confined host rejects paths outside the
  * filesystem root, node_modules is excluded, and an unindexed file is treated
@@ -183,6 +190,5 @@ export type { ProjectModuleResolver };
 export {
   getCompilerOptions,
   getProjectModuleResolver,
-  MODULE_CANDIDATE_SUFFIXES,
   resolveProjectModulePath,
 };

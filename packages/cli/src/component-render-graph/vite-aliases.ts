@@ -1,5 +1,6 @@
 import path from "node:path";
 import {
+  type CompilerOptions,
   type Expression,
   isArrayLiteralExpression,
   isCallExpression,
@@ -230,5 +231,31 @@ const getViteAliases = (
   return { aliases, partial };
 };
 
+/**
+ * Layers statically read Vite aliases under the tsconfig's own `paths`, so a
+ * tsconfig mapping wins when both declare the same alias.
+ */
+const mergeViteAliasesIntoCompilerOptions = (
+  rootDir: string,
+  configuredOptions: CompilerOptions,
+  aliases: ReadonlyMap<string, string>
+): CompilerOptions => {
+  if (aliases.size === 0) {
+    return configuredOptions;
+  }
+
+  const aliasPaths: Record<string, string[]> = {};
+  for (const [alias, target] of aliases) {
+    aliasPaths[alias] = [target];
+    aliasPaths[`${alias}/*`] = [`${target}/*`];
+  }
+
+  return {
+    ...configuredOptions,
+    baseUrl: configuredOptions.baseUrl ?? rootDir,
+    paths: { ...aliasPaths, ...configuredOptions.paths },
+  };
+};
+
 export type { ViteAliasParseResult };
-export { getViteAliases };
+export { getViteAliases, mergeViteAliasesIntoCompilerOptions };

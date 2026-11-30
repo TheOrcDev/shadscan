@@ -576,6 +576,39 @@ describe("state rules", () => {
     }
   });
 
+  it("follows a mounted toaster through a Vite-only alias", async () => {
+    const fixture = await createRuleFixture({
+      "radix-ui": "1.6.0",
+      react: "19.2.4",
+      vite: "7.0.0",
+    });
+
+    try {
+      await fixture.write(
+        "vite.config.ts",
+        'import path from "node:path"; import { defineConfig } from "vite"; export default defineConfig({ resolve: { alias: { "~": path.resolve(__dirname, "./src") } } });'
+      );
+      await fixture.write(
+        "src/main.tsx",
+        'import { createRoot } from "react-dom/client"; import { Toaster } from "~/components/ui/toaster"; createRoot(document.getElementById("root")).render(<><main /><Toaster /></>);'
+      );
+      await fixture.write(
+        "src/components/ui/toaster.tsx",
+        'import { ToastProvider, ToastViewport } from "~/components/ui/toast"; export function Toaster() { return <ToastProvider><ToastViewport /></ToastProvider>; }'
+      );
+      await fixture.write(
+        "src/components/ui/toast.tsx",
+        'import { Toast as ToastPrimitives } from "radix-ui"; export const ToastProvider = ToastPrimitives.Provider; export const ToastViewport = ToastPrimitives.Viewport;'
+      );
+
+      expect(
+        (await runRule(fixture.rootDir, toastProviderMountedRule)).status
+      ).toBe("pass");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
   it("follows a mounted toaster to Base UI primitives", async () => {
     const fixture = await createRuleFixture({
       "@base-ui/react": "1.6.0",

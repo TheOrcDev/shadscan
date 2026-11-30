@@ -48,7 +48,10 @@ import type {
   RenderGuard,
   SupportedFunction,
 } from "./types";
-import { getViteAliases } from "./vite-aliases";
+import {
+  getViteAliases,
+  mergeViteAliasesIntoCompilerOptions,
+} from "./vite-aliases";
 
 const getComponentId = (
   filePath: string,
@@ -672,21 +675,12 @@ const getCompilerOptions = (
       "Vite resolve.alias configuration could not be read statically; local alias imports may be unresolved."
     );
   }
-  if (viteAliasResult.aliases.size === 0) {
-    return configuredOptions;
-  }
 
-  const aliasPaths: Record<string, string[]> = {};
-  for (const [alias, target] of viteAliasResult.aliases) {
-    aliasPaths[alias] = [target];
-    aliasPaths[`${alias}/*`] = [`${target}/*`];
-  }
-
-  return {
-    ...configuredOptions,
-    baseUrl: configuredOptions.baseUrl ?? project.rootDir,
-    paths: { ...aliasPaths, ...configuredOptions.paths },
-  };
+  return mergeViteAliasesIntoCompilerOptions(
+    project.rootDir,
+    configuredOptions,
+    viteAliasResult.aliases
+  );
 };
 
 const createGraphBuildState = (

@@ -11,12 +11,22 @@ const DEFAULT_COMPONENT_RENDER_GRAPH_LIMITS = {
   maxTotalInstances: 32_768,
 } as const satisfies ComponentRenderGraphLimits;
 
+/**
+ * Extension and index shapes a bundler alias may omit, shared by the render
+ * graph and rule module resolution so both resolve the same specifiers.
+ * Ordered so an exact path wins before an extension guess, and a file wins
+ * before a directory index.
+ */
 const MODULE_CANDIDATE_SUFFIXES = [
   "",
   ".ts",
   ".tsx",
   ".js",
   ".jsx",
+  ".mts",
+  ".cts",
+  ".mjs",
+  ".cjs",
   "/index.ts",
   "/index.tsx",
   "/index.js",

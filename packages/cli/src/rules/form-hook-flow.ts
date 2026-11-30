@@ -61,6 +61,7 @@ import {
 import type { ProjectDiscovery } from "../discovery";
 import {
   getProjectModuleResolver,
+  type ProjectModuleResolver,
   resolveProjectModulePath,
 } from "./module-resolution";
 
@@ -123,7 +124,7 @@ interface HookCallCollection {
 interface ProviderEnvironment {
   filesByPath: Map<string, ParsedSourceFile>;
   project: ProjectDiscovery;
-  resolver: ReturnType<typeof getProjectModuleResolver>;
+  resolver: ProjectModuleResolver;
 }
 
 interface ProviderResolutionContext extends ProviderEnvironment {
@@ -1705,7 +1706,7 @@ const buildFormHookAnalysis = async (
   const filesByPath = new Map(
     files.map((file) => [path.resolve(file.filePath), file])
   );
-  const resolver = getProjectModuleResolver(project, filesystemRoot);
+  const resolver = await getProjectModuleResolver(project, filesystemRoot);
   const environment = { filesByPath, project, resolver };
   const formScopes = await findOwnedSourceScopes(project, FORM_PATTERN);
   const flowsByConsumerKey = new Map<string, FormHookFlow[]>();
