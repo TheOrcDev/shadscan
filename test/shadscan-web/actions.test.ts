@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HostedScanError } from "../../lib/shadscan-api/errors";
 
 const mocks = vi.hoisted(() => ({
@@ -58,7 +58,57 @@ beforeEach(() => {
   );
 });
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+const scanWithHeaders = async (
+  headerValues: Record<string, string>
+): Promise<unknown> => {
+  mocks.headers.mockResolvedValue(new Headers(headerValues));
+  mocks.executeScan.mockResolvedValue(COMPLETED_RESULT);
+  const formData = new FormData();
+  formData.set("repository", "acme/widget");
+  await scanGitHubRepository({ status: "idle" }, formData);
+  return mocks.executeScan.mock.calls.at(-1)?.[0]?.clientAddress;
+};
+
 describe("scanGitHubRepository", () => {
+  it("uses only the Vercel-supplied client address in production", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+
+    await expect(
+      scanWithHeaders({
+        "x-forwarded-for": "198.51.100.9",
+        "x-real-ip": "198.51.100.10",
+        "x-vercel-forwarded-for": "203.0.113.4",
+      })
+    ).resolves.toBe("203.0.113.4");
+  });
+
+  it("ignores client-controlled proxy headers in production without the Vercel header", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+
+    await expect(
+      scanWithHeaders({
+        "x-forwarded-for": "198.51.100.9, 203.0.113.4",
+        "x-real-ip": "198.51.100.10",
+      })
+    ).resolves.toBe("unknown");
+  });
+
+  it("falls back to generic proxy headers outside production", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+
+    await expect(
+      scanWithHeaders({ "x-forwarded-for": "198.51.100.9, 203.0.113.4" })
+    ).resolves.toBe("198.51.100.9");
+    await expect(
+      scanWithHeaders({ "x-real-ip": "198.51.100.10" })
+    ).resolves.toBe("198.51.100.10");
+    await expect(scanWithHeaders({})).resolves.toBe("unknown");
+  });
+
   it("uses the first trusted forwarded address and returns the completed scan", async () => {
     mocks.executeScan.mockResolvedValue(COMPLETED_RESULT);
     const formData = new FormData();

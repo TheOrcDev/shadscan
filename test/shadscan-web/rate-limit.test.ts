@@ -232,4 +232,41 @@ describe("web scan rate limits", () => {
       ).toHaveLength(3);
     }
   });
+
+  it("shares client limits across addresses in one IPv6 /64", () => {
+    for (let count = 0; count < WEB_RATE_LIMITS.clientShort.limit; count += 1) {
+      checkMemoryWebRateLimit(
+        {
+          clientAddress: `2001:db8:1:2::${(count + 1).toString(16)}`,
+          repositoryKey: `acme/rotated-${count}`,
+        },
+        1000,
+        TEST_SALT,
+        "test"
+      );
+    }
+
+    expect(() =>
+      checkMemoryWebRateLimit(
+        {
+          clientAddress: "2001:db8:1:2:ffff:ffff:ffff:ffff",
+          repositoryKey: "acme/rotated-final",
+        },
+        1000,
+        TEST_SALT,
+        "test"
+      )
+    ).toThrowError(expect.objectContaining({ code: "RATE_LIMITED" }));
+    expect(
+      checkMemoryWebRateLimit(
+        {
+          clientAddress: "2001:db8:1:3::1",
+          repositoryKey: "acme/other-network",
+        },
+        1000,
+        TEST_SALT,
+        "test"
+      )
+    ).toHaveLength(3);
+  });
 });
