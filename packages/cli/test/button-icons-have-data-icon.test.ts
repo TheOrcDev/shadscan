@@ -122,6 +122,46 @@ describe("button-icons-have-data-icon", () => {
     expect(finding.impactsScore).toBe(false);
   });
 
+  it("reports a spread-only icon as advisory unless data-icon is explicit", async () => {
+    const fixture = await createShadcnFixture();
+    await fixture.write(
+      "src/app.tsx",
+      `
+        import { SearchIcon } from "lucide-react";
+        import { Button } from "@/components/ui/button";
+
+        export function App({ iconProps }) {
+          return <Button><SearchIcon {...iconProps} />Filter</Button>;
+        }
+      `
+    );
+
+    const spreadFinding = await runRule(
+      fixture.rootDir,
+      buttonIconsHaveDataIconRule
+    );
+    expect(spreadFinding.status).toBe("advisory");
+    expect(spreadFinding.evidence[0]?.message).toContain("spread props");
+
+    await fixture.write(
+      "src/app.tsx",
+      `
+        import { SearchIcon } from "lucide-react";
+        import { Button } from "@/components/ui/button";
+
+        export function App({ iconProps }) {
+          return <Button><SearchIcon {...iconProps} data-icon="inline-end" />Filter</Button>;
+        }
+      `
+    );
+
+    const explicitFinding = await runRule(
+      fixture.rootDir,
+      buttonIconsHaveDataIconRule
+    );
+    expect(explicitFinding.status).toBe("fail");
+  });
+
   it("keeps icon placement with dynamic visible content score-neutral", async () => {
     const fixture = await createShadcnFixture();
     await fixture.write(

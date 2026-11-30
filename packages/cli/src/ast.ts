@@ -12,6 +12,7 @@ import {
   isJsxFragment,
   isJsxOpeningElement,
   isJsxSelfClosingElement,
+  isJsxSpreadAttribute,
   isJsxText,
   isMethodDeclaration,
   isNoSubstitutionTemplateLiteral,
@@ -492,6 +493,21 @@ const getTextAttributeState = (
 const hasJsxAttribute = (node: JsxOpeningLikeElement, name: string): boolean =>
   getJsxAttribute(node, name) !== null;
 
+const hasJsxSpreadAttribute = (node: JsxOpeningLikeElement): boolean =>
+  node.attributes.properties.some((property) => isJsxSpreadAttribute(property));
+
+/**
+ * True when `name` is not written on the element but a spread such as
+ * `{...props}` could still supply it. Rules report this as advisory instead of
+ * a definite failure because the spread value cannot be verified statically.
+ */
+const mayReceiveJsxAttributeFromSpread = (
+  node: JsxOpeningLikeElement,
+  name: string
+): boolean =>
+  getJsxAttributeValue(node, name).kind === "absent" &&
+  hasJsxSpreadAttribute(node);
+
 const getLineNumber = (file: ParsedSourceFile, node: Node): number =>
   file.sourceFile.getLineAndCharacterOfPosition(node.getStart(file.sourceFile))
     .line + 1;
@@ -894,8 +910,10 @@ export {
   getTextAttributeState,
   hasAccessibleText,
   hasJsxAttribute,
+  hasJsxSpreadAttribute,
   hasVisualChild,
   isFunctionOwner,
+  mayReceiveJsxAttributeFromSpread,
   parseProjectSourceFiles,
   visitJsxNodes,
   WALK_SKIP_CHILDREN,

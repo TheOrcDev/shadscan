@@ -90,6 +90,70 @@ describe("expanded accessibility rules", () => {
     }
   });
 
+  it("treats names that spread props may supply as advisory", async () => {
+    const fixture = await createRuleFixture();
+
+    try {
+      await fixture.write(
+        "src/photo.tsx",
+        "export function Photo(props: React.ImgHTMLAttributes<HTMLImageElement>) { return <img {...props} />; }"
+      );
+      const image = await runRule(fixture.rootDir, imagesHaveAltRule);
+      expect(image.status).toBe("advisory");
+      expect(image.evidence[0]?.message).toContain("spread props");
+
+      await fixture.write(
+        "src/photo.tsx",
+        "export function Photo(props) { return <img {...props} alt={undefined} />; }"
+      );
+      expect((await runRule(fixture.rootDir, imagesHaveAltRule)).status).toBe(
+        "fail"
+      );
+
+      await fixture.write(
+        "src/photo.tsx",
+        "export function Photo(props) { return <><img {...props} /><img src='/logo.png' /></>; }"
+      );
+      expect((await runRule(fixture.rootDir, imagesHaveAltRule)).status).toBe(
+        "fail"
+      );
+
+      await fixture.write(
+        "src/photo.tsx",
+        "export function Embed(props) { return <iframe {...props} />; }"
+      );
+      const iframe = await runRule(fixture.rootDir, iframesHaveTitleRule);
+      expect(iframe.status).toBe("advisory");
+      expect(iframe.evidence[0]?.message).toContain("spread props");
+
+      await fixture.write(
+        "src/photo.tsx",
+        'export function Embed(props) { return <iframe {...props} title="" />; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, iframesHaveTitleRule)).status
+      ).toBe("fail");
+
+      await fixture.write(
+        "src/photo.tsx",
+        "export function NavLink(props) { return <Link {...props} />; }"
+      );
+      const link = await runRule(fixture.rootDir, linksHaveAccessibleNamesRule);
+      expect(link.status).toBe("advisory");
+      expect(link.evidence[0]?.message).toContain("spread props");
+
+      await fixture.write(
+        "src/photo.tsx",
+        'export function NavLink(props) { return <Link href="/settings"><SettingsIcon /></Link>; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, linksHaveAccessibleNamesRule)).status
+      ).toBe("fail");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
   it("requires accessible names on links", async () => {
     const fixture = await createRuleFixture();
 
