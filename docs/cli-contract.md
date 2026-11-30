@@ -148,6 +148,9 @@ shadscan --check-ui <url> [--route <path> ...]
 - Generated hooks pin the exact CLI version, target the selected application,
   and enforce the current score with `--fail-under`, `--no-roast`, and
   `--no-interactive`.
+- Workspace package discovery does not follow symlinked directories. A package
+  whose real path resolves outside the scan boundary is listed under
+  `workspace.skipped` and is not audited.
 - The CLI has no install or postinstall script. Its only package lifecycle hook
   is `prepack`, which builds the distributable before packaging.
 - The hosted API is a separate opt-in surface with its own authentication and

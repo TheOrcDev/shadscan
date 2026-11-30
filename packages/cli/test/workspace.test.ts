@@ -1,3 +1,4 @@
+import { mkdir, symlink } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { discoverWorkspace } from "../src/workspace";
@@ -213,6 +214,46 @@ describe("workspace discovery", () => {
 
     expect(new Set(dirs).size).toBe(dirs.length);
     expect(dirs).toContain("nested/packages/ui");
+  });
+
+  it("does not follow symlinked directories while enumerating packages", async () => {
+    const rootDir = await createWorkspaceFixture({
+      packages: [{ path: "apps/web", preset: "next" }],
+    });
+    const external = await createWorkspaceFixture({
+      packages: [{ path: "packages/outside", preset: "library" }],
+    });
+    await mkdir(path.join(rootDir, "packages"), { recursive: true });
+    await symlink(
+      path.join(external, "packages/outside"),
+      path.join(rootDir, "packages/ext"),
+      "dir"
+    );
+    await symlink(rootDir, path.join(rootDir, "packages/loop"), "dir");
+
+    const workspace = await discoverWorkspace(rootDir);
+
+    expect(workspace.projects.map((project) => project.packageDir)).toEqual([
+      "apps/web",
+    ]);
+    expect(workspace.skipped.map((skip) => skip.packageDir)).toEqual(["."]);
+  });
+
+  it("skips packages that resolve outside the scan boundary", async () => {
+    const boundary = await createWorkspaceFixture({ packages: [] });
+    const external = await createWorkspaceFixture({
+      packages: [{ path: "apps/web", preset: "next" }],
+    });
+    const linkedRoot = path.join(boundary, "linked");
+    await symlink(external, linkedRoot, "dir");
+
+    const workspace = await discoverWorkspace(linkedRoot, boundary);
+
+    expect(workspace.projects).toEqual([]);
+    expect(workspace.skipped).toContainEqual({
+      packageDir: "apps/web",
+      reason: "The package resolves outside the scan boundary.",
+    });
   });
 
   it("reports workspace-relative paths with posix separators", async () => {
