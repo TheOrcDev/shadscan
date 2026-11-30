@@ -336,7 +336,7 @@ the local CLI.
 ## Develop Shadscan
 
 Repository development uses Node.js 24 and pnpm 11.15.1. The published CLI has
-a Node.js 18 compatibility floor.
+a Node.js 22.12 compatibility floor.
 
 ```bash
 pnpm install
