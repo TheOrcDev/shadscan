@@ -36,6 +36,7 @@ const SCANNER_TRACE_EXCLUDES = [
   "./next.config.ts",
   "./packages/cli/README.md",
   "./packages/cli/dist/cli.*",
+  "./packages/cli/dist/chunks/**/*",
   "./packages/cli/package.json",
   "./packages/cli/tsconfig.json",
   "./packages/cli/tsup.config.ts",

@@ -19,6 +19,11 @@ stable releases published under `latest`.
   still exits `1`, because the requested install could not be performed, and
   setup now also writes `No files were changed; follow the manual steps
   above.` to stderr.
+- The CLI now loads the scan pipeline, including the TypeScript compiler and
+  every rule, only when a command actually scans. `--version`, `--help`, and
+  `--list-projects` start roughly 2.5x faster (about 195 ms to 70 ms locally).
+  The packed CLI now ships code-split chunks under `dist/chunks/`; the library
+  entry `dist/index.js` is unchanged.
 
 ### Fixed
 
