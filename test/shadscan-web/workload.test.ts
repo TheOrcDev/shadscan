@@ -59,6 +59,38 @@ describe("classifyWebScanWorkload", () => {
     ).toBe("sync");
   });
 
+  it("ignores committed build output that archive extraction never reads", () => {
+    const committedBundle = 20 * 1024 * 1024;
+    const entries = [
+      ...createSourceEntries([100, 200]),
+      ...["dist/index.js", "build/app.js", "coverage/report.json"].map(
+        (filePath, index) => ({
+          mode: "100644",
+          path: filePath,
+          sha: (index + 100).toString(16).padStart(40, "0"),
+          size: committedBundle,
+          type: "blob" as const,
+        })
+      ),
+    ];
+
+    expect(committedBundle).toBeGreaterThan(
+      DEFAULT_WEB_SOURCE_LIMITS.maxFileBytes
+    );
+    expect(
+      classifyWebScanWorkload(
+        entries,
+        ".",
+        DEFAULT_WEB_SOURCE_LIMITS,
+        ASYNC_CONFIG
+      )
+    ).toEqual({
+      kind: "sync",
+      relevantBytes: 300,
+      relevantFiles: 2,
+    });
+  });
+
   it("rejects projects beyond the local CLI hard source budget", () => {
     const tooManyEntries = createSourceEntries(
       Array.from({ length: SCAN_SOURCE_LIMITS.maxFiles + 1 }, () => 1)

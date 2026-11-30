@@ -122,6 +122,11 @@ Neon stores only its SHA-256 hash.
 - Extraction permits at most 10,000 raw archive entries and 8 MiB for one
   retained source file. Irrelevant assets are streamed and counted but are not
   retained; path-sensitive assets such as favicons become zero-byte markers.
+- Generated directories (`.git`, `.next`, `.turbo`, `.vercel`, `build`,
+  `coverage`, `dist`, `node_modules`) and secret-like files are skipped by
+  tree planning, sparse acquisition, and archive extraction alike. Committed
+  build output never counts toward relevant-file, relevant-byte, or per-file
+  limits.
 - Limit errors identify the failed counter, configured threshold, measured
   value at cancellation, and a normalized path when one retained file failed.
 - `SHADSCAN_WEB_SOURCE_MODE=auto` uses bounded GitHub blob requests for selected

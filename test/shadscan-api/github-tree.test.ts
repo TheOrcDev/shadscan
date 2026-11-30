@@ -87,6 +87,33 @@ describe("GitHub tree project discovery", () => {
     ).toBe("ignore");
   });
 
+  it("ignores generated directories and secret files before extension checks", () => {
+    const entries = [
+      blob("package.json"),
+      blob("src/App.tsx"),
+      blob("dist/index.js", 20 * 1024 * 1024),
+      blob("apps/web/build/server.js", 20 * 1024 * 1024),
+      blob("coverage/lcov-report/index.html"),
+      blob("node_modules/react/index.js"),
+      blob(".next/server/app.js"),
+      blob("Dist/bundle.css"),
+      blob("dist/link.js", 10, "120000"),
+      blob(".env.local.json"),
+      blob("certs/server.pem"),
+    ];
+
+    expect(
+      getRetainedGitHubTreeEntries(entries, ".").map(({ path }) => path)
+    ).toEqual(["package.json", "src/App.tsx"]);
+    expect(classifyGitHubProjectPath("dist/index.js", ".")).toBe("ignore");
+    expect(
+      classifyGitHubProjectPath("apps/web/dist/index.js", "apps/web")
+    ).toBe("ignore");
+    expect(classifyGitHubProjectPath("apps/web/src/App.tsx", "apps/web")).toBe(
+      "content"
+    );
+  });
+
   it("rejects a retained symlink or submodule without rejecting unrelated ones", () => {
     const entries = [
       blob("apps/admin/package.json"),

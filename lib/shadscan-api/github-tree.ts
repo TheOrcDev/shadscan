@@ -2,7 +2,7 @@ import path from "node:path";
 import { classifyScanInputPath, type ScanInputRetention } from "@shadscan/cli";
 import { z } from "zod";
 import { HostedScanError } from "./errors";
-import { normalizeArchivePath } from "./path-safety";
+import { isForbiddenArchivePath, normalizeArchivePath } from "./path-safety";
 
 const GIT_OBJECT_SHA_PATTERN = /^[a-f0-9]{40}$/;
 const NORMAL_BLOB_MODES = new Set(["100644", "100755"]);
@@ -190,6 +190,12 @@ const classifyGitHubProjectPath = (
   filePath: string,
   projectPath: string
 ): ScanInputRetention => {
+  // Match streamed archive extraction, which skips generated directories and
+  // secret-like files before any entry policy runs. Tree-based planning must
+  // not count, size-check, or fetch paths that the archive path never reads.
+  if (isForbiddenArchivePath(filePath)) {
+    return "ignore";
+  }
   if (isWithinProject(filePath, projectPath)) {
     return classifyScanInputPath(filePath);
   }
