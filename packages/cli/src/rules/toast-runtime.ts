@@ -1,6 +1,5 @@
 import path from "node:path";
 import {
-  createSourceFile,
   forEachChild,
   isIdentifier,
   isImportDeclaration,
@@ -10,10 +9,9 @@ import {
   isNamespaceImport,
   isStringLiteral,
   type Node,
-  ScriptKind,
-  ScriptTarget,
   type SourceFile as TypeScriptSourceFile,
 } from "typescript";
+import { getParsedSourceFile } from "../ast";
 import type { ProjectDiscovery } from "../discovery";
 import { getAstroMountedBindings } from "./astro-mounts";
 import {
@@ -81,27 +79,9 @@ const analysisCache = new WeakMap<
   Map<string, Promise<ToastRuntimeAnalysis>>
 >();
 
-const getScriptKind = (filePath: string): ScriptKind => {
-  if (filePath.endsWith(".tsx")) {
-    return ScriptKind.TSX;
-  }
-
-  if (filePath.endsWith(".jsx")) {
-    return ScriptKind.JSX;
-  }
-
-  return filePath.endsWith(".ts") ? ScriptKind.TS : ScriptKind.JS;
-};
-
 const parseSourceFile = (file: SourceFile): ParsedProjectFile => ({
   file,
-  sourceFile: createSourceFile(
-    file.path,
-    file.content,
-    ScriptTarget.Latest,
-    true,
-    getScriptKind(file.path)
-  ),
+  sourceFile: getParsedSourceFile(file).sourceFile,
 });
 
 const getLineNumber = (sourceFile: TypeScriptSourceFile, node: Node): number =>

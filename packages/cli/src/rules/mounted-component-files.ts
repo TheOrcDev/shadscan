@@ -1,17 +1,14 @@
 import path from "node:path";
 import {
-  createSourceFile,
   isImportDeclaration,
   isJsxOpeningElement,
   isJsxSelfClosingElement,
   isNamedImports,
   isNamespaceImport,
   isStringLiteral,
-  ScriptKind,
-  ScriptTarget,
   type SourceFile as TypeScriptSourceFile,
 } from "typescript";
-import { walkNodes } from "../ast";
+import { getParsedSourceFile, walkNodes } from "../ast";
 import type { ProjectDiscovery } from "../discovery";
 import {
   getProjectModuleResolver,
@@ -36,27 +33,9 @@ const mountedFilesCache = new WeakMap<
   Map<string, Promise<Set<string>>>
 >();
 
-const getScriptKind = (filePath: string): ScriptKind => {
-  if (filePath.endsWith(".tsx")) {
-    return ScriptKind.TSX;
-  }
-
-  if (filePath.endsWith(".jsx")) {
-    return ScriptKind.JSX;
-  }
-
-  return filePath.endsWith(".ts") ? ScriptKind.TS : ScriptKind.JS;
-};
-
 const parseSourceFile = (file: SourceFile): ParsedProjectFile => ({
   file,
-  sourceFile: createSourceFile(
-    file.path,
-    file.content,
-    ScriptTarget.Latest,
-    true,
-    getScriptKind(file.path)
-  ),
+  sourceFile: getParsedSourceFile(file).sourceFile,
 });
 
 const getImportReferences = (
@@ -209,12 +188,10 @@ const findMountedComponentFiles = async (
     .filter((file): file is ParsedProjectFile => Boolean(file));
   const mountedFiles = new Set<string>();
 
-  while (pendingFiles.length > 0) {
-    const currentFile = pendingFiles.shift();
-
-    if (!currentFile) {
-      continue;
-    }
+  // Index-based FIFO: `shift()` is O(n) per dequeue on large import graphs.
+  for (let pendingIndex = 0; pendingIndex < pendingFiles.length; ) {
+    const currentFile = pendingFiles[pendingIndex] as ParsedProjectFile;
+    pendingIndex += 1;
 
     const currentPath = path.resolve(currentFile.file.path);
 

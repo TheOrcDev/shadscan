@@ -27,7 +27,10 @@ import {
   SyntaxKind,
 } from "typescript";
 import type { ProjectDiscovery } from "./discovery";
-import { getProjectSourceFiles } from "./rules/source-files";
+import {
+  getProjectSourceFiles,
+  type SourceFile as ProjectSourceFile,
+} from "./rules/source-files";
 
 interface ParsedSourceFile {
   content: string;
@@ -64,6 +67,9 @@ const parsedSourceFileCache = new WeakMap<
   ProjectDiscovery,
   Promise<ParsedSourceFile[]>
 >();
+// Keyed by the source index's file objects, so every rule that parses the same
+// indexed file shares one AST with `parseProjectSourceFiles`.
+const parsedFileCache = new WeakMap<ProjectSourceFile, ParsedSourceFile>();
 
 const getScriptKind = (filePath: string): ScriptKind => {
   if (filePath.endsWith(".tsx")) {
@@ -77,6 +83,50 @@ const getScriptKind = (filePath: string): ScriptKind => {
   return filePath.endsWith(".ts") ? ScriptKind.TS : ScriptKind.JS;
 };
 
+const createParsedSourceFile = (
+  file: ProjectSourceFile,
+  scriptKind: ScriptKind
+): ParsedSourceFile => ({
+  content: file.content,
+  filePath: file.path,
+  sourceFile: createSourceFile(
+    file.path,
+    file.content,
+    ScriptTarget.Latest,
+    true,
+    scriptKind
+  ),
+});
+
+/**
+ * Parses a project source file once and reuses the AST for later calls with
+ * the same file object. Files from `getProjectSourceFiles` therefore share the
+ * AST that `parseProjectSourceFiles` holds.
+ *
+ * The cached AST uses the script kind implied by the file extension. Passing a
+ * different `scriptKind` returns a fresh, uncached parse, so callers that
+ * deliberately parse with another kind keep their exact behavior without
+ * retaining a second AST.
+ */
+const getParsedSourceFile = (
+  file: ProjectSourceFile,
+  scriptKind: ScriptKind = getScriptKind(file.path)
+): ParsedSourceFile => {
+  if (scriptKind !== getScriptKind(file.path)) {
+    return createParsedSourceFile(file, scriptKind);
+  }
+
+  const cachedFile = parsedFileCache.get(file);
+
+  if (cachedFile) {
+    return cachedFile;
+  }
+
+  const parsedFile = createParsedSourceFile(file, scriptKind);
+  parsedFileCache.set(file, parsedFile);
+  return parsedFile;
+};
+
 const loadParsedSourceFiles = async (
   project: ProjectDiscovery
 ): Promise<ParsedSourceFile[]> => {
@@ -86,17 +136,7 @@ const loadParsedSourceFiles = async (
   const files: ParsedSourceFile[] = [];
 
   for (const file of sourceFiles) {
-    files.push({
-      content: file.content,
-      filePath: file.path,
-      sourceFile: createSourceFile(
-        file.path,
-        file.content,
-        ScriptTarget.Latest,
-        true,
-        getScriptKind(file.path)
-      ),
-    });
+    files.push(getParsedSourceFile(file));
   }
 
   return files;
@@ -625,6 +665,7 @@ export {
   getLineNumber,
   getNearestFunctionOwner,
   getOwnerScopedJsxAttributeIdentity,
+  getParsedSourceFile,
   getSourceScopeMatchLine,
   getTextAttributeState,
   hasAccessibleText,

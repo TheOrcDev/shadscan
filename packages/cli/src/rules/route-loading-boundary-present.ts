@@ -2,7 +2,6 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import {
   canHaveModifiers,
-  createSourceFile,
   type FunctionDeclaration,
   forEachChild,
   getModifiers,
@@ -19,11 +18,10 @@ import {
   isStringLiteral,
   isVariableStatement,
   type Node,
-  ScriptKind,
-  ScriptTarget,
   SyntaxKind,
   type SourceFile as TypeScriptSourceFile,
 } from "typescript";
+import { getParsedSourceFile, parseProjectSourceFiles } from "../ast";
 import type { AuditRule } from "../audit";
 import { compareCodeUnits } from "../deterministic-order";
 import {
@@ -55,18 +53,6 @@ const REQUEST_API_IMPORTS = new Set([
   "draftMode",
   "headers",
 ]);
-
-const getScriptKind = (filePath: string): ScriptKind => {
-  if (filePath.endsWith(".tsx")) {
-    return ScriptKind.TSX;
-  }
-
-  if (filePath.endsWith(".jsx")) {
-    return ScriptKind.JSX;
-  }
-
-  return filePath.endsWith(".ts") ? ScriptKind.TS : ScriptKind.JS;
-};
 
 const getLineNumber = (sourceFile: TypeScriptSourceFile, node: Node): number =>
   sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
@@ -579,16 +565,21 @@ const routeLoadingBoundaryPresentRule: AuditRule = {
       ])
     ).sort(compareCodeUnits);
     let dynamicRouteCount = 0;
+    const parsedFilesByPath = new Map(
+      (await parseProjectSourceFiles(project)).map((file) => [
+        path.resolve(file.filePath),
+        file,
+      ])
+    );
 
     for (const pagePath of pagePaths) {
-      const content = await readFile(pagePath, "utf8");
-      const sourceFile = createSourceFile(
-        pagePath,
-        content,
-        ScriptTarget.Latest,
-        true,
-        getScriptKind(pagePath)
-      );
+      // Reuse the indexed AST; pages outside the source index are read here.
+      const { content, sourceFile } =
+        parsedFilesByPath.get(path.resolve(pagePath)) ??
+        getParsedSourceFile({
+          content: await readFile(pagePath, "utf8"),
+          path: pagePath,
+        });
       const dynamicEvidence = getPageDynamicEvidence(sourceFile);
 
       if (!dynamicEvidence) {
