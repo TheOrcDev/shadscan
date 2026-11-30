@@ -1168,6 +1168,17 @@ describe("CLI contract", () => {
       message: "The nearest package does not declare React.",
     });
     expect(
+      normalizeCliFailure(
+        new ProjectDiscoveryError(
+          "package.json is not valid JSON.",
+          "INVALID_PROJECT_METADATA"
+        )
+      )
+    ).toEqual({
+      code: "INVALID_PROJECT_METADATA",
+      message: "package.json is not valid JSON.",
+    });
+    expect(
       normalizeCliFailure(new SyntaxError("private parser detail"))
     ).toEqual({
       code: "INVALID_PROJECT_METADATA",

@@ -844,4 +844,42 @@ describe("discoverProject", () => {
 
     expect(project.paths.tailwindCss).toBe(path.join(rootDir, "src/zeta.css"));
   });
+
+  it("accepts manifests saved with a UTF-8 byte-order mark", async () => {
+    const rootDir = await createFixture();
+    await writeFixtureFile(
+      rootDir,
+      "package.json",
+      `\uFEFF${JSON.stringify({ dependencies: { react: "19.2.4" }, name: "bom-fixture" })}\n`
+    );
+    await writeFixtureFile(
+      rootDir,
+      "components.json",
+      `\uFEFF${JSON.stringify({ aliases: { ui: "@/components/ui" } })}\n`
+    );
+
+    const project = await discoverProject(rootDir);
+
+    expect(project.packageName).toBe("bom-fixture");
+    expect(project.shadcn.confidence).toBe("high");
+    expect(project.shadcn.aliases.ui).toBe("@/components/ui");
+  });
+
+  it.each([
+    ["{ not json", "package.json is not valid JSON."],
+    ["null\n", "package.json must contain a JSON object."],
+    ['["react"]\n', "package.json must contain a JSON object."],
+  ])(
+    "rejects a malformed package.json (%j) with a clear discovery error",
+    async (content, message) => {
+      const rootDir = await createFixture();
+      await writeFixtureFile(rootDir, "package.json", content);
+
+      await expect(discoverProject(rootDir)).rejects.toMatchObject({
+        code: "INVALID_PROJECT_METADATA",
+        message,
+        name: "ProjectDiscoveryError",
+      });
+    }
+  );
 });

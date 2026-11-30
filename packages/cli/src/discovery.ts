@@ -19,7 +19,10 @@ type FrameworkAdapter =
 
 type Confidence = "high" | "medium" | "low";
 type PackageManager = "bun" | "npm" | "pnpm" | "unknown" | "yarn";
-type ProjectDiscoveryErrorCode = "PROJECT_NOT_FOUND" | "UNSUPPORTED_PROJECT";
+type ProjectDiscoveryErrorCode =
+  | "INVALID_PROJECT_METADATA"
+  | "PROJECT_NOT_FOUND"
+  | "UNSUPPORTED_PROJECT";
 type SourceCoverage = "complete" | "partial";
 
 interface DiscoverProjectOptions {
@@ -115,15 +118,58 @@ const isWithinRoot = (rootDir: string, candidatePath: string): boolean => {
   );
 };
 
+const UTF8_BOM = "\uFEFF";
+
+/** Editors on Windows commonly save JSON with a UTF-8 byte-order mark. */
+const stripBom = (content: string): string =>
+  content.startsWith(UTF8_BOM) ? content.slice(UTF8_BOM.length) : content;
+
+const isJsonObject = (value: unknown): value is JsonObject =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * Reads a JSON manifest that must contain an object. Failures are reported as
+ * `ProjectDiscoveryError`s naming the file — never as raw parser errors,
+ * whose messages can echo file content.
+ */
 const readJson = async (filePath: string): Promise<JsonObject> => {
-  const content = await readFile(filePath, "utf8");
-  return JSON.parse(content) as JsonObject;
+  const fileName = path.basename(filePath);
+  let content: string;
+
+  try {
+    content = await readFile(filePath, "utf8");
+  } catch {
+    throw new ProjectDiscoveryError(
+      `${fileName} could not be read.`,
+      "INVALID_PROJECT_METADATA"
+    );
+  }
+
+  let value: unknown;
+
+  try {
+    value = JSON.parse(stripBom(content));
+  } catch {
+    throw new ProjectDiscoveryError(
+      `${fileName} is not valid JSON.`,
+      "INVALID_PROJECT_METADATA"
+    );
+  }
+
+  if (!isJsonObject(value)) {
+    throw new ProjectDiscoveryError(
+      `${fileName} must contain a JSON object.`,
+      "INVALID_PROJECT_METADATA"
+    );
+  }
+
+  return value;
 };
 
 const readJsonc = async (
   filePath: string
 ): Promise<{ errors: ParseError[]; value: JsonObject | undefined }> => {
-  const content = await readFile(filePath, "utf8");
+  const content = stripBom(await readFile(filePath, "utf8"));
   const errors: ParseError[] = [];
   const value = parse(content, errors, { allowTrailingComma: true }) as
     | JsonObject
@@ -783,7 +829,7 @@ const discoverProject = async (
   if (await fileExists(componentsJsonPath)) {
     const { errors, value } = await readJsonc(componentsJsonPath);
 
-    if (errors.length > 0 || !value) {
+    if (errors.length > 0 || !isJsonObject(value)) {
       warnings.push("components.json exists but could not be parsed.");
     } else {
       shadcnConfig = value;
@@ -889,4 +935,4 @@ export type {
   ProjectDiscoveryErrorCode,
   SourceCoverage,
 };
-export { discoverProject, fileExists, ProjectDiscoveryError };
+export { discoverProject, fileExists, ProjectDiscoveryError, readJson };
