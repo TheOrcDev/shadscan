@@ -369,6 +369,82 @@ describe("accessibility rules", () => {
     ).toBe("fail");
   });
 
+  it("accepts value and alt names on native input buttons", async () => {
+    const rootDir = await createFixture();
+    await writeFixtureFile(
+      rootDir,
+      "src/app.tsx",
+      `
+        export function App({ save }) {
+          return (
+            <form onSubmit={save}>
+              <input type="submit" value="Save" />
+              <input type="submit" />
+              <input type="reset" />
+              <input type="button" value="Preview" />
+              <Input type="button" title="Preview draft" />
+              <input type="image" src="/go.png" alt="Search" />
+            </form>
+          );
+        }
+      `
+    );
+
+    const report = await runAudit(rootDir, {
+      rules: accessibilityRules,
+    });
+
+    expect(
+      report.findings.find((finding) => finding.id === "forms-have-labels")
+        ?.status
+    ).toBe("pass");
+  });
+
+  it("fails native input buttons without a value or alt name", async () => {
+    for (const control of [
+      '<input type="button" />',
+      '<input type="submit" value="" />',
+      '<input type="image" src="/go.png" />',
+    ]) {
+      const rootDir = await createFixture();
+      await writeFixtureFile(
+        rootDir,
+        "src/app.tsx",
+        `export function App() { return <form>${control}</form>; }\n`
+      );
+
+      const report = await runAudit(rootDir, {
+        rules: accessibilityRules,
+      });
+      const finding = report.findings.find(
+        (candidate) => candidate.id === "forms-have-labels"
+      );
+
+      expect(finding?.status).toBe("fail");
+      expect(finding?.evidence[0]?.message).toBe(
+        "Input button is missing a value, alt text, or accessible name."
+      );
+    }
+  });
+
+  it("treats a dynamic input button value as advisory", async () => {
+    const rootDir = await createFixture();
+    await writeFixtureFile(
+      rootDir,
+      "src/app.tsx",
+      'export function App({ label }) { return <form><input type="button" value={label} /></form>; }\n'
+    );
+
+    const report = await runAudit(rootDir, {
+      rules: accessibilityRules,
+    });
+
+    expect(
+      report.findings.find((finding) => finding.id === "forms-have-labels")
+        ?.status
+    ).toBe("advisory");
+  });
+
   it("does not report generated pass-through form primitives", async () => {
     const rootDir = await createFixture();
     await writeGeneratedFormPrimitives(rootDir);
