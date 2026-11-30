@@ -1065,6 +1065,48 @@ describe("CLI contract", () => {
     }
   });
 
+  it("lists workspace projects as JSON for every JSON output selector", async () => {
+    const rootDir = await createWorkspaceFixture({
+      packages: [
+        { path: "apps/web", preset: "next" },
+        { path: "apps/admin", preset: "vite" },
+      ],
+    });
+
+    try {
+      const human = await captureOutput(["--list-projects"], rootDir);
+      expect(human).toContain("Workspace:");
+      expect(human).toContain("Projects: 2");
+
+      // captureOutput swaps cwd and stdout, so the selectors run in sequence.
+      const outputs: string[] = [];
+      for (const args of [
+        ["--list-projects", "--json"],
+        ["--list-projects", "--format", "json"],
+        ["--list-projects", "--format=json"],
+      ]) {
+        outputs.push(await captureOutput(args, rootDir));
+      }
+
+      for (const output of outputs) {
+        expect(output).not.toContain("Workspace:");
+        expect(output).toBe(outputs[0]);
+        expect(JSON.parse(output)).toMatchObject({
+          projects: [
+            expect.objectContaining({ packageDir: "apps/admin" }),
+            expect.objectContaining({ packageDir: "apps/web" }),
+          ],
+        });
+      }
+
+      expect(
+        await captureOutput(["--list-projects", "--format", "human"], rootDir)
+      ).toBe(human);
+    } finally {
+      await cleanupWorkspaceFixtures();
+    }
+  });
+
   it.each([
     {
       args: ["--json"],
