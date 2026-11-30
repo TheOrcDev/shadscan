@@ -33,7 +33,13 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { ClientWebScanJobPollResponseSchema } from "@/lib/shadscan-web/client-contracts";
 import {
+  parseRetryAfterMs,
+  planNextQueuedScanPoll,
+  QUEUED_SCAN_WAIT_EXCEEDED_ERROR,
+} from "@/lib/shadscan-web/queued-scan-polling";
+import {
   MAX_REPOSITORY_INPUT_LENGTH,
+  type WebScanError,
   type WebScanErrorCode,
   type WebScanState,
 } from "@/lib/shadscan-web/types";
@@ -67,6 +73,12 @@ interface PolledScanState {
   state: WebScanState;
 }
 
+interface QueuedScanPollProgress {
+  attempt: number;
+  jobKey: string;
+  startedAt: number;
+}
+
 const getQueuedScanKey = (state: WebScanState): string | undefined =>
   isQueuedScanState(state) ? `${state.jobId}:${state.jobToken}` : undefined;
 
@@ -75,6 +87,7 @@ const useQueuedScan = (
   isPending: boolean
 ): WebScanState => {
   const [polledState, setPolledState] = useState<PolledScanState>();
+  const pollProgressRef = useRef<QueuedScanPollProgress | undefined>(undefined);
   const actionJobKey = getQueuedScanKey(actionState);
   const state =
     polledState && polledState.jobKey === actionJobKey
@@ -88,9 +101,38 @@ const useQueuedScan = (
 
     const controller = new AbortController();
     const jobKey = `${state.jobId}:${state.jobToken}`;
+    if (pollProgressRef.current?.jobKey !== jobKey) {
+      pollProgressRef.current = { attempt: 0, jobKey, startedAt: Date.now() };
+    }
+    const progress = pollProgressRef.current;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const setNextState = (nextState: WebScanState): void => {
       setPolledState({ jobKey, state: nextState });
+    };
+    const setErrorState = (error: WebScanError): void => {
+      setNextState({
+        error,
+        projectPath: state.projectPath,
+        repositoryInput: state.repositoryInput,
+        status: "error",
+      });
+    };
+    const scheduleNextPoll = (retryAfterMs?: number): void => {
+      if (controller.signal.aborted) {
+        return;
+      }
+      const plan = planNextQueuedScanPoll({
+        attempt: progress.attempt,
+        elapsedMs: Date.now() - progress.startedAt,
+        pollAfterMs: state.pollAfterMs,
+        retryAfterMs,
+      });
+      if (plan.kind === "timeout") {
+        setErrorState(QUEUED_SCAN_WAIT_EXCEEDED_ERROR);
+        return;
+      }
+      progress.attempt += 1;
+      timer = setTimeout(poll, plan.delayMs);
     };
     const poll = async (): Promise<void> => {
       try {
@@ -103,20 +145,19 @@ const useQueuedScan = (
           }
         );
         if (response.status === 404) {
-          setNextState({
-            error: {
-              code: "SCAN_JOB_EXPIRED",
-              message: "This queued scan expired. Submit it again.",
-              retryable: true,
-            },
-            projectPath: state.projectPath,
-            repositoryInput: state.repositoryInput,
-            status: "error",
+          setErrorState({
+            code: "SCAN_JOB_EXPIRED",
+            message: "This queued scan expired. Submit it again.",
+            retryable: true,
           });
           return;
         }
         if (!response.ok) {
-          throw new Error("Queued scan status is unavailable.");
+          // Throttled and unavailable responses back off, honoring Retry-After.
+          scheduleNextPoll(
+            parseRetryAfterMs(response.headers.get("retry-after"))
+          );
+          return;
         }
         const status = ClientWebScanJobPollResponseSchema.parse(
           await response.json()
@@ -139,20 +180,13 @@ const useQueuedScan = (
           });
           return;
         }
-        setNextState({
-          error: status.error,
-          projectPath: state.projectPath,
-          repositoryInput: state.repositoryInput,
-          status: "error",
-        });
+        setErrorState(status.error);
       } catch {
-        if (!controller.signal.aborted) {
-          timer = setTimeout(poll, 3000);
-        }
+        scheduleNextPoll();
       }
     };
 
-    timer = setTimeout(poll, state.pollAfterMs);
+    scheduleNextPoll();
     return () => {
       controller.abort();
       if (timer) {

@@ -1,15 +1,28 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { WebScanServiceError } from "../../lib/shadscan-web/errors";
 
 const mocks = vi.hoisted(() => ({
+  enforceRateLimit: vi.fn(),
   getStatus: vi.fn(),
 }));
 
 vi.mock("@/lib/shadscan-web/scan-jobs", () => ({
   getScanJobStatus: mocks.getStatus,
 }));
+vi.mock("@/lib/shadscan-web/job-poll-rate-limit", () => ({
+  enforceWebJobPollRateLimit: mocks.enforceRateLimit,
+}));
 vi.mock(
   "@/lib/shadscan-web/contracts",
   () => import("../../lib/shadscan-web/contracts")
+);
+vi.mock(
+  "@/lib/shadscan-web/errors",
+  () => import("../../lib/shadscan-web/errors")
+);
+vi.mock(
+  "@/lib/shadscan-web/client-address",
+  () => import("../../lib/shadscan-web/client-address")
 );
 
 const { GET } = await import("../../app/api/scan-jobs/[jobId]/route");
@@ -22,6 +35,8 @@ const createContext = (jobId = JOB_ID) => ({
 
 beforeEach(() => {
   mocks.getStatus.mockReset();
+  mocks.enforceRateLimit.mockReset();
+  mocks.enforceRateLimit.mockResolvedValue(undefined);
 });
 
 describe("queued scan status route", () => {
@@ -35,6 +50,56 @@ describe("queued scan status route", () => {
 
     expect(response.status).toBe(404);
     expect(response.headers.get("cache-control")).toBe("no-store, max-age=0");
+    expect(mocks.getStatus).not.toHaveBeenCalled();
+    expect(mocks.enforceRateLimit).not.toHaveBeenCalled();
+  });
+
+  it("rate limits polling per client and token before reading Neon", async () => {
+    mocks.enforceRateLimit.mockRejectedValue(
+      new WebScanServiceError("Too many queued-scan status requests.", {
+        code: "RATE_LIMITED",
+        retryAfterSeconds: 42,
+        retryable: true,
+      })
+    );
+
+    const response = await GET(
+      new Request(`https://shadscan.com/api/scan-jobs/${JOB_ID}`, {
+        headers: {
+          Authorization: `Bearer ${JOB_TOKEN}`,
+          "x-forwarded-for": "203.0.113.4, 198.51.100.2",
+        },
+      }),
+      createContext()
+    );
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("42");
+    expect(response.headers.get("cache-control")).toBe("no-store, max-age=0");
+    expect(mocks.enforceRateLimit).toHaveBeenCalledWith({
+      clientAddress: "203.0.113.4",
+      jobToken: JOB_TOKEN,
+    });
+    expect(mocks.getStatus).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when the poll limiter is unavailable", async () => {
+    mocks.enforceRateLimit.mockRejectedValue(
+      new WebScanServiceError("The web scanner is temporarily unavailable.", {
+        code: "SERVICE_NOT_CONFIGURED",
+        retryable: true,
+      })
+    );
+
+    const response = await GET(
+      new Request(`https://shadscan.com/api/scan-jobs/${JOB_ID}`, {
+        headers: { Authorization: `Bearer ${JOB_TOKEN}` },
+      }),
+      createContext()
+    );
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get("retry-after")).toBe("3");
     expect(mocks.getStatus).not.toHaveBeenCalled();
   });
 
