@@ -73,16 +73,27 @@ const getLoadingPolarity = (expression: Expression): boolean | null => {
   }
 
   if (
-    isBinaryExpression(condition) &&
-    (condition.operatorToken.kind === SyntaxKind.AmpersandAmpersandToken ||
-      condition.operatorToken.kind === SyntaxKind.BarBarToken) &&
-    (getLoadingPolarity(condition.left) === true ||
-      getLoadingPolarity(condition.right) === true)
+    !(
+      isBinaryExpression(condition) &&
+      (condition.operatorToken.kind === SyntaxKind.AmpersandAmpersandToken ||
+        condition.operatorToken.kind === SyntaxKind.BarBarToken)
+    )
   ) {
+    return null;
+  }
+
+  // `isLoading && x` / `isLoading || x` take the true branch while loading;
+  // `data && !isLoading` / `!isLoading || x` take the false branch.
+  const operandPolarities = [
+    getLoadingPolarity(condition.left),
+    getLoadingPolarity(condition.right),
+  ];
+
+  if (operandPolarities.includes(true)) {
     return true;
   }
 
-  return null;
+  return operandPolarities.includes(false) ? false : null;
 };
 
 const isTranslationCall = (expression: Expression): boolean => {

@@ -86,6 +86,8 @@ describe("status-messages-announced", () => {
   it("follows negated flags, strings, templates and message-shaped values", async () => {
     const loadingBranches = [
       'return !isPending ? <Form /> : "Saving…";',
+      "return form.data && !isLoading ? <List /> : <p>Loading orders</p>;",
+      "return form.isFetching || isLoading ? <p>Loading orders</p> : <List />;",
       // biome-ignore lint/suspicious/noTemplateCurlyInString: fixture source text
       "return <span>{isPending ? `Saving ${name}…` : null}</span>;",
       "return <span>{isLoading ? pendingMessage : null}</span>;",
