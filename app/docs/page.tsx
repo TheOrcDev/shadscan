@@ -94,6 +94,11 @@ const CLI_OPTIONS = [
     option: "--fail-under <score>",
   },
   {
+    description:
+      "Scan the content staged in the Git index instead of the working tree, as a pre-commit gate should.",
+    option: "--staged",
+  },
+  {
     description: "Run only one audit category.",
     option: "--category <category>",
   },
@@ -568,9 +573,12 @@ export default function DocsPage() {
           </div>
           <p>
             The plan pins the exact Shadscan version and uses the current
-            complete assessed score as its <code>--fail-under</code> floor.
-            Shadscan can safely create or extend simple native Git hooks using
-            POSIX <code>sh</code> or <code>dash</code>. It preserves existing
+            complete assessed score as its <code>--fail-under</code> floor. The
+            hook scans with <code>--staged</code>, so it judges exactly what the
+            commit records: partially staged edits are gated by their staged
+            version, and unstaged or untracked files are ignored. Shadscan can
+            safely create or extend simple native Git hooks using POSIX{" "}
+            <code>sh</code> or <code>dash</code>. It preserves existing
             commands, never executes the hook, and gives manual instructions for
             Husky, Lefthook, simple-git-hooks, pre-commit, conflicting managers,
             other shell interpreters, and opaque native hooks.

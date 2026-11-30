@@ -189,6 +189,24 @@ describe("pre-commit protection detection", () => {
     });
   });
 
+  it.each([
+    "pnpm dlx @shadscan/cli@0.18.0 --staged --fail-under 92 --no-roast --no-interactive",
+    "pnpm dlx @shadscan/cli@0.17.1 --fail-under 92 --no-roast --no-interactive",
+  ])("recognizes staged and working-tree gates: %s", async (command) => {
+    const fixture = await createFixture();
+    await fixture.write(
+      ".git/hooks/pre-commit",
+      `#!/bin/sh\n${command}\n`,
+      0o755
+    );
+
+    await expect(detectPreCommitProtection(fixture)).resolves.toMatchObject({
+      floor: 92,
+      manager: "native",
+      status: "protected-active",
+    });
+  });
+
   it.each(["bun", "npm", "pnpm", "yarn"])(
     "does not trust forwarded arguments on a %s package script",
     async (packageManager) => {
@@ -441,7 +459,7 @@ describe("pre-commit installation plans", () => {
 
     expect(plan.mode).toBe("automatic");
     expect(plan.command).toBe(
-      "pnpm dlx @shadscan/cli@0.1.0-rc.2 ./apps/web --fail-under 92 --no-roast --no-interactive"
+      "pnpm dlx @shadscan/cli@0.1.0-rc.2 ./apps/web --staged --fail-under 92 --no-roast --no-interactive"
     );
     expect(plan.changes).toHaveLength(1);
     expect(formatPreCommitInstallPlan(plan)).toContain(
@@ -548,7 +566,7 @@ describe("pre-commit installation plans", () => {
     await applyPreCommitInstallPlan(plan, { confirmed: true });
 
     expect(await readFile(hookPath, "utf8")).toContain(
-      "npx --yes @shadscan/cli@1.2.3 --fail-under 87 --no-roast --no-interactive"
+      "npx --yes @shadscan/cli@1.2.3 --staged --fail-under 87 --no-roast --no-interactive"
     );
     expect((await stat(hookPath)).mode % 0o1000).toBe(0o750);
   });
