@@ -7,6 +7,7 @@ a local install, a packed tarball, or npm through `npx`.
 
 ```text
 shadscan [path] [options]
+shadscan [path] --staged [options]
 shadscan setup [path] --pre-commit [--dry-run | --yes]
 shadscan --check-ui <url> [--route <path> ...]
 ```
@@ -25,6 +26,28 @@ shadscan --check-ui <url> [--route <path> ...]
 - `--apply` is an explicit, local-TTY-only action. `--agent` selects `claude`,
   `codex`, or `grok`; without it, Shadscan asks the user to select a matching
   external candidate, then validates that provider before launch.
+- `--staged` scans the content staged in the Git index (what `git commit`
+  records) instead of the working tree. It resolves the project's Git worktree,
+  honors the `GIT_DIR` and `GIT_INDEX_FILE` that Git exports to hooks
+  (including the temporary index of `git commit <pathspec>` and
+  `git commit --all`), and exports the index's regular files as raw blobs into
+  a private temporary directory that is removed after the scan. Checkout
+  filters, smudge and LFS programs, and hooks are not run; symbolic links and
+  submodules are skipped; unstaged edits, untracked files, and ignored files
+  such as `node_modules` are absent, so `tsconfig` `extends` chains that
+  resolve into installed packages are not followed. The project path keeps its
+  location relative to the repository root, so monorepo applications and
+  workspace roots scan as they would in a clean checkout. Blobs larger than
+  the scanner's 2 MiB per-file source limit are never read, so they are
+  exported as same-size empty placeholders: presence and size checks (social
+  images, robots and sitemap files, oversized-source coverage warnings) match
+  the working tree without streaming large assets. When two staged paths
+  differ only in case and the temporary directory's filesystem is
+  case-insensitive, the later path is skipped with one `Warning:` line on
+  stderr instead of failing. An index with
+  unresolved merge conflicts, or a project outside a Git worktree, fails with
+  `PROJECT_NOT_FOUND`. `--staged` cannot be combined with `--apply`,
+  `--list-projects`, or `--check-ui`, and skips post-scan actions.
 - `setup --pre-commit` plans a version-pinned score gate from the current
   complete assessed score. `--dry-run` never writes; `--yes` confirms an
   automatic safe plan without a prompt.
@@ -200,8 +223,11 @@ shadscan --check-ui <url> [--route <path> ...]
   semantics can be reviewed explicitly. Category-scoped scans never establish
   or offer a full-project hook floor.
 - Generated hooks pin the exact CLI version, target the selected application,
-  and enforce the current score with `--fail-under`, `--no-roast`, and
-  `--no-interactive`.
+  and enforce the current score on the staged index with `--staged`,
+  `--fail-under`, `--no-roast`, and `--no-interactive`. Hooks generated
+  before `--staged` existed scan the working tree: partially staged commits
+  are judged by on-disk content, including unstaged edits. Rerun
+  `setup --pre-commit` after removing such a hook to gate staged content.
 - Workspace package discovery does not follow symlinked directories. A package
   whose real path resolves outside the scan boundary is listed under
   `workspace.skipped` and is not audited.

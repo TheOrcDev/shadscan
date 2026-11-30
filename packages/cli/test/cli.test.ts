@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import {
   chmod,
   mkdtemp,
@@ -846,6 +847,134 @@ describe("CLI contract", () => {
     } finally {
       await fixture.cleanup();
     }
+  });
+
+  it("gates the staged index instead of the working tree with --staged", async () => {
+    const fixture = await createRuleFixture();
+    const previousGitEnvironment = Object.fromEntries(
+      Object.entries(process.env).filter(([name]) => name.startsWith("GIT_"))
+    );
+    const git = (args: string[]): void => {
+      const result = spawnSync("git", args, {
+        cwd: fixture.rootDir,
+        encoding: "utf8",
+      });
+      expect(result.status, result.stderr).toBe(0);
+    };
+    const withoutDuration = (output: string): unknown => ({
+      ...(JSON.parse(output) as Record<string, unknown>),
+      durationMs: 0,
+    });
+    const accessibleApp =
+      'export const App = () => <img alt="Logo" src="/logo.png" />;\n';
+    const regressedApp = 'export const App = () => <img src="/logo.png" />;\n';
+
+    for (const name of Object.keys(previousGitEnvironment)) {
+      Reflect.deleteProperty(process.env, name);
+    }
+
+    try {
+      git(["init", "--quiet"]);
+      await fixture.write("src/App.tsx", accessibleApp);
+      const accessible = await captureOutput(["--json"], fixture.rootDir);
+      await fixture.write("src/App.tsx", regressedApp);
+      const regressed = await captureOutput(["--json"], fixture.rootDir);
+      expect(withoutDuration(regressed)).not.toEqual(
+        withoutDuration(accessible)
+      );
+
+      // A staged regression that is reverted only in the working tree.
+      git(["add", "--all"]);
+      await fixture.write("src/App.tsx", accessibleApp);
+      expect(
+        withoutDuration(
+          await captureOutput(["--staged", "--json"], fixture.rootDir)
+        )
+      ).toEqual(withoutDuration(regressed));
+
+      // A correct staged change with an unrelated unstaged regression.
+      git(["add", "--all"]);
+      await fixture.write("src/App.tsx", regressedApp);
+      expect(
+        withoutDuration(
+          await captureOutput(["--staged", "--json"], fixture.rootDir)
+        )
+      ).toEqual(withoutDuration(accessible));
+    } finally {
+      restoreEnvironment(previousGitEnvironment);
+      await fixture.cleanup();
+    }
+  });
+
+  it("keeps presence checks for oversized staged assets with --staged", async () => {
+    const fixture = await createRuleFixture({
+      next: "16.2.10",
+      react: "19.2.4",
+    });
+    const previousGitEnvironment = Object.fromEntries(
+      Object.entries(process.env).filter(([name]) => name.startsWith("GIT_"))
+    );
+    const withoutDuration = (output: string): Record<string, unknown> => ({
+      ...(JSON.parse(output) as Record<string, unknown>),
+      durationMs: 0,
+    });
+
+    for (const name of Object.keys(previousGitEnvironment)) {
+      Reflect.deleteProperty(process.env, name);
+    }
+
+    try {
+      await fixture.write(
+        "app/layout.tsx",
+        'export default function Layout({ children }: { children: React.ReactNode }) { return <html lang="en"><body>{children}</body></html>; }\n'
+      );
+      await fixture.write(
+        "app/page.tsx",
+        "export default function Page() { return <main>Home</main>; }\n"
+      );
+      // Larger than the scanner's per-file limit, so the export writes a
+      // same-size placeholder instead of streaming the blob.
+      await writeFile(
+        path.join(fixture.rootDir, "app/opengraph-image.png"),
+        Buffer.alloc(3 * 1024 * 1024, 7)
+      );
+      const initialized = spawnSync("git", ["init", "--quiet"], {
+        cwd: fixture.rootDir,
+      });
+      const staged = spawnSync("git", ["add", "--all"], {
+        cwd: fixture.rootDir,
+      });
+      expect([initialized.status, staged.status]).toEqual([0, 0]);
+
+      const workingTree = withoutDuration(
+        await captureOutput(["--json"], fixture.rootDir)
+      );
+      const stagedReport = withoutDuration(
+        await captureOutput(["--staged", "--json"], fixture.rootDir)
+      );
+
+      expect(stagedReport).toEqual(workingTree);
+      expect(
+        (stagedReport.findings as { id: string; status: string }[]).find(
+          ({ id }) => id === "social-preview-present"
+        )
+      ).toMatchObject({ status: "pass" });
+    } finally {
+      restoreEnvironment(previousGitEnvironment);
+      await fixture.cleanup();
+    }
+  });
+
+  it("rejects --staged outside source audits", async () => {
+    await expect(
+      captureOutput(["--staged", "--list-projects"])
+    ).rejects.toThrow("--staged cannot be used with --list-projects.");
+    await expect(
+      captureOutput(["--staged", "--apply", "--agent", "codex"])
+    ).rejects.toThrow("--staged cannot be used with --apply.");
+    await expect(
+      captureOutput(["--check-ui", "http://127.0.0.1:3000", "--staged"])
+    ).rejects.toThrow("--check-ui cannot be used with --staged.");
   });
 
   it("fails score gates when a scan is unassessed", () => {

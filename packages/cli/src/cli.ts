@@ -58,6 +58,7 @@ import {
 } from "./render-human";
 import type { ScanOptions } from "./scan";
 import { createScanProgress, type ScanProgress } from "./scan-progress";
+import { exportStagedTree } from "./staged-tree";
 import { resolveTerminalCapabilities } from "./terminal-capabilities";
 import { discoverWorkspace } from "./workspace";
 
@@ -101,6 +102,7 @@ interface CliOptions {
   prompt?: boolean;
   roast?: boolean;
   route?: string[];
+  staged?: boolean;
 }
 
 interface SetupOptions {
@@ -522,6 +524,10 @@ const validateScanActionOptions = (
       "--apply without --agent requires interactive selection."
     );
   }
+
+  if (options.staged && options.apply) {
+    throw new InvalidArgumentError("--staged cannot be used with --apply.");
+  }
 };
 
 const getUiCheckTarget = (options: CliOptions): string | undefined =>
@@ -552,6 +558,7 @@ const validateUiModeOptions = ({
     options.prompt || outputFormat === "prompt" ? "--prompt" : null,
     options.listProjects ? "--list-projects" : null,
     options.project ? "--project" : null,
+    options.staged ? "--staged" : null,
     command.getOptionValueSource("roast") === "cli" && options.roast === true
       ? "--roast"
       : null,
@@ -845,11 +852,53 @@ const runScanAction = async (
   }
 
   if (options.listProjects) {
+    if (options.staged) {
+      throw new InvalidArgumentError(
+        "--staged cannot be used with --list-projects."
+      );
+    }
     await runListProjectsAction(projectPath, outputFormat);
     return;
   }
 
   validateScanActionOptions(options, outputFormat);
+
+  if (options.staged) {
+    const stagedTree = await exportStagedTree(
+      await resolveProjectPath(projectPath)
+    );
+
+    // Warnings go to stderr so JSON or prompt output on stdout stays clean.
+    for (const warning of stagedTree.warnings) {
+      process.stderr.write(`Warning: ${sanitizeTerminalText(warning)}\n`);
+    }
+
+    try {
+      await runSourceScanAction(stagedTree.projectPath, options, command, {
+        outputFormat,
+        postScanActions: false,
+      });
+    } finally {
+      await stagedTree.cleanup();
+    }
+    return;
+  }
+
+  await runSourceScanAction(projectPath, options, command, {
+    outputFormat,
+    postScanActions: true,
+  });
+};
+
+const runSourceScanAction = async (
+  projectPath: string,
+  options: CliOptions,
+  command: Command,
+  {
+    outputFormat,
+    postScanActions,
+  }: { outputFormat: OutputFormat; postScanActions: boolean }
+): Promise<void> => {
   const roastWasSpecified = command.getOptionValueSource("roast") === "cli";
   const includeRoast =
     outputFormat !== "prompt" &&
@@ -922,7 +971,7 @@ const runScanAction = async (
     process.exitCode = 1;
   }
 
-  if (scanTarget.kind === "workspace") {
+  if (scanTarget.kind === "workspace" || !postScanActions) {
     return;
   }
 
@@ -1088,6 +1137,10 @@ const createProgram = (runtime: UiCheckRuntime = {}): Command => {
     .option(
       "--project <path>",
       "Scan one workspace package instead of pooling every application."
+    )
+    .option(
+      "--staged",
+      "Scan the content staged in the Git index instead of the working tree."
     )
     .action(
       async (projectPath: string, options: CliOptions, command: Command) => {

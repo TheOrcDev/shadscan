@@ -181,6 +181,7 @@ const SAFE_SCAN_FLAG_OPTIONS = new Set([
   "--no-roast",
   "--prompt",
   "--roast",
+  "--staged",
 ]);
 const SAFE_OUTPUT_FORMATS = new Set(["human", "json", "prompt"]);
 const SCRIPT_COMMAND_PATTERNS = [
@@ -1396,7 +1397,10 @@ const createAuditCommand = ({
     commandParts.push(projectArgument);
   }
 
+  // --staged scans the index the commit records rather than the working
+  // tree, so partially staged changes are judged by what is committed.
   commandParts.push(
+    "--staged",
     "--fail-under",
     String(score),
     "--no-roast",
@@ -1562,7 +1566,7 @@ const createPreCommitInstallPlan = async (
         "The package manager is unknown, so Shadscan cannot produce a reliable hook command.",
       steps: [
         `Add @shadscan/cli@${options.version} with the repository's package manager.`,
-        `Run shadscan --fail-under ${options.score} --no-roast --no-interactive from pre-commit.`,
+        `Run shadscan --staged --fail-under ${options.score} --no-roast --no-interactive from pre-commit.`,
       ],
     });
   }
