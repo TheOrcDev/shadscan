@@ -118,7 +118,25 @@ After the package exists on npm:
 4. Protect the GitHub `npm` environment with required reviewer approval.
 
 The workflow must use a GitHub-hosted runner and `id-token: write`. Trusted
-Publishing does not require an npm token secret. npm provenance is unavailable
+Publishing does not require an npm token secret.
+
+`publish.yml` splits the release into two jobs so that dependency and test
+code never runs with publishing credentials:
+
+- `verify-package` runs with `contents: read` only, no `npm` environment, and a
+  checkout that does not persist Git credentials. It installs dependencies,
+  runs every release gate, packs the CLI, smoke tests that exact tarball, and
+  uploads it as the `shadscan-cli-package` workflow artifact.
+- `stage-package` is the only job in the `npm` environment and the only job
+  with `id-token: write`. It does not check out the repository or install
+  project dependencies. It downloads the artifact, checks the tarball name and
+  SHA-512 digest recorded by `verify-package`, and runs
+  `npm stage publish <tarball> --tag <dist-tag> --access public --provenance`.
+
+The workflow-level permission set is empty, so any job added later must
+declare its own permissions. Because the `npm` environment only guards the
+staging job, its required-reviewer prompt appears after every release gate
+has passed. npm provenance is unavailable
 while the source repository is private; it starts automatically only after the
 repository is public.
 
@@ -127,7 +145,8 @@ repository is public.
 1. Set the package version to `<version>`, finalize the changelog, and run the
    `latest` release gates.
 2. Commit, push, and create the signed `v<version>` tag.
-3. Create the matching GitHub release. The publish workflow stages the npm
+3. Create the matching GitHub release. The publish workflow verifies and packs
+   the npm artifact, waits for `npm` environment approval, and then stages the
    artifact rather than publishing it immediately.
 4. Download and inspect the staged tarball, then approve it on npm with 2FA.
 5. Confirm `npm view @shadscan/cli@latest version` returns `<version>`.
