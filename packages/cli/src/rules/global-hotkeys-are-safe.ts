@@ -27,7 +27,11 @@ import {
 } from "../ast";
 import type { AuditRule } from "../audit";
 import { fail, pass } from "./rule-result";
-import { nodeHasTypingTargetGuard } from "./typing-target-guard";
+import {
+  createTypingTargetGuardContext,
+  nodeHasTypingTargetGuard,
+  type TypingTargetGuardContext,
+} from "./typing-target-guard";
 
 const BARE_KEY_PATTERN =
   /(?:key\.toLowerCase\(\)|key)\s*(?:===|!==)\s*["'][a-z]["']/i;
@@ -239,11 +243,12 @@ const hasMatchingCleanup = (
 
 const getUnsafeBareKey = (
   file: ParsedSourceFile,
-  handler: Node
+  handler: Node,
+  guardContext: TypingTargetGuardContext
 ): Node | null => {
   const handlerText = handler.getText(file.sourceFile);
 
-  if (nodeHasTypingTargetGuard(file, handler)) {
+  if (nodeHasTypingTargetGuard(file, handler, guardContext)) {
     return null;
   }
 
@@ -279,8 +284,13 @@ const globalHotkeysAreSafeRule: AuditRule = {
     "Checks global keyboard listeners for cleanup and typing-target guards.",
   id: "global-hotkeys-are-safe",
   maxScore: 3,
-  run: async ({ project }) => {
+  run: async ({ filesystemRoot, project }) => {
     const files = await parseProjectSourceFiles(project);
+    const guardContext = await createTypingTargetGuardContext(
+      project,
+      filesystemRoot,
+      files
+    );
 
     for (const file of files) {
       const listeners = getGlobalKeydownListeners(file);
@@ -308,7 +318,11 @@ const globalHotkeysAreSafeRule: AuditRule = {
           );
         }
 
-        const unsafeBareKey = getUnsafeBareKey(file, listener.handler);
+        const unsafeBareKey = getUnsafeBareKey(
+          file,
+          listener.handler,
+          guardContext
+        );
 
         if (unsafeBareKey) {
           return fail(

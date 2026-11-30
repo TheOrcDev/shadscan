@@ -53,7 +53,10 @@ import {
   readProjectSourceFile,
 } from "./source-files";
 import { analyzeToastRuntime } from "./toast-runtime";
-import { sourceScopeHasTypingTargetGuard } from "./typing-target-guard";
+import {
+  createTypingTargetGuardContext,
+  sourceScopeHasTypingTargetGuard,
+} from "./typing-target-guard";
 
 const THEME_PROVIDER_PATTERN = /(<ThemeProvider\b|next-themes|useTheme\()/;
 const KEYDOWN_HANDLER_PATTERN = /addEventListener\(["']keydown["']|onKeyDown/;
@@ -487,6 +490,11 @@ const themeHotkeyPresentRule: AuditRule = {
     );
     const host = createConfinedTypeScriptHost(context.filesystemRoot);
     const compilerOptions = getCompilerOptions(context.project, host);
+    const guardContext = await createTypingTargetGuardContext(
+      context.project,
+      context.filesystemRoot,
+      parsedFiles
+    );
     const togglesTheme = (scope: SourceScope): boolean =>
       DIRECT_THEME_TOGGLE_PATTERN.test(scope.content) ||
       sourceScopeCallsVerifiedThemeToggle(
@@ -500,7 +508,10 @@ const themeHotkeyPresentRule: AuditRule = {
     for (const scope of hotkeyScopes) {
       const hasKeyHandler = KEYDOWN_HANDLER_PATTERN.test(scope.content);
       const checksDKey = D_KEY_PATTERN.test(scope.content);
-      const ignoresTypingTargets = sourceScopeHasTypingTargetGuard(scope);
+      const ignoresTypingTargets = sourceScopeHasTypingTargetGuard(
+        scope,
+        guardContext
+      );
 
       if (
         hasKeyHandler &&
