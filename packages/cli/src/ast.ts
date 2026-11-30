@@ -85,7 +85,8 @@ interface DeclarationIndex {
 }
 
 const UPPERCASE_COMPONENT_PATTERN = /^[A-Z]/;
-const SCRIPT_FILE_PATTERN = /\.[jt]sx?$/;
+// `.mjs`/`.mts`/`.cjs`/`.cts` only reach the index as root Vite configs.
+const SCRIPT_FILE_PATTERN = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 const parsedSourceFileCache = new WeakMap<
   ProjectDiscovery,
   Promise<ParsedSourceFile[]>
