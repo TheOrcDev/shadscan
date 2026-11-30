@@ -1366,6 +1366,62 @@ const createAuditReport = ({
   return AuditReportSchema.parse(report);
 };
 
+const SAFE_ERROR_NAME_PATTERN = /^[A-Za-z][\w$]{0,63}$/;
+const ABORT_ERROR_NAMES = new Set(["AbortError", "TimeoutError"]);
+
+const getErrorName = (error: unknown): string | null =>
+  typeof error === "object" &&
+  error !== null &&
+  "name" in error &&
+  typeof error.name === "string"
+    ? error.name
+    : null;
+
+/**
+ * Error messages can carry absolute machine paths or project source, and
+ * reports must carry neither. Only a well-formed error class name is kept.
+ */
+const getRuleFailureName = (error: unknown): string => {
+  const name = getErrorName(error);
+
+  return name && SAFE_ERROR_NAME_PATTERN.test(name) ? name : "Error";
+};
+
+/**
+ * One rule tripping over unusual syntax must not cost the caller every other
+ * rule's result. The failure becomes a not-applicable finding that cannot
+ * move the score; its message is collected in `failures` so the caller can
+ * record a warning and partial coverage once every rule has run. Recording
+ * it here would make later rules that read `sourceCoverage` degrade over
+ * source that was in fact fully read. Cancellation is not a rule failure and
+ * still propagates.
+ */
+const runRuleIsolated = async (
+  rule: AuditRule,
+  context: AuditContext,
+  signal: AbortSignal | undefined,
+  failures: string[]
+): Promise<AuditFinding> => {
+  try {
+    return normalizeFinding(rule, await rule.run(context));
+  } catch (error) {
+    signal?.throwIfAborted();
+    const errorName = getErrorName(error);
+    if (errorName && ABORT_ERROR_NAMES.has(errorName)) {
+      throw error;
+    }
+
+    const message = `Rule ${rule.id} could not complete (${getRuleFailureName(error)}); its result is excluded from the score.`;
+    failures.push(message);
+
+    return normalizeFinding(rule, {
+      confidence: "low",
+      evidence: [{ message }],
+      status: "not-applicable",
+    });
+  }
+};
+
 /**
  * Audits a project the caller has already discovered. Rules record source
  * coverage and warnings on the discovery itself, so each discovery must be
@@ -1382,6 +1438,7 @@ const auditDiscoveredProject = async (
     project,
   };
   const findings: AuditFinding[] = [];
+  const ruleFailures: string[] = [];
   let hasEvaluatedRule = false;
 
   for (const rule of options.rules) {
@@ -1395,9 +1452,20 @@ const auditDiscoveredProject = async (
       options.signal?.throwIfAborted();
     }
 
-    findings.push(normalizeFinding(rule, await rule.run(context)));
+    findings.push(
+      await runRuleIsolated(rule, context, options.signal, ruleFailures)
+    );
     hasEvaluatedRule = true;
     options.signal?.throwIfAborted();
+  }
+
+  if (ruleFailures.length > 0) {
+    project.sourceCoverage = "partial";
+    for (const message of ruleFailures) {
+      if (!project.warnings.includes(message)) {
+        project.warnings.push(message);
+      }
+    }
   }
 
   return createAuditReport({

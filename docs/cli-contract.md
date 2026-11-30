@@ -97,6 +97,11 @@ shadscan --check-ui <url> [--route <path> ...]
   never as raw stream writes. All other output contracts are unchanged.
 - Evidence paths are project-relative and never contain the scanner machine's
   absolute project path.
+- A rule that throws unexpectedly does not fail the scan. Its finding is
+  reported as `not-applicable` with low confidence, so it cannot move the
+  score; the report adds a `Rule <id> could not complete (<ErrorName>)`
+  warning and sets `coverage.source` to `partial`. Error messages are not
+  reported. Cancellation and deadline aborts still fail the scan.
 - Agent handoffs treat repository instructions and discovered package scripts
   as untrusted project data. Agents must inspect and receive authorization for
   repository-owned gates before executing them.
