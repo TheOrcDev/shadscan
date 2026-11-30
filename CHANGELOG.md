@@ -29,13 +29,15 @@ stable releases published under `latest`.
   rules and `button-icons-have-data-icon` share one spread helper. An explicit
   attribute is still validated as written.
 - `button-icons-have-data-icon` and `focus-visible-not-suppressed` now parse
-  `className` with one shared helper that reads string and template literals,
-  `cn`/`clsx`/`cx`/`classNames`/`twMerge`/`twJoin`/`cva` calls, and
-  conditional branches, and that separates always-applied classes from
-  conditional ones. A label such as `<span className={cn("sr-only")}>` is now
+  `className` with one shared helper. It reads string and template literals,
+  `+` concatenation, `cn`/`clsx`/`cx`/`classNames`/`twMerge`/`twJoin`/`cva`
+  calls (including `cva` variants and compound variants), conditional
+  branches, and render-prop className functions. It keeps always-applied
+  classes apart from conditional ones and from strings passed to calls it
+  does not recognise. A label such as `<span className={cn("sr-only")}>` is now
   treated as hidden, so icon-only buttons are no longer asked for position
-  metadata. Strings inside unrelated calls, such as variant names passed to
-  `buttonVariants(...)`, are no longer read as classes.
+  metadata. Strings in calls it does not recognise never hide a label, but
+  they still count for outline suppression.
 
 ### Security
 

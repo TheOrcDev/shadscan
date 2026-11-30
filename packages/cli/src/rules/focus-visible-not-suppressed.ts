@@ -98,10 +98,10 @@ const hasMatchingFocusReplacement = (
 };
 
 // Union of every class that may apply on some render: an outline-none or a
-// focus replacement inside a conditional branch still counts.
+// focus replacement in a conditional branch or an unrecognized call counts.
 const getStaticClassValue = (node: JsxOpeningLikeElement): string => {
-  const { always, conditional } = getStaticClassNames(node);
-  return [...always, ...conditional].join(" ");
+  const { always, conditional, possible } = getStaticClassNames(node);
+  return [...always, ...conditional, ...possible].join(" ");
 };
 
 const suppressesOwnOutline = (classValue: string): boolean =>

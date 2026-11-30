@@ -207,10 +207,12 @@ const isVisuallyHidden = (node: JsxOpeningLikeElement): boolean => {
 
   // sr-only must apply on every render; a not-sr-only that may apply on any
   // render (including a variant such as focus:not-sr-only) restores the text.
-  const { always, conditional } = getStaticClassNames(node);
-  const restoresScreenReaderOnlyContent = [...always, ...conditional].some(
-    (name) => name === "not-sr-only" || name.endsWith(":not-sr-only")
-  );
+  const { always, conditional, possible } = getStaticClassNames(node);
+  const restoresScreenReaderOnlyContent = [
+    ...always,
+    ...conditional,
+    ...possible,
+  ].some((name) => name === "not-sr-only" || name.endsWith(":not-sr-only"));
 
   return always.includes("sr-only") && !restoresScreenReaderOnlyContent;
 };

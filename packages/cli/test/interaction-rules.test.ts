@@ -679,6 +679,18 @@ describe("interaction rules", () => {
         (await runRule(fixture.rootDir, focusVisibleNotSuppressedRule)).status
       ).toBe("pass");
 
+      for (const suppression of [
+        'export function Button({ c }) { return <button className={"px-2 outline-none " + c}>Save</button>; }',
+        'export function Nav() { return <NavLink to="/" className={({ isActive }) => isActive ? "outline-none font-bold" : "outline-none"}>Home</NavLink>; }',
+        'export function Button() { return <button className={buttonVariants({ className: "outline-none" })}>Save</button>; }',
+        'export function Button() { return <button className={button({ class: "outline-none" })}>Save</button>; }',
+      ]) {
+        await fixture.write("src/button.tsx", suppression);
+        expect(
+          (await runRule(fixture.rootDir, focusVisibleNotSuppressedRule)).status
+        ).toBe("fail");
+      }
+
       await fixture.write(
         "src/button.tsx",
         `
