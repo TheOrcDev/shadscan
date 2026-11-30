@@ -1,8 +1,19 @@
 import {
+  type ArrowFunction,
+  type BinaryExpression,
+  type CallExpression,
   createSourceFile,
   type Expression,
+  type FunctionExpression,
   forEachChild,
+  isArrayLiteralExpression,
   isArrowFunction,
+  isAsExpression,
+  isBinaryExpression,
+  isBlock,
+  isCallExpression,
+  isComputedPropertyName,
+  isConditionalExpression,
   isFunctionDeclaration,
   isFunctionExpression,
   isIdentifier,
@@ -15,19 +26,33 @@ import {
   isJsxSpreadAttribute,
   isJsxText,
   isMethodDeclaration,
+  isNonNullExpression,
   isNoSubstitutionTemplateLiteral,
   isNumericLiteral,
+  isObjectLiteralExpression,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+  isPropertyAssignment,
+  isReturnStatement,
+  isSatisfiesExpression,
+  isShorthandPropertyAssignment,
+  isSpreadElement,
   isStringLiteral,
+  isTemplateExpression,
   isVariableDeclaration,
   type JsxChild,
   type JsxElement,
   type JsxOpeningLikeElement,
   type JsxSelfClosingElement,
   type Node,
+  type ObjectLiteralElementLike,
+  type ObjectLiteralExpression,
+  type PropertyName,
   ScriptKind,
   ScriptTarget,
   type SourceFile,
   SyntaxKind,
+  type TemplateExpression,
   type VariableDeclaration,
 } from "typescript";
 import type { ProjectDiscovery } from "./discovery";
@@ -458,6 +483,514 @@ const getJsxAttribute = (
   return true;
 };
 
+/**
+ * Statically known class names on a JSX element's `className` (or `class`).
+ *
+ * Conditional policy:
+ * - `always`: classes applied on every render. These come from string and
+ *   template literals, string concatenation, unconditional arguments of
+ *   `cn`/`clsx`/`cx`/`classNames`/`twMerge`/`twJoin`/`cva`, and clsx object
+ *   keys whose value is literally `true`.
+ * - `conditional`: classes applied on some renders. These come from ternary
+ *   branches, `&&`/`||`/`??` operands, other clsx object keys, `cva`
+ *   variants and compound variants, and values returned by a render-prop
+ *   className function (`({ isActive }) => ...`).
+ * - `possible`: string tokens found where shadscan cannot tell how they are
+ *   used, such as arguments of unrecognized calls
+ *   (`buttonVariants({ className: "outline-none" })`). They may or may not
+ *   end up as classes.
+ *
+ * Rules that need a class on every render (such as `sr-only` hiding) read
+ * `always`. Rules that care whether a class can apply at all (such as outline
+ * suppression) read all three lists. `isDynamic` is set whenever part of the
+ * value cannot be resolved. Text glued to a non-literal part (`text-${size}`,
+ * `"px-" + size`) is dropped instead of producing a partial token.
+ */
+interface StaticClassNames {
+  always: string[];
+  conditional: string[];
+  isDynamic: boolean;
+  possible: string[];
+}
+
+type ClassBucket = "always" | "conditional" | "possible";
+type ConcatenationPart = Expression | string;
+
+const CLASS_NAME_ATTRIBUTES = ["className", "class"];
+const CLASS_NAME_FUNCTIONS = new Set([
+  "classNames",
+  "classnames",
+  "clsx",
+  "cn",
+  "cva",
+  "cx",
+  "twJoin",
+  "twMerge",
+]);
+const CVA_CLASS_KEYS = new Set(["class", "className"]);
+const CLASS_TOKEN_SEPARATOR_PATTERN = /\s+/;
+
+const addClassTokens = (
+  tokens: readonly string[],
+  bucket: ClassBucket,
+  result: StaticClassNames
+): void => {
+  for (const token of tokens) {
+    if (token.length > 0) {
+      result[bucket].push(token);
+    }
+  }
+};
+
+const unwrapClassExpression = (expression: Expression): Expression => {
+  let current = expression;
+
+  while (
+    isParenthesizedExpression(current) ||
+    isAsExpression(current) ||
+    isSatisfiesExpression(current) ||
+    isNonNullExpression(current)
+  ) {
+    current = current.expression;
+  }
+
+  return current;
+};
+
+const getClassFunctionName = (expression: Expression): string | null => {
+  if (isIdentifier(expression)) {
+    return expression.text;
+  }
+
+  return isPropertyAccessExpression(expression) ? expression.name.text : null;
+};
+
+const getStaticPropertyName = (name: PropertyName): string | null => {
+  if (isIdentifier(name) || isStringLiteral(name)) {
+    return name.text;
+  }
+
+  if (
+    isComputedPropertyName(name) &&
+    (isStringLiteral(name.expression) ||
+      isNoSubstitutionTemplateLiteral(name.expression))
+  ) {
+    return name.expression.text;
+  }
+
+  return null;
+};
+
+/**
+ * Collects every string literal token below `node` into `possible`. Used for
+ * expressions whose strings may or may not become classes.
+ */
+const collectPossibleClassNames = (
+  node: Node,
+  result: StaticClassNames
+): void => {
+  if (isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node)) {
+    addClassTokens(
+      node.text.split(CLASS_TOKEN_SEPARATOR_PATTERN),
+      "possible",
+      result
+    );
+    return;
+  }
+
+  forEachChild(node, (child) => collectPossibleClassNames(child, result));
+};
+
+/**
+ * Reads literal text joined with non-literal parts, as in template literals
+ * and `+` concatenation. Whole tokens in the text apply with `bucket`; a token
+ * touching a non-literal part is dropped because its full value is unknown.
+ */
+const collectConcatenatedClassNames = (
+  parts: readonly ConcatenationPart[],
+  bucket: ClassBucket,
+  result: StaticClassNames
+): void => {
+  const chunks: string[] = [""];
+
+  for (const part of parts) {
+    if (typeof part === "string") {
+      chunks[chunks.length - 1] += part;
+    } else {
+      result.isDynamic = true;
+      collectClassNames(part, bucket, result);
+      chunks.push("");
+    }
+  }
+
+  for (const [index, chunk] of chunks.entries()) {
+    const tokens = chunk.split(CLASS_TOKEN_SEPARATOR_PATTERN);
+    const start = index === 0 ? 0 : 1;
+    const end = index === chunks.length - 1 ? tokens.length : tokens.length - 1;
+    addClassTokens(tokens.slice(start, end), bucket, result);
+  }
+};
+
+const getTemplateParts = (
+  template: TemplateExpression
+): ConcatenationPart[] => [
+  template.head.text,
+  ...template.templateSpans.flatMap((span) => [
+    span.expression,
+    span.literal.text,
+  ]),
+];
+
+const getConcatenationParts = (expression: Expression): ConcatenationPart[] => {
+  const current = unwrapClassExpression(expression);
+
+  if (
+    isBinaryExpression(current) &&
+    current.operatorToken.kind === SyntaxKind.PlusToken
+  ) {
+    return [
+      ...getConcatenationParts(current.left),
+      ...getConcatenationParts(current.right),
+    ];
+  }
+
+  if (isStringLiteral(current) || isNoSubstitutionTemplateLiteral(current)) {
+    return [current.text];
+  }
+
+  return isTemplateExpression(current) ? getTemplateParts(current) : [current];
+};
+
+const collectObjectClassNames = (
+  object: ObjectLiteralExpression,
+  bucket: ClassBucket,
+  result: StaticClassNames
+): void => {
+  for (const property of object.properties) {
+    if (isShorthandPropertyAssignment(property)) {
+      addClassTokens([property.name.text], "conditional", result);
+      continue;
+    }
+
+    const name = isPropertyAssignment(property)
+      ? getStaticPropertyName(property.name)
+      : null;
+
+    if (!(name && isPropertyAssignment(property))) {
+      result.isDynamic = true;
+      continue;
+    }
+
+    const value = unwrapClassExpression(property.initializer);
+
+    if (value.kind === SyntaxKind.FalseKeyword) {
+      continue;
+    }
+
+    const isUnconditional =
+      bucket === "always" && value.kind === SyntaxKind.TrueKeyword;
+    addClassTokens(
+      name.split(CLASS_TOKEN_SEPARATOR_PATTERN),
+      isUnconditional ? "always" : "conditional",
+      result
+    );
+  }
+};
+
+const getObjectPropertyValue = (
+  object: ObjectLiteralExpression,
+  name: string
+): Expression | null => {
+  for (const property of object.properties) {
+    if (
+      isPropertyAssignment(property) &&
+      getStaticPropertyName(property.name) === name
+    ) {
+      return unwrapClassExpression(property.initializer);
+    }
+  }
+
+  return null;
+};
+
+const collectCvaVariantOptionClassNames = (
+  variant: ObjectLiteralElementLike,
+  result: StaticClassNames
+): void => {
+  const options = isPropertyAssignment(variant)
+    ? unwrapClassExpression(variant.initializer)
+    : null;
+
+  if (!(options && isObjectLiteralExpression(options))) {
+    result.isDynamic = true;
+    return;
+  }
+
+  for (const option of options.properties) {
+    if (isPropertyAssignment(option)) {
+      collectClassNames(option.initializer, "conditional", result);
+    } else {
+      result.isDynamic = true;
+    }
+  }
+};
+
+const collectCvaCompoundVariantClassNames = (
+  compoundVariants: Expression,
+  result: StaticClassNames
+): void => {
+  if (!isArrayLiteralExpression(compoundVariants)) {
+    result.isDynamic = true;
+    return;
+  }
+
+  for (const element of compoundVariants.elements) {
+    const compound = unwrapClassExpression(element);
+
+    if (!isObjectLiteralExpression(compound)) {
+      result.isDynamic = true;
+      continue;
+    }
+
+    for (const key of CVA_CLASS_KEYS) {
+      const value = getObjectPropertyValue(compound, key);
+
+      if (value) {
+        collectClassNames(value, "conditional", result);
+      }
+    }
+  }
+};
+
+const collectCvaConfigClassNames = (
+  config: Expression,
+  result: StaticClassNames
+): void => {
+  const object = unwrapClassExpression(config);
+
+  if (!isObjectLiteralExpression(object)) {
+    result.isDynamic = true;
+    return;
+  }
+
+  const variants = getObjectPropertyValue(object, "variants");
+
+  if (variants && isObjectLiteralExpression(variants)) {
+    for (const variant of variants.properties) {
+      collectCvaVariantOptionClassNames(variant, result);
+    }
+  } else if (variants) {
+    result.isDynamic = true;
+  }
+
+  const compoundVariants = getObjectPropertyValue(object, "compoundVariants");
+
+  if (compoundVariants) {
+    collectCvaCompoundVariantClassNames(compoundVariants, result);
+  }
+};
+
+const collectCallClassNames = (
+  call: CallExpression,
+  bucket: ClassBucket,
+  result: StaticClassNames
+): void => {
+  const functionName = getClassFunctionName(call.expression);
+
+  if (!(functionName && CLASS_NAME_FUNCTIONS.has(functionName))) {
+    result.isDynamic = true;
+    collectPossibleClassNames(call, result);
+    return;
+  }
+
+  for (const [index, argument] of call.arguments.entries()) {
+    if (functionName === "cva" && index > 0) {
+      collectCvaConfigClassNames(argument, result);
+    } else {
+      collectClassNames(argument, bucket, result);
+    }
+  }
+};
+
+const collectBinaryClassNames = (
+  expression: BinaryExpression,
+  bucket: ClassBucket,
+  result: StaticClassNames
+): void => {
+  const operator = expression.operatorToken.kind;
+  const branchBucket = bucket === "possible" ? "possible" : "conditional";
+
+  if (operator === SyntaxKind.PlusToken) {
+    collectConcatenatedClassNames(
+      getConcatenationParts(expression),
+      bucket,
+      result
+    );
+    return;
+  }
+
+  if (operator === SyntaxKind.AmpersandAmpersandToken) {
+    collectClassNames(expression.right, branchBucket, result);
+    return;
+  }
+
+  if (
+    operator === SyntaxKind.BarBarToken ||
+    operator === SyntaxKind.QuestionQuestionToken
+  ) {
+    collectClassNames(expression.left, branchBucket, result);
+    collectClassNames(expression.right, branchBucket, result);
+    return;
+  }
+
+  result.isDynamic = true;
+  collectPossibleClassNames(expression, result);
+};
+
+const collectReturnedClassNames = (
+  node: Node,
+  result: StaticClassNames
+): void => {
+  if (isReturnStatement(node)) {
+    if (node.expression) {
+      collectClassNames(node.expression, "conditional", result);
+    }
+    return;
+  }
+
+  if (isFunctionOwner(node)) {
+    return;
+  }
+
+  forEachChild(node, (child) => collectReturnedClassNames(child, result));
+};
+
+const collectFunctionClassNames = (
+  fn: ArrowFunction | FunctionExpression,
+  result: StaticClassNames
+): void => {
+  result.isDynamic = true;
+
+  if (isBlock(fn.body)) {
+    forEachChild(fn.body, (child) => collectReturnedClassNames(child, result));
+    return;
+  }
+
+  collectClassNames(fn.body, "conditional", result);
+};
+
+const isEmptyClassValue = (expression: Expression): boolean =>
+  expression.kind === SyntaxKind.FalseKeyword ||
+  expression.kind === SyntaxKind.NullKeyword ||
+  expression.kind === SyntaxKind.TrueKeyword ||
+  (isIdentifier(expression) && expression.text === "undefined");
+
+const collectClassNames = (
+  expression: Expression,
+  bucket: ClassBucket,
+  result: StaticClassNames
+): void => {
+  const current = unwrapClassExpression(expression);
+
+  if (isEmptyClassValue(current)) {
+    return;
+  }
+
+  if (
+    isStringLiteral(current) ||
+    isNoSubstitutionTemplateLiteral(current) ||
+    isTemplateExpression(current)
+  ) {
+    collectConcatenatedClassNames(
+      getConcatenationParts(current),
+      bucket,
+      result
+    );
+    return;
+  }
+
+  if (isConditionalExpression(current)) {
+    const branchBucket = bucket === "possible" ? "possible" : "conditional";
+    collectClassNames(current.whenTrue, branchBucket, result);
+    collectClassNames(current.whenFalse, branchBucket, result);
+    return;
+  }
+
+  if (isBinaryExpression(current)) {
+    collectBinaryClassNames(current, bucket, result);
+    return;
+  }
+
+  if (isArrayLiteralExpression(current)) {
+    for (const element of current.elements) {
+      if (isSpreadElement(element)) {
+        result.isDynamic = true;
+      } else {
+        collectClassNames(element, bucket, result);
+      }
+    }
+    return;
+  }
+
+  if (isObjectLiteralExpression(current)) {
+    collectObjectClassNames(current, bucket, result);
+    return;
+  }
+
+  if (isCallExpression(current)) {
+    collectCallClassNames(current, bucket, result);
+    return;
+  }
+
+  if (isArrowFunction(current) || isFunctionExpression(current)) {
+    collectFunctionClassNames(current, result);
+    return;
+  }
+
+  result.isDynamic = true;
+  collectPossibleClassNames(current, result);
+};
+
+const getStaticClassNames = (node: JsxOpeningLikeElement): StaticClassNames => {
+  const result: StaticClassNames = {
+    always: [],
+    conditional: [],
+    isDynamic: false,
+    possible: [],
+  };
+
+  for (const property of node.attributes.properties) {
+    if (
+      !(
+        isJsxAttribute(property) &&
+        CLASS_NAME_ATTRIBUTES.includes(property.name.getText()) &&
+        property.initializer
+      )
+    ) {
+      continue;
+    }
+
+    if (isStringLiteral(property.initializer)) {
+      addClassTokens(
+        property.initializer.text.split(CLASS_TOKEN_SEPARATOR_PATTERN),
+        "always",
+        result
+      );
+    } else if (
+      isJsxExpression(property.initializer) &&
+      property.initializer.expression
+    ) {
+      collectClassNames(property.initializer.expression, "always", result);
+    } else {
+      result.isDynamic = true;
+    }
+
+    return result;
+  }
+
+  return result;
+};
+
 const getTextAttributeState = (
   node: JsxOpeningLikeElement,
   name: string,
@@ -886,6 +1419,7 @@ export type {
   NamedFunctionDeclaration,
   ParsedSourceFile,
   SourceScope,
+  StaticClassNames,
   TextExpressionResolver,
   WalkControl,
 };
@@ -907,6 +1441,7 @@ export {
   getParsedSourceFile,
   getRangeWalkRoot,
   getSourceScopeMatchLine,
+  getStaticClassNames,
   getTextAttributeState,
   hasAccessibleText,
   hasJsxAttribute,

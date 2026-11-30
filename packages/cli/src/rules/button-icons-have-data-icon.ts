@@ -19,6 +19,7 @@ import {
   getJsxAttributeValue,
   getJsxTagName,
   getLineNumber,
+  getStaticClassNames,
   mayReceiveJsxAttributeFromSpread,
   type ParsedSourceFile,
   parseProjectSourceFiles,
@@ -53,7 +54,6 @@ interface ContentPositions {
 const ICON_COMPONENT_NAME_PATTERN = /(?:Icon$|^Icon(?:[A-Z0-9]|$)|^Spinner$)/;
 const VISUALLY_HIDDEN_COMPONENT_PATTERN =
   /^(?:ScreenReaderOnly|VisuallyHidden)$/;
-const WHITESPACE_PATTERN = /\s+/;
 const ICON_MODULE_PATTERNS = [
   /^@fortawesome\/react-fontawesome$/,
   /^@heroicons\/react(?:\/|$)/,
@@ -205,17 +205,16 @@ const isVisuallyHidden = (node: JsxOpeningLikeElement): boolean => {
     return true;
   }
 
-  const className = getJsxAttributeValue(node, "className");
-  if (className.kind !== "static" || typeof className.value !== "string") {
-    return false;
-  }
+  // sr-only must apply on every render; a not-sr-only that may apply on any
+  // render (including a variant such as focus:not-sr-only) restores the text.
+  const { always, conditional, possible } = getStaticClassNames(node);
+  const restoresScreenReaderOnlyContent = [
+    ...always,
+    ...conditional,
+    ...possible,
+  ].some((name) => name === "not-sr-only" || name.endsWith(":not-sr-only"));
 
-  const classNames = className.value.split(WHITESPACE_PATTERN);
-  const restoresScreenReaderOnlyContent = classNames.some(
-    (name) => name === "not-sr-only" || name.endsWith(":not-sr-only")
-  );
-
-  return classNames.includes("sr-only") && !restoresScreenReaderOnlyContent;
+  return always.includes("sr-only") && !restoresScreenReaderOnlyContent;
 };
 
 const getVisibleTextState = (children: readonly JsxChild[]): EvidenceState => {
