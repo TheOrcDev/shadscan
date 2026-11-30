@@ -249,6 +249,51 @@ describe("form rules", () => {
         "pass"
       );
 
+      // The Slot's aria-describedby only resolves when a FormMessage renders.
+      await expectStatus(
+        `${formImports}
+        export function Contact({ fieldState, field }) {
+          return (
+            <FormItem>
+              <FormLabel>Email</FormLabel>
+              <FormControl>
+                <Input aria-invalid={!!fieldState.error} {...field} />
+              </FormControl>
+            </FormItem>
+          );
+        }`,
+        "fail"
+      );
+
+      await expectStatus(
+        `${formImports}
+        export function Contact({ fieldState }) {
+          return (
+            <FormControl>
+              <Input aria-invalid={!!fieldState.error} />
+            </FormControl>
+          );
+        }`,
+        "fail"
+      );
+
+      // A control rendered from a render prop is not the Slot's direct child.
+      await expectStatus(
+        `${formImports}
+        import { Controller } from "react-hook-form";
+        export function Contact({ fieldState }) {
+          return (
+            <FormItem>
+              <FormControl>
+                <Controller render={() => <Input aria-invalid={!!fieldState.error} />} />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          );
+        }`,
+        "advisory"
+      );
+
       await expectStatus(
         `${formImports}
         export function Contact({ fieldState }) {

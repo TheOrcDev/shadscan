@@ -1,4 +1,5 @@
 import {
+  isJsxAttribute,
   isJsxElement,
   isJsxFragment,
   isJsxOpeningElement,
@@ -63,7 +64,12 @@ const resolvesTo = (
   return tagName !== null && resolveUiTagName(tagName, imports) === component;
 };
 
-/** Enclosing JSX elements and fragments, nearest first, excluding the control itself. */
+/**
+ * Enclosing JSX nodes, nearest first, excluding the control itself. A JSX
+ * attribute or self-closing element (e.g. a `render` prop) counts as a
+ * boundary, so a control rendered from a prop is not mistaken for a direct
+ * child of the element around that prop.
+ */
 const getEnclosingJsxNodes = (
   node: JsxOpeningLikeElement,
   ancestors: Node[]
@@ -72,27 +78,11 @@ const getEnclosingJsxNodes = (
     .filter(
       (ancestor) =>
         (isJsxElement(ancestor) && ancestor.openingElement !== node) ||
-        isJsxFragment(ancestor)
+        isJsxFragment(ancestor) ||
+        isJsxSelfClosingElement(ancestor) ||
+        isJsxAttribute(ancestor)
     )
     .reverse();
-
-/**
- * shadcn's FormControl is a Slot that injects aria-describedby (pointing at
- * FormDescription/FormMessage) into its direct child at runtime.
- */
-const isDirectFormControlChild = (
-  node: JsxOpeningLikeElement,
-  ancestors: Node[],
-  imports: ShadcnFieldImports
-): boolean => {
-  const parent = getEnclosingJsxNodes(node, ancestors)[0];
-
-  return (
-    parent !== undefined &&
-    isJsxElement(parent) &&
-    resolvesTo(parent.openingElement, imports.form, "FormControl")
-  );
-};
 
 const containsErrorComponent = (
   container: JsxElement,
@@ -121,6 +111,41 @@ const containsErrorComponent = (
   });
 
   return found;
+};
+
+/**
+ * shadcn's FormControl is a Slot that injects aria-describedby (pointing at
+ * FormDescription/FormMessage) into its direct child at runtime. That only
+ * links to error content when the enclosing FormItem renders a FormMessage.
+ */
+const isFormControlChildWithMessage = (
+  node: JsxOpeningLikeElement,
+  ancestors: Node[],
+  imports: ShadcnFieldImports
+): boolean => {
+  const enclosing = getEnclosingJsxNodes(node, ancestors);
+  const parent = enclosing[0];
+
+  if (
+    !(
+      parent &&
+      isJsxElement(parent) &&
+      resolvesTo(parent.openingElement, imports.form, "FormControl")
+    )
+  ) {
+    return false;
+  }
+
+  const formItem = enclosing.find(
+    (ancestor): ancestor is JsxElement =>
+      isJsxElement(ancestor) &&
+      resolvesTo(ancestor.openingElement, imports.form, "FormItem")
+  );
+
+  return (
+    formItem !== undefined &&
+    containsErrorComponent(formItem, imports.form, "FormItem", "FormMessage")
+  );
 };
 
 /**
@@ -167,7 +192,7 @@ const getShadcnErrorAssociation = (
   ancestors: Node[],
   imports: ShadcnFieldImports
 ): ShadcnErrorAssociation | null => {
-  if (isDirectFormControlChild(node, ancestors, imports)) {
+  if (isFormControlChildWithMessage(node, ancestors, imports)) {
     return { kind: "form-control" };
   }
 
@@ -348,7 +373,7 @@ const invalidFieldsAssociatedWithErrorsRule: AuditRule = {
     return (
       uncertainResult ??
       pass(
-        `All ${invalidControlCount} aria-invalid controls reference existing error content.`
+        `All ${invalidControlCount} aria-invalid controls are associated with error content.`
       )
     );
   },
