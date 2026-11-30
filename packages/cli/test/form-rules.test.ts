@@ -325,6 +325,74 @@ describe("form rules", () => {
     }
   });
 
+  // Issue #99: tel/phone/cc must match whole name tokens, and a password
+  // input must expect a password purpose whatever its name contains.
+  it("matches tel, phone, and cc as whole field-name tokens", async () => {
+    const fixture = await createRuleFixture();
+    const expectStatus = async (input: string, status: string) => {
+      await fixture.write(
+        "src/profile.tsx",
+        `export function Profile() { return ${input}; }`
+      );
+      expect(
+        (await runRule(fixture.rootDir, personalDataAutocompletePresentRule))
+          .status,
+        input
+      ).toBe(status);
+    };
+
+    try {
+      await expectStatus(
+        '<Input type="password" name="telegramBotToken" autoComplete="current-password" />',
+        "pass"
+      );
+      await expectStatus(
+        '<Input type="password" name="telegramBotToken" autoComplete="tel" />',
+        "fail"
+      );
+      await expectStatus(
+        '<Input type="password" name="phonePin" autoComplete="new-password" />',
+        "pass"
+      );
+      await expectStatus(
+        '<Input name="hotelAddress" autoComplete="street-address" />',
+        "pass"
+      );
+      await expectStatus(
+        '<Input name="intelContactName" autoComplete="name" />',
+        "pass"
+      );
+      await expectStatus(
+        '<Input name="accountFullName" autoComplete="name" />',
+        "pass"
+      );
+      await expectStatus(
+        '<Input name="successContactName" autoComplete="name" />',
+        "pass"
+      );
+      await expectStatus('<Input name="accentPhone" />', "fail");
+      await expectStatus(
+        '<Input name="accentPhone" autoComplete="tel" />',
+        "pass"
+      );
+      await expectStatus(
+        '<Input name="tel_number" autoComplete="tel-national" />',
+        "pass"
+      );
+      await expectStatus('<Input name="ccNumber" />', "fail");
+      await expectStatus(
+        '<Input name="cc-number" autoComplete="cc-number" />',
+        "pass"
+      );
+      await expectStatus(
+        '<Input name="creditCardNumber" autoComplete="cc-number" />',
+        "pass"
+      );
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
   it("does not treat product or project names as personal data", async () => {
     const fixture = await createRuleFixture();
 

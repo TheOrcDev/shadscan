@@ -24,6 +24,7 @@ const NON_PERSON_NAME_PATTERN =
 const PERSONAL_NAME_CONTEXT_PATH_PATTERN =
   /(?:^|[/\\-])(?:account|billing|checkout|contact|customer|profile|register|registration|shipping|signup|user)(?=[/\\.-]|$)/i;
 const WHITESPACE_PATTERN = /\s+/;
+const TEL_FIELD_NAME_TOKENS = ["phone", "tel", "telephone"];
 const TEL_AUTOCOMPLETE_TOKENS = [
   "tel",
   "tel-area-code",
@@ -38,6 +39,14 @@ const normalizeFieldName = (value: string): string =>
     .replace(/([a-z\d])([A-Z])/g, "$1-$2")
     .replace(/[_\s]+/g, "-")
     .toLowerCase();
+
+/**
+ * Whole-word tokens of a normalized field name, so `tel` matches `telNumber`
+ * but not `hotel` or `telegramBotToken`, and `cc` matches `ccNumber` but not
+ * `account` or `success`.
+ */
+const getFieldNameTokens = (fieldName: string): Set<string> =>
+  new Set(fieldName.split("-").filter(Boolean));
 
 const isPersonalFieldIdentifier = (
   value: string,
@@ -116,7 +125,10 @@ const getNamedFieldTokens = (fieldName: string): string[] => {
     return ["bday", "bday-day", "bday-month", "bday-year"];
   }
 
-  if (fieldName.includes("cc") || fieldName.includes("credit-card")) {
+  if (
+    getFieldNameTokens(fieldName).has("cc") ||
+    fieldName.includes("credit-card")
+  ) {
     return [
       "cc-additional-name",
       "cc-csc",
@@ -144,6 +156,18 @@ const getExpectedAutocompleteTokens = (
     .map((value) => normalizeFieldName(value))
     .join("-");
   const normalizedType = typeof type === "string" ? type.toLowerCase() : "";
+  const fieldNameTokens = getFieldNameTokens(fieldName);
+
+  // A password input is a password field whatever its name mentions.
+  if (normalizedType === "password") {
+    if (fieldName.includes("current-password")) {
+      return ["current-password"];
+    }
+
+    return fieldName.includes("new")
+      ? ["new-password"]
+      : ["current-password", "new-password"];
+  }
 
   if (normalizedType === "email" || fieldName.includes("email")) {
     return ["email"];
@@ -151,8 +175,7 @@ const getExpectedAutocompleteTokens = (
 
   if (
     normalizedType === "tel" ||
-    fieldName.includes("phone") ||
-    fieldName.includes("tel")
+    TEL_FIELD_NAME_TOKENS.some((token) => fieldNameTokens.has(token))
   ) {
     return TEL_AUTOCOMPLETE_TOKENS;
   }
@@ -163,12 +186,6 @@ const getExpectedAutocompleteTokens = (
 
   if (fieldName.includes("new-password")) {
     return ["new-password"];
-  }
-
-  if (normalizedType === "password") {
-    return fieldName.includes("new")
-      ? ["new-password"]
-      : ["current-password", "new-password"];
   }
 
   return getNamedFieldTokens(fieldName);
