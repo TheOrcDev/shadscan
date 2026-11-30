@@ -7,6 +7,7 @@ import {
   consumeMemoryRateLimits,
   type MemoryRateLimitStore,
 } from "../rate-limit/memory";
+import { normalizeClientNetwork } from "./client-network";
 import { WebScanServiceError } from "./errors";
 
 const DEVELOPMENT_RATE_LIMIT_SALT = "shadscan-web-development-rate-limit-salt";
@@ -66,9 +67,9 @@ const getClientRateLimitKey = (
   }
 
   const resolvedSalt = salt ?? DEVELOPMENT_RATE_LIMIT_SALT;
-  const normalizedAddress = clientAddress.trim() || "unknown";
+  const clientNetwork = normalizeClientNetwork(clientAddress);
   return createHmac("sha256", resolvedSalt)
-    .update(normalizedAddress, "utf8")
+    .update(clientNetwork, "utf8")
     .digest("hex");
 };
 
