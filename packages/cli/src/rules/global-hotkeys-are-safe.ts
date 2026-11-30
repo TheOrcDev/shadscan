@@ -1,14 +1,23 @@
 import {
+  type BindingName,
   isArrowFunction,
+  isBlock,
   isCallExpression,
+  isCaseClause,
+  isDefaultClause,
   isFunctionDeclaration,
   isFunctionExpression,
+  isFunctionLike,
   isIdentifier,
   isIfStatement,
+  isModuleBlock,
+  isOmittedExpression,
   isPropertyAccessExpression,
+  isSourceFile,
   isStringLiteral,
-  isVariableDeclaration,
+  isVariableStatement,
   type Node,
+  type Statement,
 } from "typescript";
 import {
   getLineNumber,
@@ -38,45 +47,115 @@ const isFunctionNode = (node: Node): boolean =>
   isFunctionDeclaration(node) ||
   isFunctionExpression(node);
 
+type HandlerLookup = { found: false } | { found: true; handler: Node | null };
+
+const NOT_FOUND: HandlerLookup = { found: false };
+
+/**
+ * Nearest enclosing function, so cleanup is matched against the effect that
+ * registered the listener rather than the whole component around it.
+ */
 const getOwner = (file: ParsedSourceFile, ancestors: Node[]): Node =>
-  ancestors.find((ancestor) => isFunctionNode(ancestor)) ?? file.sourceFile;
+  ancestors.findLast((ancestor) => isFunctionNode(ancestor)) ?? file.sourceFile;
 
-const resolveHandler = (
-  file: ParsedSourceFile,
-  handlerName: string,
-  listenerPosition: number
-): Node | null => {
-  const declarations: Node[] = [];
+const bindingDeclaresName = (
+  name: BindingName,
+  handlerName: string
+): boolean => {
+  if (isIdentifier(name)) {
+    return name.text === handlerName;
+  }
 
-  walkNodes(file.sourceFile, (node) => {
-    if (
-      isFunctionDeclaration(node) &&
-      node.name?.text === handlerName &&
-      node.getStart(file.sourceFile) <= listenerPosition
-    ) {
-      declarations.push(node);
-      return;
-    }
-
-    if (
-      isVariableDeclaration(node) &&
-      isIdentifier(node.name) &&
-      node.name.text === handlerName &&
-      node.initializer &&
-      (isArrowFunction(node.initializer) ||
-        isFunctionExpression(node.initializer)) &&
-      node.getStart(file.sourceFile) <= listenerPosition
-    ) {
-      declarations.push(node.initializer);
-    }
-  });
-
-  return (
-    declarations.sort(
-      (left, right) =>
-        right.getStart(file.sourceFile) - left.getStart(file.sourceFile)
-    )[0] ?? null
+  return name.elements.some(
+    (element) =>
+      !isOmittedExpression(element) &&
+      bindingDeclaresName(element.name, handlerName)
   );
+};
+
+const lookupHandlerInStatements = (
+  statements: readonly Statement[],
+  handlerName: string
+): HandlerLookup => {
+  for (const statement of statements) {
+    // Function declarations are hoisted, so their position in the scope
+    // does not matter. Overload signatures without a body are skipped.
+    if (
+      isFunctionDeclaration(statement) &&
+      statement.name?.text === handlerName &&
+      statement.body
+    ) {
+      return { found: true, handler: statement };
+    }
+
+    if (!isVariableStatement(statement)) {
+      continue;
+    }
+
+    for (const declaration of statement.declarationList.declarations) {
+      if (!bindingDeclaresName(declaration.name, handlerName)) {
+        continue;
+      }
+
+      const { initializer } = declaration;
+      const isInspectable =
+        isIdentifier(declaration.name) &&
+        initializer !== undefined &&
+        (isArrowFunction(initializer) || isFunctionExpression(initializer));
+
+      return { found: true, handler: isInspectable ? initializer : null };
+    }
+  }
+
+  return NOT_FOUND;
+};
+
+const lookupHandlerInScope = (
+  scope: Node,
+  handlerName: string
+): HandlerLookup => {
+  if (
+    isBlock(scope) ||
+    isSourceFile(scope) ||
+    isModuleBlock(scope) ||
+    isCaseClause(scope) ||
+    isDefaultClause(scope)
+  ) {
+    return lookupHandlerInStatements(scope.statements, handlerName);
+  }
+
+  if (
+    isFunctionLike(scope) &&
+    scope.parameters.some((parameter) =>
+      bindingDeclaresName(parameter.name, handlerName)
+    )
+  ) {
+    return { found: true, handler: null };
+  }
+
+  return NOT_FOUND;
+};
+
+/**
+ * Resolves a handler identifier through the lexical scopes that enclose the
+ * listener, innermost first. The nearest binding wins, so a parameter or a
+ * non-function binding shadows an outer declaration and leaves the handler
+ * uninspectable.
+ */
+const resolveHandler = (
+  handlerName: string,
+  ancestors: Node[]
+): Node | null => {
+  for (let index = ancestors.length - 1; index >= 0; index -= 1) {
+    const scope = ancestors[index];
+    const lookup = scope ? lookupHandlerInScope(scope, handlerName) : NOT_FOUND;
+
+    if (lookup.found) {
+      return lookup.handler;
+    }
+  }
+
+  return null;
 };
 
 const getGlobalKeydownListeners = (
@@ -119,11 +198,7 @@ const getGlobalKeydownListeners = (
     ) {
       handler = handlerArgument;
     } else if (handlerName) {
-      handler = resolveHandler(
-        file,
-        handlerName,
-        node.getStart(file.sourceFile)
-      );
+      handler = resolveHandler(handlerName, ancestors);
     }
 
     listeners.push({
