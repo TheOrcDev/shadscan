@@ -136,6 +136,103 @@ describe("state rules", () => {
     }
   });
 
+  it("detects dynamic arrow pages and namespaced request APIs", async () => {
+    const fixture = await createRuleFixture({
+      next: "16.2.6",
+      react: "19.2.4",
+    });
+    const expectDynamicFailure = async (signal: string) => {
+      const finding = await runRule(
+        fixture.rootDir,
+        routeLoadingBoundaryPresentRule
+      );
+      expect(finding.status).toBe("fail");
+      expect(finding.evidence[0]?.message).toContain(signal);
+    };
+
+    try {
+      await fixture.write(
+        "app/search/page.tsx",
+        "const Page = async ({ searchParams }) => { const query = await searchParams; return <main>{query.q}</main>; }; export default Page;"
+      );
+      await expectDynamicFailure("searchParams consumption");
+
+      await fixture.write(
+        "app/search/page.tsx",
+        'import * as h from "next/headers"; export default async function Page() { const store = await h.cookies(); return <main>{store.get("theme")?.value}</main>; }'
+      );
+      await expectDynamicFailure("h.cookies()");
+
+      await fixture.write(
+        "app/search/page.tsx",
+        'import { cookies } from "next/headers"; async function Greeting() { const store = await cookies(); return <p>{store.get("name")?.value}</p>; } export default function Page() { return <main><Greeting /></main>; }'
+      );
+      await expectDynamicFailure("cookies()");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  it("detects request APIs called from imported child components", async () => {
+    const fixture = await createRuleFixture({
+      next: "16.2.6",
+      react: "19.2.4",
+    });
+
+    try {
+      await fixture.write(
+        "tsconfig.json",
+        JSON.stringify({
+          compilerOptions: { baseUrl: ".", paths: { "@/*": ["./*"] } },
+        })
+      );
+      await fixture.write(
+        "components/user-menu.tsx",
+        'import { headers } from "next/headers"; export async function UserMenu() { const values = await headers(); return <nav>{values.get("x-user")}</nav>; }'
+      );
+      await fixture.write(
+        "components/account-shell.tsx",
+        'import { UserMenu } from "@/components/user-menu"; export function AccountShell({ children }) { return <div><UserMenu />{children}</div>; }'
+      );
+      await fixture.write(
+        "app/account/page.tsx",
+        'import { AccountShell } from "@/components/account-shell"; export default function Page() { return <AccountShell><h1>Account</h1></AccountShell>; }'
+      );
+
+      const finding = await runRule(
+        fixture.rootDir,
+        routeLoadingBoundaryPresentRule
+      );
+      expect(finding.status).toBe("fail");
+      expect(finding.evidence[0]?.message).toContain(
+        "headers() in components/user-menu.tsx"
+      );
+      expect(finding.evidence[0]?.filePath).toContain("app/account/page.tsx");
+
+      await fixture.write(
+        "app/account/page.tsx",
+        'import { Suspense } from "react"; import { AccountShell } from "@/components/account-shell"; export default function Page() { return <Suspense fallback={<p>Loading account…</p>}><AccountShell><h1>Account</h1></AccountShell></Suspense>; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, routeLoadingBoundaryPresentRule)).status
+      ).toBe("pass");
+
+      await fixture.write(
+        "components/user-menu.tsx",
+        'import { cookies } from "next/headers"; export function UserMenu() { async function signOut() { "use server"; (await cookies()).delete("session"); } return <form action={signOut}><button type="submit">Sign out</button></form>; }'
+      );
+      await fixture.write(
+        "app/account/page.tsx",
+        'import { AccountShell } from "@/components/account-shell"; export default function Page() { return <AccountShell><h1>Account</h1></AccountShell>; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, routeLoadingBoundaryPresentRule)).status
+      ).toBe("not-applicable");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
   it("rejects empty Suspense fallbacks", async () => {
     const fixture = await createRuleFixture();
 

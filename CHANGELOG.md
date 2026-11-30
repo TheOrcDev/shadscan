@@ -128,6 +128,16 @@ stable releases published under `latest`.
   (such as GPTBot) no longer count as opting out.
 - `no-starter-copy` matches starter-template strings case-sensitively, so
   prose such as "create next app" no longer fails the check.
+- `route-loading-boundary-present` now recognizes more runtime-dynamic Next
+  pages: `export default Page` naming a `const` arrow or function expression,
+  namespace imports such as `import * as h from "next/headers"`, and request
+  APIs called from same-file or imported child components the page renders.
+  Calls inside inline `"use server"` actions and child modules that provide
+  their own Suspense fallback are not counted.
+- React Router route-module helpers now read `.js` and `.ts` modules, so
+  JS-only apps get loader, `HydrateFallback`, `meta`, and `ErrorBoundary`
+  detection. Resource routes (a loader without a default export) no longer
+  require pending UI.
 
 ### Security
 

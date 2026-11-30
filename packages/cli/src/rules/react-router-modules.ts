@@ -17,7 +17,7 @@ const META_EXPORT_PATTERN =
 const LOADER_EXPORT_PATTERN =
   /export\s+(?:async\s+)?(?:function\s+(?:client)?[Ll]oader\b|const\s+(?:client)?[Ll]oader\s*[=:])/;
 const USE_NAVIGATION_PATTERN = /\buseNavigation\s*\(/;
-const ROUTE_MODULE_EXTENSION_PATTERN = /\.[jt]sx$/;
+const ROUTE_MODULE_EXTENSION_PATTERN = /\.[jt]sx?$/;
 
 const isReactRouterFramework = (project: ProjectDiscovery): boolean =>
   project.framework.adapter === "react-router-framework";

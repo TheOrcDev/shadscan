@@ -1,17 +1,26 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import {
+  type ArrowFunction,
   canHaveModifiers,
   type FunctionDeclaration,
+  type FunctionExpression,
   forEachChild,
   getModifiers,
+  isArrowFunction,
   isAwaitExpression,
+  isBlock,
   isCallExpression,
   isExportAssignment,
+  isExpressionStatement,
   isFunctionDeclaration,
+  isFunctionExpression,
   isIdentifier,
   isImportDeclaration,
+  isJsxOpeningElement,
+  isJsxSelfClosingElement,
   isNamedImports,
+  isNamespaceImport,
   isNumericLiteral,
   isObjectBindingPattern,
   isPropertyAccessExpression,
@@ -24,6 +33,12 @@ import {
 import { getParsedSourceFile, parseProjectSourceFiles } from "../ast";
 import type { AuditRule } from "../audit";
 import { compareCodeUnits } from "../deterministic-order";
+import type { ProjectDiscovery } from "../discovery";
+import {
+  getProjectModuleResolver,
+  type ProjectModuleResolver,
+  resolveProjectModulePath,
+} from "./module-resolution";
 import {
   getReactRouterAppFiles,
   getReactRouterRouteModules,
@@ -39,12 +54,35 @@ import {
   getProjectSourceFiles,
   getTextLineNumber,
   readProjectSourceFile,
+  type SourceFile,
 } from "./source-files";
 
 interface DynamicRouteEvidence {
   line: number;
   signal: string;
 }
+
+type PageFunction = ArrowFunction | FunctionDeclaration | FunctionExpression;
+
+interface RequestApiBindings {
+  /** Local names of directly imported request APIs, e.g. `cookies`. */
+  named: Set<string>;
+  /** Namespace imports of a request-API module, e.g. `h` in `import * as h`. */
+  namespaces: Set<string>;
+}
+
+interface ChildModuleContext {
+  filesByPath: Map<string, SourceFile>;
+  parsedFiles: Map<string, TypeScriptSourceFile>;
+  project: ProjectDiscovery;
+  resolver: ProjectModuleResolver;
+}
+
+/** Upper bound on imported component modules followed from one page. */
+const MAX_CHILD_COMPONENT_FILES = 32;
+const SCRIPT_FILE_PATTERN = /\.[cm]?[jt]sx?$/;
+const DEFAULT_EXPORT_PATTERN =
+  /\bexport\s+default\b|\bexport\s*\{[^}]*\bdefault\b/;
 
 const SUSPENSE_FALLBACK_PATTERN = /<Suspense\b[^>]*\bfallback=/;
 const REQUEST_API_IMPORTS = new Set([
@@ -108,8 +146,11 @@ const getExplicitDynamicEvidence = (
 
 const getRequestApiBindings = (
   sourceFile: TypeScriptSourceFile
-): Set<string> => {
-  const bindings = new Set<string>();
+): RequestApiBindings => {
+  const bindings: RequestApiBindings = {
+    named: new Set<string>(),
+    namespaces: new Set<string>(),
+  };
 
   for (const statement of sourceFile.statements) {
     if (
@@ -124,6 +165,11 @@ const getRequestApiBindings = (
 
     const namedBindings = statement.importClause?.namedBindings;
 
+    if (namedBindings && isNamespaceImport(namedBindings)) {
+      bindings.namespaces.add(namedBindings.name.text);
+      continue;
+    }
+
     if (!(namedBindings && isNamedImports(namedBindings))) {
       continue;
     }
@@ -132,7 +178,7 @@ const getRequestApiBindings = (
       const importedName = element.propertyName?.text ?? element.name.text;
 
       if (REQUEST_API_IMPORTS.has(importedName)) {
-        bindings.add(element.name.text);
+        bindings.named.add(element.name.text);
       }
     }
   }
@@ -140,9 +186,61 @@ const getRequestApiBindings = (
   return bindings;
 };
 
+const getRequestApiCallSignal = (
+  node: Node,
+  bindings: RequestApiBindings
+): string | null => {
+  if (!isCallExpression(node)) {
+    return null;
+  }
+
+  const callee = node.expression;
+
+  if (isIdentifier(callee)) {
+    return bindings.named.has(callee.text) ? `${callee.text}()` : null;
+  }
+
+  return isPropertyAccessExpression(callee) &&
+    isIdentifier(callee.expression) &&
+    bindings.namespaces.has(callee.expression.text) &&
+    REQUEST_API_IMPORTS.has(callee.name.text)
+    ? `${callee.expression.text}.${callee.name.text}()`
+    : null;
+};
+
+const getLocalFunction = (
+  sourceFile: TypeScriptSourceFile,
+  name: string
+): PageFunction | null => {
+  for (const statement of sourceFile.statements) {
+    if (isFunctionDeclaration(statement) && statement.name?.text === name) {
+      return statement;
+    }
+
+    if (!isVariableStatement(statement)) {
+      continue;
+    }
+
+    for (const declaration of statement.declarationList.declarations) {
+      const initializer = declaration.initializer;
+
+      if (
+        isIdentifier(declaration.name) &&
+        declaration.name.text === name &&
+        initializer &&
+        (isArrowFunction(initializer) || isFunctionExpression(initializer))
+      ) {
+        return initializer;
+      }
+    }
+  }
+
+  return null;
+};
+
 const getDefaultPageFunction = (
   sourceFile: TypeScriptSourceFile
-): FunctionDeclaration | null => {
+): PageFunction | null => {
   for (const statement of sourceFile.statements) {
     if (
       isFunctionDeclaration(statement) &&
@@ -154,24 +252,24 @@ const getDefaultPageFunction = (
   }
 
   const defaultExport = sourceFile.statements.find(isExportAssignment);
+  const expression = defaultExport?.expression;
 
-  if (!(defaultExport && isIdentifier(defaultExport.expression))) {
-    return null;
+  if (
+    expression &&
+    (isArrowFunction(expression) || isFunctionExpression(expression))
+  ) {
+    return expression;
   }
 
-  const defaultExportName = defaultExport.expression.text;
-
-  return (
-    sourceFile.statements.find(
-      (statement): statement is FunctionDeclaration =>
-        isFunctionDeclaration(statement) &&
-        statement.name?.text === defaultExportName
-    ) ?? null
-  );
+  // `export default Page` naming a function declaration or a
+  // `const Page = async () => ...` component.
+  return expression && isIdentifier(expression)
+    ? getLocalFunction(sourceFile, expression.text)
+    : null;
 };
 
 const getSearchParamsBindings = (
-  pageFunction: FunctionDeclaration
+  pageFunction: PageFunction
 ): { direct: Set<string>; props: Set<string> } => {
   const direct = new Set<string>();
   const props = new Set<string>();
@@ -214,21 +312,24 @@ const getSearchParamsBindings = (
 const getCallDynamicEvidence = (
   node: Node,
   sourceFile: TypeScriptSourceFile,
-  requestApiBindings: Set<string>,
+  requestApiBindings: RequestApiBindings,
   searchParamsBindings: Set<string>
 ): DynamicRouteEvidence | null => {
-  if (!(isCallExpression(node) && isIdentifier(node.expression))) {
+  if (!isCallExpression(node)) {
     return null;
   }
 
-  if (requestApiBindings.has(node.expression.text)) {
+  const requestApiSignal = getRequestApiCallSignal(node, requestApiBindings);
+
+  if (requestApiSignal) {
     return {
       line: getLineNumber(sourceFile, node),
-      signal: `${node.expression.text}()`,
+      signal: requestApiSignal,
     };
   }
 
   const consumesSearchParams =
+    isIdentifier(node.expression) &&
     node.expression.text === "use" &&
     node.arguments.some(
       (argument) =>
@@ -269,6 +370,142 @@ const getAwaitDynamicEvidence = (
     : null;
 };
 
+/** First JSX element per rendered root binding (`<UI.Card>` -> `UI`). */
+const getRenderedTagRoots = (
+  root: Node,
+  sourceFile: TypeScriptSourceFile
+): Map<string, Node> => {
+  const renderedRoots = new Map<string, Node>();
+  const visit = (node: Node): void => {
+    if (isJsxOpeningElement(node) || isJsxSelfClosingElement(node)) {
+      const rootName = node.tagName.getText(sourceFile).split(".")[0];
+
+      if (rootName && !renderedRoots.has(rootName)) {
+        renderedRoots.set(rootName, node);
+      }
+    }
+
+    forEachChild(node, visit);
+  };
+
+  visit(root);
+  return renderedRoots;
+};
+
+/** Inline `"use server"` actions run on submit, not while rendering. */
+const isServerActionFunction = (node: Node): boolean => {
+  if (
+    !(
+      (isArrowFunction(node) ||
+        isFunctionDeclaration(node) ||
+        isFunctionExpression(node)) &&
+      node.body &&
+      isBlock(node.body)
+    )
+  ) {
+    return false;
+  }
+
+  const firstStatement = node.body.statements[0];
+
+  return Boolean(
+    firstStatement &&
+      isExpressionStatement(firstStatement) &&
+      isStringLiteral(firstStatement.expression) &&
+      firstStatement.expression.text === "use server"
+  );
+};
+
+const findRequestApiCall = (
+  root: Node,
+  sourceFile: TypeScriptSourceFile,
+  bindings: RequestApiBindings
+): DynamicRouteEvidence | null => {
+  if (bindings.named.size === 0 && bindings.namespaces.size === 0) {
+    return null;
+  }
+
+  let evidence: DynamicRouteEvidence | null = null;
+  const visit = (node: Node): void => {
+    if (evidence || isServerActionFunction(node)) {
+      return;
+    }
+
+    const signal = getRequestApiCallSignal(node, bindings);
+
+    if (signal) {
+      evidence = { line: getLineNumber(sourceFile, node), signal };
+      return;
+    }
+
+    forEachChild(node, visit);
+  };
+
+  visit(root);
+  return evidence;
+};
+
+/**
+ * Walks the page and the same-file components it renders, collecting those
+ * components and every rendered root binding along the way.
+ */
+const collectPageRenderTree = (
+  sourceFile: TypeScriptSourceFile,
+  pageFunction: PageFunction
+): { localComponents: PageFunction[]; renderedRoots: Map<string, Node> } => {
+  const localComponents: PageFunction[] = [];
+  const renderedRoots = new Map<string, Node>();
+  const seenFunctions = new Set<PageFunction>([pageFunction]);
+  const pending: PageFunction[] = [pageFunction];
+
+  while (pending.length > 0) {
+    const current = pending.shift();
+
+    if (!current?.body) {
+      continue;
+    }
+
+    for (const [renderedName, jsxNode] of getRenderedTagRoots(
+      current.body,
+      sourceFile
+    )) {
+      if (!renderedRoots.has(renderedName)) {
+        renderedRoots.set(renderedName, jsxNode);
+      }
+
+      const localComponent = getLocalFunction(sourceFile, renderedName);
+
+      if (localComponent && !seenFunctions.has(localComponent)) {
+        seenFunctions.add(localComponent);
+        localComponents.push(localComponent);
+        pending.push(localComponent);
+      }
+    }
+  }
+
+  return { localComponents, renderedRoots };
+};
+
+const getLocalChildEvidence = (
+  sourceFile: TypeScriptSourceFile,
+  pageFunction: PageFunction,
+  requestApiBindings: RequestApiBindings
+): DynamicRouteEvidence | null => {
+  const { localComponents } = collectPageRenderTree(sourceFile, pageFunction);
+
+  for (const component of localComponents) {
+    const evidence = component.body
+      ? findRequestApiCall(component.body, sourceFile, requestApiBindings)
+      : null;
+
+    if (evidence) {
+      return evidence;
+    }
+  }
+
+  return null;
+};
+
 const getPageDynamicEvidence = (
   sourceFile: TypeScriptSourceFile
 ): DynamicRouteEvidence | null => {
@@ -307,7 +544,177 @@ const getPageDynamicEvidence = (
   };
 
   visit(pageFunction.body);
-  return evidence;
+  return (
+    evidence ??
+    getLocalChildEvidence(sourceFile, pageFunction, requestApiBindings)
+  );
+};
+
+const getImportBindings = (
+  sourceFile: TypeScriptSourceFile
+): Map<string, string> => {
+  const bindings = new Map<string, string>();
+
+  for (const statement of sourceFile.statements) {
+    if (
+      !(
+        isImportDeclaration(statement) &&
+        isStringLiteral(statement.moduleSpecifier) &&
+        statement.importClause
+      ) ||
+      statement.importClause.isTypeOnly
+    ) {
+      continue;
+    }
+
+    const moduleName = statement.moduleSpecifier.text;
+    const { name, namedBindings } = statement.importClause;
+    const localNames: string[] = name ? [name.text] : [];
+
+    if (namedBindings && isNamespaceImport(namedBindings)) {
+      localNames.push(namedBindings.name.text);
+    } else if (namedBindings) {
+      localNames.push(
+        ...namedBindings.elements
+          .filter((element) => !element.isTypeOnly)
+          .map((element) => element.name.text)
+      );
+    }
+
+    for (const localName of localNames) {
+      bindings.set(localName, moduleName);
+    }
+  }
+
+  return bindings;
+};
+
+const resolveChildModule = (
+  moduleName: string,
+  containingFile: string,
+  context: ChildModuleContext
+): string | null =>
+  resolveProjectModulePath({
+    containingFile,
+    hasCandidate: (candidate) => context.filesByPath.has(candidate),
+    moduleName,
+    project: context.project,
+    resolver: context.resolver,
+  });
+
+const parseChildModule = (
+  modulePath: string,
+  context: ChildModuleContext
+): TypeScriptSourceFile | null => {
+  const cached = context.parsedFiles.get(modulePath);
+
+  if (cached) {
+    return cached;
+  }
+
+  const file = context.filesByPath.get(modulePath);
+
+  if (!file) {
+    return null;
+  }
+
+  const { sourceFile } = getParsedSourceFile(file);
+  context.parsedFiles.set(modulePath, sourceFile);
+  return sourceFile;
+};
+
+const findRequestApiInModuleTree = (
+  modulePath: string,
+  context: ChildModuleContext,
+  visited: Set<string>
+): string | null => {
+  const pending = [modulePath];
+
+  while (pending.length > 0 && visited.size < MAX_CHILD_COMPONENT_FILES) {
+    const currentPath = pending.shift();
+
+    if (!currentPath || visited.has(currentPath)) {
+      continue;
+    }
+
+    visited.add(currentPath);
+    const file = context.filesByPath.get(currentPath);
+    const sourceFile = parseChildModule(currentPath, context);
+
+    // A child that wraps its own content in Suspense supplies its own
+    // loading UI, so neither it nor its descendants need route coverage.
+    if (!(file && sourceFile) || SUSPENSE_FALLBACK_PATTERN.test(file.content)) {
+      continue;
+    }
+
+    const requestApiCall = findRequestApiCall(
+      sourceFile,
+      sourceFile,
+      getRequestApiBindings(sourceFile)
+    );
+
+    if (requestApiCall) {
+      const relativePath = path
+        .relative(context.project.rootDir, currentPath)
+        .split(path.sep)
+        .join("/");
+      return `${requestApiCall.signal} in ${relativePath}`;
+    }
+
+    const imports = getImportBindings(sourceFile);
+
+    for (const renderedName of getRenderedTagRoots(
+      sourceFile,
+      sourceFile
+    ).keys()) {
+      const moduleName = imports.get(renderedName);
+      const resolvedPath = moduleName
+        ? resolveChildModule(moduleName, currentPath, context)
+        : null;
+
+      if (resolvedPath && !visited.has(resolvedPath)) {
+        pending.push(resolvedPath);
+      }
+    }
+  }
+
+  return null;
+};
+
+/**
+ * Follows components the page renders from other project modules and
+ * reports the first request-API call found in that rendered tree.
+ */
+const getChildComponentDynamicEvidence = (
+  sourceFile: TypeScriptSourceFile,
+  pagePath: string,
+  context: ChildModuleContext
+): DynamicRouteEvidence | null => {
+  const pageFunction = getDefaultPageFunction(sourceFile);
+
+  if (!pageFunction?.body) {
+    return null;
+  }
+
+  const { renderedRoots } = collectPageRenderTree(sourceFile, pageFunction);
+  const imports = getImportBindings(sourceFile);
+  const visited = new Set<string>([path.resolve(pagePath)]);
+
+  for (const [renderedName, jsxNode] of renderedRoots) {
+    const moduleName = imports.get(renderedName);
+    const resolvedPath = moduleName
+      ? resolveChildModule(moduleName, pagePath, context)
+      : null;
+    const signal = resolvedPath
+      ? findRequestApiInModuleTree(resolvedPath, context, visited)
+      : null;
+
+    if (signal) {
+      return { line: getLineNumber(sourceFile, jsxNode), signal };
+    }
+  }
+
+  return null;
 };
 
 const hasNearestLoadingFile = async (
@@ -490,8 +897,12 @@ const runReactRouterCheck = async (
   project: Parameters<AuditRule["run"]>[0]["project"]
 ): Promise<ReturnType<AuditRule["run"]>> => {
   const modules = await getReactRouterRouteModules(project);
-  const loaderModules = modules.filter((file) =>
-    LOADER_EXPORT_PATTERN.test(file.content)
+  // Resource routes (a loader without a default UI export) render nothing,
+  // so they never need pending UI.
+  const loaderModules = modules.filter(
+    (file) =>
+      LOADER_EXPORT_PATTERN.test(file.content) &&
+      DEFAULT_EXPORT_PATTERN.test(file.content)
   );
 
   if (loaderModules.length === 0) {
@@ -545,7 +956,7 @@ const routeLoadingBoundaryPresentRule: AuditRule = {
     "Checks runtime-dynamic Next pages, loader-backed TanStack Start routes, and Inertia navigation for loading coverage.",
   id: "route-loading-boundary-present",
   maxScore: 4,
-  run: async ({ project }) => {
+  run: async ({ filesystemRoot, project }) => {
     if (project.framework.adapter === "react-router-framework") {
       return runReactRouterCheck(project);
     }
@@ -578,6 +989,16 @@ const routeLoadingBoundaryPresentRule: AuditRule = {
         file,
       ])
     );
+    const childModuleContext: ChildModuleContext = {
+      filesByPath: new Map(
+        (await getProjectSourceFiles(project))
+          .filter((file) => SCRIPT_FILE_PATTERN.test(file.path))
+          .map((file) => [path.resolve(file.path), file])
+      ),
+      parsedFiles: new Map(),
+      project,
+      resolver: await getProjectModuleResolver(project, filesystemRoot),
+    };
 
     for (const pagePath of pagePaths) {
       // Reuse the indexed AST; pages outside the source index are read here.
@@ -587,7 +1008,13 @@ const routeLoadingBoundaryPresentRule: AuditRule = {
           content: await readFile(pagePath, "utf8"),
           path: pagePath,
         });
-      const dynamicEvidence = getPageDynamicEvidence(sourceFile);
+      const dynamicEvidence =
+        getPageDynamicEvidence(sourceFile) ??
+        getChildComponentDynamicEvidence(
+          sourceFile,
+          pagePath,
+          childModuleContext
+        );
 
       if (!dynamicEvidence) {
         continue;
