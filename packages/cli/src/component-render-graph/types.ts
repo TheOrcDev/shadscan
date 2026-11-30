@@ -141,6 +141,11 @@ interface FileRecord {
   potentialNavigation: boolean;
 }
 
+interface ModuleRecordResolution {
+  boundaryReason: string | null;
+  record: FileRecord | null;
+}
+
 interface ResolveTargetResult {
   boundaryReason: string | null;
   potentialNavigation?: boolean;
@@ -240,6 +245,8 @@ interface GraphBuildState {
   host: ConfinedTypeScriptHost;
   limits: ComponentRenderGraphLimits;
   metrics: ComponentRenderGraphMetrics;
+  /** Memoized module resolutions keyed by containing file, then module name. */
+  moduleRecordResolutions: Map<string, Map<string, ModuleRecordResolution>>;
   navigationReachability: Map<ComponentId, "no" | "unknown" | "yes">;
   navigationReachabilityInitialized: boolean;
   nodeRecords: Map<ComponentId, ComponentNodeRecord>;
@@ -272,6 +279,7 @@ export type {
   GraphBuildState,
   GuardAppendResult,
   ImportBinding,
+  ModuleRecordResolution,
   PagesAppContext,
   ProjectionContent,
   RenderElementTemplate,

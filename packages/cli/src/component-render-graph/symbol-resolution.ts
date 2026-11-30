@@ -15,15 +15,16 @@ import type {
   FileRecord,
   GraphBuildState,
   ImportBinding,
+  ModuleRecordResolution,
   ResolveTargetResult,
   SupportedFunction,
 } from "./types";
 
-const resolveModuleRecord = (
+const resolveModuleRecordUncached = (
   moduleName: string,
   containingFile: string,
   state: GraphBuildState
-): { boundaryReason: string | null; record: FileRecord | null } => {
+): ModuleRecordResolution => {
   const resolvedFileName = resolveModuleName(
     moduleName,
     containingFile,
@@ -92,6 +93,34 @@ const resolveModuleRecord = (
   }
 
   return { boundaryReason: null, record: null };
+};
+
+// Resolution depends only on the containing file, the module name, and
+// build-state inputs that are fixed once the state is created, so each pair is
+// resolved through TypeScript (and its synchronous filesystem probes) once.
+const resolveModuleRecord = (
+  moduleName: string,
+  containingFile: string,
+  state: GraphBuildState
+): ModuleRecordResolution => {
+  let fileResolutions = state.moduleRecordResolutions.get(containingFile);
+  if (!fileResolutions) {
+    fileResolutions = new Map();
+    state.moduleRecordResolutions.set(containingFile, fileResolutions);
+  }
+
+  const cached = fileResolutions.get(moduleName);
+  if (cached) {
+    return cached;
+  }
+
+  const resolution = resolveModuleRecordUncached(
+    moduleName,
+    containingFile,
+    state
+  );
+  fileResolutions.set(moduleName, resolution);
+  return resolution;
 };
 
 const isSupportedFunctionNode = (node: Node): node is SupportedFunction =>
