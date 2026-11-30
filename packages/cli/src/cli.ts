@@ -55,13 +55,33 @@ import {
   sanitizeTerminalText,
   stripRoasts,
 } from "./render-human";
-import { scanProject } from "./scan";
+import type { ScanOptions } from "./scan";
 import { createScanProgress, type ScanProgress } from "./scan-progress";
-import { scanWorkspace } from "./scan-workspace";
 import { resolveTerminalCapabilities } from "./terminal-capabilities";
 import { discoverWorkspace } from "./workspace";
 
 const VERSION = packageJson.version;
+
+/**
+ * The scan pipeline pulls in every rule and the TypeScript compiler, so it is
+ * loaded only when a command actually scans. `--help`, `--version`,
+ * `--list-projects`, and `--check-ui` never pay for it.
+ */
+const scanProjectLazily = async (
+  rootDir: string,
+  options: ScanOptions
+): Promise<AuditReport> => {
+  const { scanProject } = await import("./scan");
+  return await scanProject(rootDir, options);
+};
+
+const scanWorkspaceLazily = async (
+  rootDir: string,
+  options: ScanOptions
+): Promise<AuditReport> => {
+  const { scanWorkspace } = await import("./scan-workspace");
+  return await scanWorkspace(rootDir, options);
+};
 
 interface CliOptions {
   agent?: AgentId;
@@ -252,9 +272,7 @@ const askForConfirmation = async (message: string): Promise<boolean> => {
   }
 };
 
-const getPreCommitFloor = (
-  report: Awaited<ReturnType<typeof scanProject>>
-): number => {
+const getPreCommitFloor = (report: AuditReport): number => {
   if (report.score === null || report.coverage.source !== "complete") {
     throw new PreCommitError(
       "INVALID_SCORE",
@@ -270,7 +288,7 @@ const buildPreCommitPlan = async ({
   report,
 }: {
   project: ProjectDiscovery;
-  report: Awaited<ReturnType<typeof scanProject>>;
+  report: AuditReport;
 }): Promise<PreCommitInstallPlan> =>
   createPreCommitInstallPlan({
     packageManager: project.packageManager,
@@ -328,7 +346,7 @@ const runAgent = async ({
 }: {
   agentId: AgentId;
   project: ProjectDiscovery;
-  report: Awaited<ReturnType<typeof scanProject>>;
+  report: AuditReport;
 }): Promise<void> => {
   process.stderr.write(
     `\nLaunching ${agentId} with the Shadscan remediation prompt...\n`
@@ -360,7 +378,7 @@ const runExplicitApply = async ({
 }: {
   agentId?: AgentId;
   project: ProjectDiscovery;
-  report: Awaited<ReturnType<typeof scanProject>>;
+  report: AuditReport;
 }): Promise<void> => {
   if (!canPromptInteractively()) {
     throw new InvalidArgumentError(
@@ -414,7 +432,7 @@ const runDefaultPostScanAction = async ({
   category?: AuditCategory;
   enabled: boolean;
   project: ProjectDiscovery;
-  report: Awaited<ReturnType<typeof scanProject>>;
+  report: AuditReport;
 }): Promise<void> => {
   if (!canPromptInteractively(enabled)) {
     return;
@@ -757,7 +775,7 @@ const runProjectScanPhases = async ({
     discoverProject(resolvedProjectPath)
   );
   const report = await progress.run("Evaluating UI rules", () =>
-    scanProject(project.rootDir, { category })
+    scanProjectLazily(project.rootDir, { category })
   );
 
   return { project, report };
@@ -851,8 +869,10 @@ const runScanAction = async (
   );
   const report = await progress.run("Evaluating UI rules", () =>
     scanTarget.kind === "workspace"
-      ? scanWorkspace(scanTarget.rootDir, { category: options.category })
-      : scanProject(scanTarget.project.rootDir, {
+      ? scanWorkspaceLazily(scanTarget.rootDir, {
+          category: options.category,
+        })
+      : scanProjectLazily(scanTarget.project.rootDir, {
           category: options.category,
         })
   );

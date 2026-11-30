@@ -372,18 +372,29 @@ try {
   // --- MCP bundle audit -----------------------------------------------------
   // The MCP SDK is a bundled devDependency; its HTTP transports (express,
   // hono, and friends) must never reach the shipped bundle. Import
-  // specifiers surviving in dist/cli.js would mean esbuild left them
-  // external — a runtime crash for users; their absence plus the size guard
-  // means they were neither imported nor inlined.
-  const bundlePath = path.join(
+  // specifiers surviving in dist/cli.js or its code-split dist/chunks/*.js
+  // would mean esbuild left them external — a runtime crash for users; their
+  // absence plus the size guard means they were neither imported nor inlined.
+  const distDirectory = path.join(
     consumerDirectory,
     "node_modules",
     "@shadscan",
     "cli",
-    "dist",
-    "cli.js"
+    "dist"
   );
-  const bundle = await readFile(bundlePath, "utf8");
+  const bundleFiles = new Map([
+    ["cli.js", await readFile(path.join(distDirectory, "cli.js"), "utf8")],
+  ]);
+  for (const fileName of (
+    await readdir(path.join(distDirectory, "chunks"))
+  ).sort()) {
+    if (fileName.endsWith(".js")) {
+      bundleFiles.set(
+        `chunks/${fileName}`,
+        await readFile(path.join(distDirectory, "chunks", fileName), "utf8")
+      );
+    }
+  }
   const forbiddenSpecifiers = [
     "express",
     "hono",
@@ -395,19 +406,59 @@ try {
     "raw-body",
     "pkce-challenge",
   ];
-  for (const specifier of forbiddenSpecifiers) {
-    const importPattern = new RegExp(
-      `(?:from\\s*|require\\()["']${specifier.replace("/", "\\/")}["']`
-    );
-    assert.ok(
-      !importPattern.test(bundle),
-      `dist/cli.js references "${specifier}"; the MCP HTTP stack leaked into the bundle.`
-    );
+  for (const [fileName, bundle] of bundleFiles) {
+    for (const specifier of forbiddenSpecifiers) {
+      const importPattern = new RegExp(
+        `(?:from\\s*|require\\()["']${specifier.replace("/", "\\/")}["']`
+      );
+      assert.ok(
+        !importPattern.test(bundle),
+        `dist/${fileName} references "${specifier}"; the MCP HTTP stack leaked into the bundle.`
+      );
+    }
   }
-  const bundleBytes = Buffer.byteLength(bundle);
+  const bundleBytes = [...bundleFiles.values()].reduce(
+    (total, bundle) => total + Buffer.byteLength(bundle),
+    0
+  );
   assert.ok(
     bundleBytes < 2_500_000,
-    `dist/cli.js is ${bundleBytes} bytes; expected the stdio-only MCP bundle to stay under 2.5MB.`
+    `dist/cli.js and its chunks total ${bundleBytes} bytes; expected the stdio-only MCP bundle to stay under 2.5MB.`
+  );
+
+  // --- Startup import audit -------------------------------------------------
+  // The scan pipeline and the TypeScript compiler load on demand, so
+  // --version, --help, and --list-projects stay fast. Walk the static imports
+  // reachable from dist/cli.js; none of them may import "typescript".
+  const staticLocalImportPattern =
+    /^(?:import|export)\s[^;]*?from\s*"(\.{1,2}\/[^"]+)"/gmu;
+  const typescriptImportPattern =
+    /^(?:import|export)\s[^;]*?from\s*"typescript"/mu;
+  const startupFiles = new Set();
+  const pendingStartupFiles = ["cli.js"];
+  while (pendingStartupFiles.length > 0) {
+    const fileName = pendingStartupFiles.pop();
+    if (startupFiles.has(fileName)) {
+      continue;
+    }
+    startupFiles.add(fileName);
+    const bundle = bundleFiles.get(fileName);
+    assert.ok(bundle !== undefined, `dist/${fileName} is missing.`);
+    assert.ok(
+      !typescriptImportPattern.test(bundle),
+      `dist/${fileName} is loaded at startup but imports "typescript"; keep the scan pipeline lazily imported.`
+    );
+    for (const match of bundle.matchAll(staticLocalImportPattern)) {
+      pendingStartupFiles.push(
+        path.posix.join(path.posix.dirname(fileName), match[1])
+      );
+    }
+  }
+  assert.ok(
+    [...bundleFiles.values()].some((bundle) =>
+      typescriptImportPattern.test(bundle)
+    ),
+    "Expected a lazily loaded scan chunk to import typescript."
   );
 
   // --- MCP stdio roundtrip --------------------------------------------------
