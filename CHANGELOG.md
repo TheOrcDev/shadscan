@@ -14,6 +14,11 @@ stable releases published under `latest`.
   longer support Node.js 18, and CI tests the packed CLI on Node.js 22.12 and
   26. The release gate, contributor guide, and READMEs now state the same
   floor.
+- The CLI contract now documents `shadscan setup --pre-commit` exit statuses.
+  `--dry-run` exits `0` for every plan. Without `--dry-run`, a manual plan
+  still exits `1`, because the requested install could not be performed, and
+  setup now also writes `No files were changed; follow the manual steps
+  above.` to stderr.
 
 ### Fixed
 

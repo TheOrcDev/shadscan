@@ -1,4 +1,11 @@
-import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -986,6 +993,44 @@ describe("CLI contract", () => {
       expect(output).toContain("Current Shadscan score:");
       expect(output).toContain("Shadscan pre-commit plan");
       expect(output).toContain("Mode: manual");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  it("exits 0 when previewing a manual pre-commit plan and 1 when installing it", async () => {
+    const fixture = await createRuleFixture();
+
+    try {
+      const filesBefore = await readdir(fixture.rootDir);
+      const runs: {
+        exitCode: typeof process.exitCode;
+        stderr: string;
+        stdout: string;
+      }[] = [];
+
+      for (const extraArguments of [["--dry-run"], [], ["--yes"]]) {
+        process.exitCode = undefined;
+        const output = await captureStreams(
+          ["setup", fixture.rootDir, "--pre-commit", ...extraArguments],
+          fixture.rootDir
+        );
+        runs.push({ ...output, exitCode: process.exitCode });
+      }
+
+      const [preview, ...applied] = runs;
+      expect(preview?.stdout).toContain("Mode: manual");
+      expect(preview?.exitCode).toBeUndefined();
+      expect(preview?.stderr).not.toContain("No files were changed");
+
+      for (const run of applied) {
+        expect(run.exitCode).toBe(1);
+        expect(run.stdout).toBe(preview?.stdout);
+        expect(run.stderr).toContain(
+          "No files were changed; follow the manual steps above."
+        );
+      }
+      expect(await readdir(fixture.rootDir)).toEqual(filesBefore);
     } finally {
       await fixture.cleanup();
     }

@@ -116,6 +116,21 @@ shadscan --check-ui <url> [--route <path> ...]
   threshold passed, and any launched agent exited successfully.
 - `1`: project discovery, audit, setup, or launched-agent execution failed, or
   `--fail-under` was not satisfied.
+- `setup --pre-commit` exit statuses:
+  - `--dry-run` exits `0` for every plan mode (automatic, manual, or not
+    needed) once the plan is printed. It only previews and never writes.
+  - Without `--dry-run`, exit `0` means the gate is in place: Shadscan
+    installed it, it was already installed, or an existing hook already
+    enforces at least the current floor. Declining the interactive
+    confirmation also exits `0` and changes no files.
+  - Without `--dry-run`, including with `--yes`, a manual plan exits `1`. The
+    plan still goes to stdout. `No files were changed; follow the manual steps
+    above.` goes to stderr. An install was requested, but Shadscan cannot
+    perform it safely, so a CI or script step that asks for the gate must not
+    pass silently. Under `--dry-run` the same plan exits `0`, because a preview
+    has completed successfully even when the install would need manual steps.
+  - A failed scan, an incomplete or unassessed score, a required confirmation
+    that cannot be prompted for, and a refused or failed hook write exit `1`.
 - Findings do not fail the process unless the caller supplies `--fail-under`.
 - `--fail-under` fails a workspace scan when any scanned workspace package,
   library or application, had partial source coverage.
