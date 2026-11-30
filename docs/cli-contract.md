@@ -53,11 +53,31 @@ shadscan --check-ui <url> [--route <path> ...]
   dev, build, or start scripts for rendered UI mode.
   `--browser-executable <path>` may select a Chromium-family executable
   explicitly.
+- Rendered UI mode runs the target page's JavaScript, so Chromium first
+  launches with its OS-level sandbox enabled. When the launch fails because
+  the operating system blocks the sandbox (restricted unprivileged user
+  namespaces, as on Ubuntu 23.10+ and GitHub-hosted `ubuntu-24.04` runners, an
+  unconfigured setuid sandbox helper, or running as root), Shadscan relaunches
+  that browser once without the sandbox and writes one `Warning:` line to
+  stderr after the report; stdout, including JSON output, is unchanged, and an
+  operational failure keeps stderr as the single error. Other launch failures
+  never trigger the unsandboxed retry. The retry follows the same interrupt and
+  deadline rules as every launch.
+- `--no-browser-sandbox` or `SHADSCAN_BROWSER_SANDBOX=0` launches Chromium
+  without the sandbox directly and suppresses the warning; use it only for
+  targets you trust in environments that cannot provide the sandbox.
+  `SHADSCAN_BROWSER_SANDBOX=1` requires the sandbox: a blocked sandbox fails
+  the check with `OVERFLOW_BROWSER_UNAVAILABLE` instead of falling back. The
+  flag takes precedence over the environment variable.
+- Ctrl-C or `SIGTERM` interrupts rendered UI mode at any stage, including
+  while Chromium is still launching; a browser that finishes launching after
+  the interruption or the 60-second check deadline is closed immediately.
 - Rendered UI mode accepts human or JSON output, `--route`,
-  `--browser-executable`, `--no-interactive`, and `--no-roast`. It rejects a
-  non-default project path and source-audit-only score, category, prompt, agent,
-  project-selection, listing, and positive-roast options. `--route` and
-  `--browser-executable` are invalid without `--check-ui`.
+  `--browser-executable`, `--no-browser-sandbox`, `--no-interactive`, and
+  `--no-roast`. It rejects a non-default project path and source-audit-only
+  score, category, prompt, agent, project-selection, listing, and
+  positive-roast options. `--route`, `--browser-executable`, and
+  `--no-browser-sandbox` are invalid without `--check-ui`.
 
 ## Output
 

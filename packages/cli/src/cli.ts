@@ -31,6 +31,7 @@ import {
   wantsJsonOutput,
 } from "./output-format";
 import type {
+  BrowserSandboxMode,
   OverflowBrowserCheckResult,
   RunOverflowBrowserCheckOptions,
 } from "./overflow-check/browser";
@@ -87,6 +88,7 @@ interface CliOptions {
   agent?: AgentId;
   apply?: boolean;
   browserExecutable?: string;
+  browserSandbox?: boolean;
   category?: AuditCategory;
   checkOverflow?: string;
   checkUi?: string;
@@ -574,6 +576,10 @@ const validateFocusedOptions = (options: CliOptions): void => {
   if (options.browserExecutable !== undefined) {
     throw new InvalidArgumentError("--browser-executable requires --check-ui.");
   }
+
+  if (options.browserSandbox === false) {
+    throw new InvalidArgumentError("--no-browser-sandbox requires --check-ui.");
+  }
 };
 
 const rejectFocusedOptionsForSubcommand = (command: Command): void => {
@@ -581,6 +587,7 @@ const rejectFocusedOptionsForSubcommand = (command: Command): void => {
   if (
     (rootOptions && getUiCheckTarget(rootOptions) !== undefined) ||
     rootOptions?.browserExecutable !== undefined ||
+    rootOptions?.browserSandbox === false ||
     (rootOptions?.route?.length ?? 0) > 0
   ) {
     throw new InvalidArgumentError(
@@ -601,15 +608,29 @@ const getOutputTerminalCapabilities = () =>
     isTTY: process.stdout.isTTY === true,
   });
 
+const resolveBrowserSandboxMode = (
+  flag: boolean | undefined
+): BrowserSandboxMode => {
+  const setting = process.env.SHADSCAN_BROWSER_SANDBOX;
+
+  if (flag === false || setting === "0") {
+    return "disabled";
+  }
+
+  return setting === "1" ? "required" : "auto";
+};
+
 const runUiCheckAction = async (
   {
     browserExecutable,
+    browserSandbox = "auto",
     interactive,
     outputFormat,
     routes,
     target,
   }: {
     browserExecutable?: string;
+    browserSandbox?: BrowserSandboxMode;
     interactive: boolean;
     outputFormat: OutputFormat;
     routes?: string[];
@@ -626,6 +647,7 @@ const runUiCheckAction = async (
 
   const abortController = new AbortController();
   const abortCheck = (): void => abortController.abort();
+  const warnings: string[] = [];
   process.once("SIGINT", abortCheck);
   process.once("SIGTERM", abortCheck);
 
@@ -643,8 +665,12 @@ const runUiCheckAction = async (
 
         return await runBrowserCheck({
           browserExecutable,
+          browserSandbox,
           origin: resolvedTarget.origin,
           pages: resolvedTarget.pages,
+          onWarning: (message) => {
+            warnings.push(message);
+          },
           signal: abortController.signal,
         });
       }
@@ -671,6 +697,12 @@ const runUiCheckAction = async (
 
     progress.finish();
     process.stdout.write(output);
+    // Warnings go to stderr so the report on stdout stays machine-readable.
+    // They are written only with a report: an operational failure keeps
+    // stderr as the single stable (or versioned JSON) error.
+    for (const warning of warnings) {
+      process.stderr.write(`Warning: ${warning}\n`);
+    }
     if (report.status === "fail") {
       process.exitCode = 1;
     }
@@ -801,6 +833,7 @@ const runScanAction = async (
     await runUiCheckAction(
       {
         browserExecutable: options.browserExecutable,
+        browserSandbox: resolveBrowserSandboxMode(options.browserSandbox),
         interactive: options.interactive,
         outputFormat,
         routes: options.route,
@@ -1037,6 +1070,10 @@ const createProgram = (runtime: UiCheckRuntime = {}): Command => {
     .option(
       "--browser-executable <path>",
       "Use a specific Chromium executable for --check-ui."
+    )
+    .option(
+      "--no-browser-sandbox",
+      "Launch Chromium without its sandbox for --check-ui."
     )
     .option("--no-roast", "Use neutral human output.")
     .option("--roast", "Force roast copy in CI and JSON output.")

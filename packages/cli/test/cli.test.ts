@@ -263,6 +263,7 @@ describe("CLI contract", () => {
     expect(help).not.toContain("--check-overflow");
     expect(help).toContain("Add a same-origin route to --check-ui");
     expect(help).toContain("--browser-executable <path>");
+    expect(help).toContain("--no-browser-sandbox");
     expect(help).toContain("--check-ui.");
     expect(help).toContain("--no-interactive");
     expect(help).toContain("Disable terminal progress and follow-up prompts.");
@@ -607,6 +608,7 @@ describe("CLI contract", () => {
       expect(runBrowserCheck).toHaveBeenCalledWith(
         expect.objectContaining({
           browserExecutable: "/tmp/chromium",
+          browserSandbox: "auto",
           origin: "http://127.0.0.1:3000",
           pages: [
             {
@@ -623,6 +625,79 @@ describe("CLI contract", () => {
       );
     }
   );
+
+  it.each([
+    {
+      args: ["--no-browser-sandbox"],
+      environment: undefined,
+      mode: "disabled",
+    },
+    { args: [], environment: "0", mode: "disabled" },
+    { args: ["--no-browser-sandbox"], environment: "1", mode: "disabled" },
+    { args: [], environment: "1", mode: "required" },
+    { args: [], environment: "", mode: "auto" },
+  ])(
+    "maps $args with SHADSCAN_BROWSER_SANDBOX=$environment to the $mode sandbox mode",
+    async ({ args, environment, mode }) => {
+      const previous = process.env.SHADSCAN_BROWSER_SANDBOX;
+      const runBrowserCheck = vi.fn(async () => createPassingUiCheckResult());
+      restoreEnvironment({ SHADSCAN_BROWSER_SANDBOX: environment });
+
+      try {
+        const output = await captureUiCheckStreams({
+          args: [...args, "--json"],
+          runBrowserCheck,
+        });
+        expect(output.failure).toBeUndefined();
+      } finally {
+        restoreEnvironment({ SHADSCAN_BROWSER_SANDBOX: previous });
+      }
+
+      expect(runBrowserCheck).toHaveBeenCalledWith(
+        expect.objectContaining({ browserSandbox: mode })
+      );
+    }
+  );
+
+  it("writes a sandbox fallback warning to stderr and keeps JSON stdout clean", async () => {
+    const output = await captureUiCheckStreams({
+      args: ["--json"],
+      runBrowserCheck: ((options: {
+        onWarning?: (message: string) => void;
+      }) => {
+        options.onWarning?.("Chromium ran without its sandbox.");
+        return Promise.resolve(createPassingUiCheckResult());
+      }) as () => Promise<ReturnType<typeof createPassingUiCheckResult>>,
+      stderrIsTTY: false,
+    });
+
+    expect(output.failure).toBeUndefined();
+    expect(() => JSON.parse(output.stdout)).not.toThrow();
+    expect(output.stdout).not.toContain("sandbox");
+    expect(output.stderr).toBe("Warning: Chromium ran without its sandbox.\n");
+  });
+
+  it("keeps stderr for the error alone when a check fails after a fallback", async () => {
+    const output = await captureUiCheckStreams({
+      args: ["--json"],
+      runBrowserCheck: ((options: {
+        onWarning?: (message: string) => void;
+      }) => {
+        options.onWarning?.("Chromium ran without its sandbox.");
+        return Promise.reject<ReturnType<typeof createPassingUiCheckResult>>(
+          new OverflowCheckError(
+            "OVERFLOW_TARGET_UNAVAILABLE",
+            "The target is unavailable."
+          )
+        );
+      }) as () => Promise<ReturnType<typeof createPassingUiCheckResult>>,
+      stderrIsTTY: false,
+    });
+
+    expect(output.failure).toBeInstanceOf(OverflowCheckError);
+    expect(output.stdout).toBe("");
+    expect(output.stderr).not.toContain("Warning:");
+  });
 
   it.each([
     ["--check-ui", "--check-overflow"],
@@ -677,6 +752,9 @@ describe("CLI contract", () => {
     await expect(
       captureOutput(["--browser-executable", "/tmp/chromium"])
     ).rejects.toThrow("--browser-executable requires --check-ui.");
+    await expect(captureOutput(["--no-browser-sandbox"])).rejects.toThrow(
+      "--no-browser-sandbox requires --check-ui."
+    );
   });
 
   it("keeps the legacy alias compatible while rejecting static scan controls", async () => {

@@ -60,6 +60,11 @@ const CLI_OPTIONS = [
   },
   {
     description:
+      "Launch Chromium without its sandbox and skip the fallback warning (or set SHADSCAN_BROWSER_SANDBOX=0). By default, Shadscan tries the sandbox first and falls back only when the OS blocks it; SHADSCAN_BROWSER_SANDBOX=1 fails instead.",
+    option: "--no-browser-sandbox",
+  },
+  {
+    description:
       "Choose human, json, or prompt output. Human output is the default.",
     option: "--format <format>",
   },
