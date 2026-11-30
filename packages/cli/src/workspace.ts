@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { glob } from "tinyglobby";
 import { compareCodeUnits } from "./deterministic-order";
@@ -7,6 +6,7 @@ import {
   type FrameworkAdapter,
   fileExists,
   ProjectDiscoveryError,
+  readJson,
 } from "./discovery";
 
 interface PackageManifest {
@@ -16,12 +16,15 @@ interface PackageManifest {
   workspaces?: unknown;
 }
 
-/** Discovery must survive an unreadable or malformed manifest, not throw. */
+/**
+ * Discovery must survive an unreadable or malformed manifest, not throw. The
+ * same manifest is reported as a `skipped` package by `discoverProject`.
+ */
 const readPackageManifest = async (
   filePath: string
 ): Promise<PackageManifest | null> => {
   try {
-    return JSON.parse(await readFile(filePath, "utf8")) as PackageManifest;
+    return (await readJson(filePath)) as PackageManifest;
   } catch {
     return null;
   }

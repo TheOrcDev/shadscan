@@ -135,6 +135,43 @@ describe("workspace discovery", () => {
     ).toBe(true);
   });
 
+  it("detects npm workspaces from a BOM-prefixed root manifest", async () => {
+    const rootDir = await createWorkspaceFixture({
+      kind: "npm",
+      packages: [{ path: "apps/web", preset: "next" }],
+    });
+    const manifestPath = path.join(rootDir, "package.json");
+    const { readFile, writeFile } = await import("node:fs/promises");
+    await writeFile(
+      manifestPath,
+      `\uFEFF${await readFile(manifestPath, "utf8")}`
+    );
+
+    const workspace = await discoverWorkspace(rootDir);
+
+    expect(workspace.kind).toBe("npm");
+    expect(workspace.projects.map((project) => project.packageDir)).toEqual([
+      "apps/web",
+    ]);
+  });
+
+  it("reports an unreadable root manifest as a skipped package", async () => {
+    const rootDir = await createWorkspaceFixture({
+      kind: "npm",
+      packages: [{ path: "apps/web", preset: "next" }],
+    });
+    const { writeFile } = await import("node:fs/promises");
+    await writeFile(path.join(rootDir, "package.json"), "null\n");
+
+    const workspace = await discoverWorkspace(rootDir);
+
+    expect(workspace.kind).toBe("none");
+    expect(workspace.skipped).toContainEqual({
+      packageDir: ".",
+      reason: "package.json must contain a JSON object.",
+    });
+  });
+
   it("includes a root package alongside its workspace packages exactly once", async () => {
     const rootDir = await createWorkspaceFixture({
       packages: [
