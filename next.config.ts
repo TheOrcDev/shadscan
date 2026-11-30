@@ -1,10 +1,15 @@
 import type { NextConfig } from "next";
 
 const SCANNER_TRACE_EXCLUDES = [
+  "./.agents/**/*",
   "./.claude/**/*",
   "./.git",
   "./.git/**/*",
+  "./.node-version",
   "./.oxlintrc.json",
+  "./.prettierignore",
+  "./.prettierrc",
+  "./.vscode/**/*",
   // Common directory names must not strip matching JavaScript from Next.
   "./app/**/*.{css,ico,png,svg,ts,tsx}",
   "./changelog/**/*",
