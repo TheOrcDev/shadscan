@@ -147,6 +147,81 @@ describe("form rules", () => {
     }
   });
 
+  it("validates both branches of a conditional button type", async () => {
+    const fixture = await createRuleFixture();
+
+    try {
+      await fixture.write(
+        "src/contact.tsx",
+        'export function Contact({ isPrimary }) { return <form><button type={isPrimary ? "submit" : "button"}>Save</button></form>; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, formButtonsHaveExplicitTypeRule)).status
+      ).toBe("pass");
+
+      await fixture.write(
+        "src/contact.tsx",
+        'export function Contact({ isPrimary }) { return <form><Button type={(isPrimary ? "submit" : "reset") as const}>Save</Button></form>; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, formButtonsHaveExplicitTypeRule)).status
+      ).toBe("pass");
+
+      await fixture.write(
+        "src/contact.tsx",
+        'export function Contact({ isPrimary }) { return <form><button type={isPrimary ? "submit" : undefined}>Save</button></form>; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, formButtonsHaveExplicitTypeRule)).status
+      ).toBe("fail");
+
+      await fixture.write(
+        "src/contact.tsx",
+        'export function Contact({ isPrimary }) { return <form><button type={isPrimary ? "submit" : "link"}>Save</button></form>; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, formButtonsHaveExplicitTypeRule)).status
+      ).toBe("fail");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  it("treats an unresolvable button type as advisory", async () => {
+    const fixture = await createRuleFixture();
+
+    try {
+      await fixture.write(
+        "src/contact.tsx",
+        "export function Contact({ buttonType }) { return <form><button type={buttonType}>Save</button></form>; }"
+      );
+      const finding = await runRule(
+        fixture.rootDir,
+        formButtonsHaveExplicitTypeRule
+      );
+      expect(finding.status).toBe("advisory");
+      expect(finding.evidence[0]?.line).toBe(1);
+
+      await fixture.write(
+        "src/contact.tsx",
+        "export function Contact({ buttonType }) { return <form><button type={buttonType}>Save</button><button>Cancel</button></form>; }"
+      );
+      expect(
+        (await runRule(fixture.rootDir, formButtonsHaveExplicitTypeRule)).status
+      ).toBe("fail");
+
+      await fixture.write(
+        "src/contact.tsx",
+        'export function Contact({ isPrimary, buttonType }) { return <form><button type={isPrimary ? "submit" : buttonType}>Save</button></form>; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, formButtonsHaveExplicitTypeRule)).status
+      ).toBe("advisory");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
   it("requires personal-data fields to declare autocomplete purposes", async () => {
     const fixture = await createRuleFixture();
 
