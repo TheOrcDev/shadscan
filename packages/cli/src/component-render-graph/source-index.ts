@@ -351,16 +351,11 @@ const getNestedComponent = (candidate: Node): NestedComponent | null => {
 const registerNestedComponents = (
   record: FileRecord,
   nodes: ComponentNodeRecord[],
+  registeredStarts: Set<number>,
   limits: ComponentRenderGraphLimits,
   graphBoundaryReasons: Set<string>,
   astBudget: SourceIndexAstBudget
 ): void => {
-  const registeredStarts = new Set(
-    nodes
-      .filter((node) => node.filePath === path.resolve(record.parsed.filePath))
-      .map((node) => node.declarationStart)
-  );
-
   if (astBudget.used >= astBudget.limit) {
     graphBoundaryReasons.add(
       `Component source-index AST visit limit (${astBudget.limit}) was reached.`
@@ -522,10 +517,12 @@ const createFileRecord = (parsed: ParsedSourceFile): FileRecord => ({
 const registerSourceStatements = (
   record: FileRecord,
   nodes: ComponentNodeRecord[],
+  registeredStarts: Set<number>,
   limits: ComponentRenderGraphLimits,
   graphBoundaryReasons: Set<string>,
   astBudget: SourceIndexAstBudget
 ): void => {
+  const firstNodeIndex = nodes.length;
   for (const statement of record.parsed.sourceFile.statements) {
     if (isFunctionDeclaration(statement)) {
       registerFunctionStatement(
@@ -556,9 +553,14 @@ const registerSourceStatements = (
     }
   }
 
+  for (const node of nodes.slice(firstNodeIndex)) {
+    registeredStarts.add(node.declarationStart);
+  }
+
   registerNestedComponents(
     record,
     nodes,
+    registeredStarts,
     limits,
     graphBoundaryReasons,
     astBudget
@@ -606,15 +608,24 @@ const createFileRecords = (
     used: 0,
   };
 
+  // Declaration starts already registered per resolved file path, so nested
+  // indexing never rescans the whole node list for each file.
+  const registeredStartsByFile = new Map<string, Set<number>>();
+
   for (const parsed of [...parsedFiles].sort((left, right) =>
     compareCodeUnits(path.resolve(left.filePath), path.resolve(right.filePath))
   )) {
+    const filePath = path.resolve(parsed.filePath);
     const record = createFileRecord(parsed);
-    fileRecords.set(path.resolve(parsed.filePath), record);
+    fileRecords.set(filePath, record);
     registerImports(record);
+    const registeredStarts =
+      registeredStartsByFile.get(filePath) ?? new Set<number>();
+    registeredStartsByFile.set(filePath, registeredStarts);
     registerSourceStatements(
       record,
       nodes,
+      registeredStarts,
       limits,
       graphBoundaryReasons,
       astBudget

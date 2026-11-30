@@ -1,3 +1,4 @@
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { getJsxAttributeValue } from "../src/ast";
 import {
@@ -617,6 +618,43 @@ describe("component render graph", () => {
         { kind: "static", value: "Ref" },
         { kind: "static", value: "Nested" },
       ]);
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  it("indexes top-level and nested components once per file across files with identical offsets", async () => {
+    const fixture = await createRuleFixture();
+    const source = `
+      export function Panel() {
+        function Inner() { return <nav aria-label="Inner" />; }
+        const Arrow = () => <nav aria-label="Arrow" />;
+        return <><Inner /><Arrow /></>;
+      }
+    `;
+
+    try {
+      await fixture.write("src/a/Panel.tsx", source);
+      await fixture.write("src/b/Panel.tsx", source);
+
+      const graph = await buildGraph(fixture.rootDir);
+      const summarize = (directory: string) =>
+        graph.nodes
+          .filter((node) =>
+            node.filePath.endsWith(path.join("src", directory, "Panel.tsx"))
+          )
+          .map((node) => [node.localName, node.declarationStart] as const);
+      const firstFileNodes = summarize("a");
+
+      expect(firstFileNodes.map(([localName]) => localName).sort()).toEqual([
+        "Arrow",
+        "Inner",
+        "Panel",
+      ]);
+      expect(new Set(graph.nodes.map((node) => node.id)).size).toBe(
+        graph.nodes.length
+      );
+      expect(summarize("b")).toEqual(firstFileNodes);
     } finally {
       await fixture.cleanup();
     }
