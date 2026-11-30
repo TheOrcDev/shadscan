@@ -32,6 +32,56 @@ describe("form rules", () => {
     }
   });
 
+  // Issue #97: schema.parse()/validate()/validateSync() and valibot v.parse()
+  // wire validation into submission; JSON.parse does not.
+  it("recognizes schema parse and validate calls as wired validation", async () => {
+    const fixture = await createRuleFixture();
+    const writeSignup = (submitBody: string) =>
+      fixture.write(
+        "src/signup.tsx",
+        `
+          const signupSchema = z.object({ email: z.string().email() });
+          export function Signup() {
+            async function onSubmit(e) {
+              e.preventDefault();
+              const raw = Object.fromEntries(new FormData(e.currentTarget));
+              ${submitBody}
+            }
+            return <form onSubmit={onSubmit}><input name="email" /></form>;
+          }
+        `
+      );
+
+    try {
+      for (const submitBody of [
+        "const values = signupSchema.parse(raw); await signup(values);",
+        "const values = await signupSchema.validate(raw); await signup(values);",
+        "const values = signupSchema.validateSync(raw); await signup(values);",
+        "const values = schema.parse(raw); await signup(values);",
+        "const values = v.parse(SignupSchema, raw); await signup(values);",
+      ]) {
+        await writeSignup(submitBody);
+        expect(
+          (await runRule(fixture.rootDir, validationWiredToFormRule)).status,
+          submitBody
+        ).toBe("pass");
+      }
+
+      for (const submitBody of [
+        "const values = JSON.parse(String(raw.payload)); await signup(values);",
+        "const values = payload.validate(raw); await signup(values);",
+      ]) {
+        await writeSignup(submitBody);
+        expect(
+          (await runRule(fixture.rootDir, validationWiredToFormRule)).status,
+          submitBody
+        ).toBe("fail");
+      }
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
   it("requires custom validation errors to be rendered", async () => {
     const fixture = await createRuleFixture();
 

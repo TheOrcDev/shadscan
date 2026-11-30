@@ -5,7 +5,7 @@ import { advisory, fail, notApplicable, pass } from "./rule-result";
 
 const FORM_PATTERN = /<form(?:\s|>)/;
 const VALIDATION_PATTERN =
-  /\b(?:required|minLength|maxLength|pattern)\s*=|type\s*=\s*["'](?:email|url|number)["']|\b(?:zodResolver|yupResolver|valibotResolver|safeParse|parseAsync)\s*\(|\bresolver\s*:|\brules\s*=|register\s*\([^)]*,\s*\{[^}]*(?:required|minLength|maxLength|pattern|validate)/;
+  /\b(?:required|minLength|maxLength|pattern)\s*=|type\s*=\s*["'](?:email|url|number)["']|\b(?:zodResolver|yupResolver|valibotResolver|safeParse|parseAsync)\s*\(|\b\w*[Ss]chema\w*\.(?:parse|validate|validateSync)\s*\(|\bv\.parse\s*\(|\bresolver\s*:|\brules\s*=|register\s*\([^)]*,\s*\{[^}]*(?:required|minLength|maxLength|pattern|validate)/;
 const GENERATED_UI_PATH_PATTERN = /[/\\]components[/\\]ui[/\\]/;
 
 const validationWiredToFormRule: AuditRule = {
