@@ -95,14 +95,21 @@ interface UiCheckRuntime {
   runBrowserCheck?: OverflowBrowserRunner;
 }
 
-const parseScore = (value: string): number => {
-  const score = Number(value);
+/**
+ * Plain decimal integers only. `Number()` alone would turn an empty value
+ * (an unset CI variable) into 0 and silently disable the gate, and would
+ * accept spellings such as `1e2`, `0x50`, or `80.0`.
+ */
+const SCORE_PATTERN = /^(?:0|[1-9]\d?|100)$/;
 
-  if (!Number.isInteger(score) || score < 0 || score > 100) {
+const parseScore = (value: string): number => {
+  const trimmedValue = value.trim();
+
+  if (!SCORE_PATTERN.test(trimmedValue)) {
     throw new InvalidArgumentError("Expected an integer between 0 and 100.");
   }
 
-  return score;
+  return Number(trimmedValue);
 };
 
 const parseCategory = (value: string): AuditCategory => {

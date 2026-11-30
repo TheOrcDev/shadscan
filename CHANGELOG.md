@@ -80,6 +80,10 @@ stable releases published under `latest`.
   file — whose own scope has a responsive mobile trigger. The panel must render
   the component that owns the navigation, resolved through its import, so an
   unrelated Sheet or a trigger in another component still fails.
+- `--fail-under` now accepts only a plain decimal integer from 0 to 100. An
+  empty value, such as an unset CI variable, previously parsed as `0` and
+  silently disabled the score gate; it and spellings like `1e2`, `0x50`, `080`,
+  or `80.0` now fail as invalid arguments.
 
 ### Security
 

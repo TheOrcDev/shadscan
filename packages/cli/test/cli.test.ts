@@ -825,6 +825,56 @@ describe("CLI contract", () => {
     ).rejects.toMatchObject({ code: "commander.conflictingOption" });
   });
 
+  it.each([
+    "",
+    " ",
+    "1e2",
+    "0x50",
+    "0b1",
+    "80.0",
+    "080",
+    "+80",
+    "-0",
+    "101",
+    "-1",
+    "50.5",
+    "Infinity",
+    "eighty",
+  ])("rejects the non-integer --fail-under value %j", async (value) => {
+    const program = createProgram().exitOverride();
+    program.configureOutput({ writeErr: () => undefined });
+    program.action(() => {
+      throw new Error("The scan must not run with an invalid score gate.");
+    });
+
+    await expect(
+      program.parseAsync(["node", "shadscan", "--fail-under", value])
+    ).rejects.toMatchObject({
+      code: "commander.invalidArgument",
+      message: expect.stringContaining(
+        "Expected an integer between 0 and 100."
+      ),
+    });
+  });
+
+  it.each([
+    ["0", 0],
+    ["7", 7],
+    ["80", 80],
+    [" 90 ", 90],
+    ["100", 100],
+  ])("accepts the --fail-under value %j", async (value, expected) => {
+    const program = createProgram().exitOverride();
+    let failUnder: unknown;
+    program.action((_projectPath: string, options: { failUnder?: number }) => {
+      failUnder = options.failUnder;
+    });
+
+    await program.parseAsync(["node", "shadscan", "--fail-under", value]);
+
+    expect(failUnder).toBe(expected);
+  });
+
   it("requires explicit human apply semantics", async () => {
     await expect(captureOutput(["--agent", "codex"])).rejects.toThrow(
       "--agent requires --apply."
