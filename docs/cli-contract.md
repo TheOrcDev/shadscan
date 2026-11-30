@@ -59,7 +59,8 @@ shadscan --check-ui <url> [--route <path> ...]
   namespaces, as on Ubuntu 23.10+ and GitHub-hosted `ubuntu-24.04` runners, an
   unconfigured setuid sandbox helper, or running as root), Shadscan relaunches
   that browser once without the sandbox and writes one `Warning:` line to
-  stderr; stdout, including JSON output, is unchanged. Other launch failures
+  stderr after the report; stdout, including JSON output, is unchanged, and an
+  operational failure keeps stderr as the single error. Other launch failures
   never trigger the unsandboxed retry. The retry follows the same interrupt and
   deadline rules as every launch.
 - `--no-browser-sandbox` or `SHADSCAN_BROWSER_SANDBOX=0` launches Chromium

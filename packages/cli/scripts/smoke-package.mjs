@@ -17,6 +17,12 @@ import { execa } from "execa";
 const PLAIN_SCORE_PATTERN =
   /Your shadscan score: \[[#-]{16}\] \d+\/100 \(Grade [A-F]\)/;
 
+// Hosts that block the Chromium sandbox (such as GitHub-hosted Ubuntu 24.04
+// runners) fall back without it and report exactly this line on stderr.
+const SANDBOX_FALLBACK_WARNING_PATTERN =
+  /^Warning: Chromium could not start its sandbox[^\n]*\n/m;
+const withoutSandboxFallbackWarning = (stderr) =>
+  stderr.replace(SANDBOX_FALLBACK_WARNING_PATTERN, "");
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const packageDirectory = path.resolve(scriptDirectory, "..");
 const packageManifest = JSON.parse(
@@ -318,7 +324,10 @@ try {
       ["--check-ui", `${overflowFixtureOrigin}/fits`, ...browserArguments],
       { cwd: consumerDirectory }
     );
-    assert.equal(fittingOverflowResult.stderr, "");
+    assert.equal(
+      withoutSandboxFallbackWarning(fittingOverflowResult.stderr),
+      ""
+    );
     assert.deepEqual(
       {
         status: JSON.parse(fittingOverflowResult.stdout).status,
@@ -335,7 +344,10 @@ try {
       ["--check-ui", `${overflowFixtureOrigin}/overflow`, ...browserArguments],
       { cwd: consumerDirectory, expectedExitCode: 1 }
     );
-    assert.equal(failingOverflowResult.stderr, "");
+    assert.equal(
+      withoutSandboxFallbackWarning(failingOverflowResult.stderr),
+      ""
+    );
     assert.deepEqual(
       {
         status: JSON.parse(failingOverflowResult.stdout).status,

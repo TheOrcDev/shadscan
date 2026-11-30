@@ -677,6 +677,28 @@ describe("CLI contract", () => {
     expect(output.stderr).toBe("Warning: Chromium ran without its sandbox.\n");
   });
 
+  it("keeps stderr for the error alone when a check fails after a fallback", async () => {
+    const output = await captureUiCheckStreams({
+      args: ["--json"],
+      runBrowserCheck: ((options: {
+        onWarning?: (message: string) => void;
+      }) => {
+        options.onWarning?.("Chromium ran without its sandbox.");
+        return Promise.reject<ReturnType<typeof createPassingUiCheckResult>>(
+          new OverflowCheckError(
+            "OVERFLOW_TARGET_UNAVAILABLE",
+            "The target is unavailable."
+          )
+        );
+      }) as () => Promise<ReturnType<typeof createPassingUiCheckResult>>,
+      stderrIsTTY: false,
+    });
+
+    expect(output.failure).toBeInstanceOf(OverflowCheckError);
+    expect(output.stdout).toBe("");
+    expect(output.stderr).not.toContain("Warning:");
+  });
+
   it.each([
     ["--check-ui", "--check-overflow"],
     ["--check-overflow", "--check-ui"],

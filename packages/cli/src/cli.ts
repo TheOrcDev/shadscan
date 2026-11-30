@@ -697,16 +697,18 @@ const runUiCheckAction = async (
 
     progress.finish();
     process.stdout.write(output);
+    // Warnings go to stderr so the report on stdout stays machine-readable.
+    // They are written only with a report: an operational failure keeps
+    // stderr as the single stable (or versioned JSON) error.
+    for (const warning of warnings) {
+      process.stderr.write(`Warning: ${warning}\n`);
+    }
     if (report.status === "fail") {
       process.exitCode = 1;
     }
   } finally {
     process.removeListener("SIGINT", abortCheck);
     process.removeListener("SIGTERM", abortCheck);
-    // Warnings go to stderr so JSON on stdout stays machine-readable.
-    for (const warning of warnings) {
-      process.stderr.write(`Warning: ${warning}\n`);
-    }
   }
 };
 
