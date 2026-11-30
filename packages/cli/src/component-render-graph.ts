@@ -1,3 +1,4 @@
+import path from "node:path";
 import { parseProjectSourceFiles } from "./ast";
 import { DEFAULT_COMPONENT_RENDER_GRAPH_LIMITS as DEFAULT_LIMITS } from "./component-render-graph/constants";
 import {
@@ -36,15 +37,30 @@ type RenderGuard = InternalRenderGuard;
 const DEFAULT_COMPONENT_RENDER_GRAPH_LIMITS = DEFAULT_LIMITS;
 const guardsCanCoexist = canGuardsCoexist;
 
-const buildComponentRenderGraph = async (
+// Several rules consume the same graph, so each scan builds it once per
+// (project, filesystem root, resolved limits). Consumers treat it as read-only.
+const renderGraphCache = new WeakMap<
+  ProjectDiscovery,
+  Map<string, Promise<ComponentRenderGraph>>
+>();
+
+const getRenderGraphCacheKey = (
+  filesystemRoot: string,
+  limits: ComponentRenderGraphLimits
+): string =>
+  JSON.stringify([
+    path.resolve(filesystemRoot),
+    // String() keeps non-JSON values such as Infinity or undefined distinct.
+    ...Object.entries(limits)
+      .map(([name, value]) => `${name}=${String(value)}`)
+      .sort(compareCodeUnits),
+  ]);
+
+const createComponentRenderGraph = async (
   project: ProjectDiscovery,
   filesystemRoot: string,
-  options: BuildComponentRenderGraphOptions = {}
+  limits: ComponentRenderGraphLimits
 ): Promise<ComponentRenderGraph> => {
-  const limits = {
-    ...DEFAULT_LIMITS,
-    ...options.limits,
-  };
   const graphBoundaryReasons = new Set<string>();
   const parsedFiles = await parseProjectSourceFiles(project);
   const { nodes, state: buildState } = createGraphBuildState(
@@ -98,6 +114,29 @@ const buildComponentRenderGraph = async (
     ),
     surfaces,
   };
+};
+
+const buildComponentRenderGraph = (
+  project: ProjectDiscovery,
+  filesystemRoot: string,
+  options: BuildComponentRenderGraphOptions = {}
+): Promise<ComponentRenderGraph> => {
+  const limits: ComponentRenderGraphLimits = {
+    ...DEFAULT_LIMITS,
+    ...options.limits,
+  };
+  const cacheKey = getRenderGraphCacheKey(filesystemRoot, limits);
+  const projectCache = renderGraphCache.get(project) ?? new Map();
+  const cachedGraph = projectCache.get(cacheKey);
+
+  if (cachedGraph) {
+    return cachedGraph;
+  }
+
+  const graph = createComponentRenderGraph(project, filesystemRoot, limits);
+  projectCache.set(cacheKey, graph);
+  renderGraphCache.set(project, projectCache);
+  return graph;
 };
 
 export type {
