@@ -173,7 +173,8 @@ const getShellCandidates = (project: ProjectDiscovery): string[] => {
 
 const findMountedComponentFiles = async (
   project: ProjectDiscovery,
-  filesystemRoot: string
+  filesystemRoot: string,
+  rootPaths: string[] = getShellCandidates(project)
 ): Promise<Set<string>> => {
   const resolver = await getProjectModuleResolver(project, filesystemRoot);
   const sourceFiles = await getProjectSourceFiles(project);
@@ -183,7 +184,7 @@ const findMountedComponentFiles = async (
   const filesByPath = new Map(
     parsedFiles.map((file) => [path.resolve(file.file.path), file])
   );
-  const pendingFiles = getShellCandidates(project)
+  const pendingFiles = rootPaths
     .map((candidate) => filesByPath.get(path.resolve(candidate)))
     .filter((file): file is ParsedProjectFile => Boolean(file));
   const mountedFiles = new Set<string>();
@@ -246,4 +247,15 @@ const getMountedComponentFilePaths = (
   return mountedFiles;
 };
 
-export { getMountedComponentFilePaths };
+/**
+ * Uncached variant that starts from caller-chosen root files, e.g. nested
+ * layouts that are not framework root shells.
+ */
+const getComponentFilePathsMountedFrom = (
+  project: ProjectDiscovery,
+  filesystemRoot: string,
+  rootPaths: string[]
+): Promise<Set<string>> =>
+  findMountedComponentFiles(project, filesystemRoot, rootPaths);
+
+export { getComponentFilePathsMountedFrom, getMountedComponentFilePaths };

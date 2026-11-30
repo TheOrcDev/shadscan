@@ -158,8 +158,8 @@ const getCssFunctionArguments = (
 
 /**
  * A fixed width is only risky when it can actually win: `min()` resolves to
- * its smallest argument, `max()` to its largest, and `clamp()` never shrinks
- * below its first argument.
+ * its smallest argument, `max()` to its largest, and `clamp()` is risky when
+ * its minimum is, or when its preferred and maximum values both are.
  */
 const isRiskyWidthString = (value: string): boolean => {
   const trimmed = value.trim();
@@ -177,8 +177,14 @@ const isRiskyWidthString = (value: string): boolean => {
       return args.every(isRiskyWidthString);
     case "max":
       return args.some(isRiskyWidthString);
-    default:
-      return isRiskyWidthString(args[0] ?? "");
+    default: {
+      // clamp(MIN, VAL, MAX) = max(MIN, min(VAL, MAX)).
+      const [minimum = "", preferred = "", maximum = ""] = args;
+      return (
+        isRiskyWidthString(minimum) ||
+        (isRiskyWidthString(preferred) && isRiskyWidthString(maximum))
+      );
+    }
   }
 };
 

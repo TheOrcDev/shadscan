@@ -234,6 +234,49 @@ describe("browser-sensitive advisory rules", () => {
     }
   });
 
+  it("follows nested shell layouts to their mounted responsive components", async () => {
+    const fixture = await createRuleFixture({
+      next: "16.2.6",
+      react: "19.2.4",
+    });
+
+    try {
+      await fixture.write(
+        "tsconfig.json",
+        JSON.stringify({
+          compilerOptions: { baseUrl: ".", paths: { "@/*": ["./*"] } },
+        })
+      );
+      await fixture.write(
+        "app/layout.tsx",
+        "export default function RootLayout({ children }) { return <html><body>{children}</body></html>; }"
+      );
+      await fixture.write(
+        "app/dashboard/layout.tsx",
+        'import { AppSidebar } from "@/components/app-sidebar"; import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"; export default function DashboardLayout({ children }) { return <SidebarProvider><AppSidebar /><SidebarInset>{children}</SidebarInset></SidebarProvider>; }'
+      );
+      await fixture.write(
+        "components/app-sidebar.tsx",
+        'import { Sidebar } from "@/components/ui/sidebar"; export function AppSidebar() { return <Sidebar>Nav</Sidebar>; }'
+      );
+      await fixture.write(
+        "components/ui/sidebar.tsx",
+        'export function SidebarProvider({ children }) { return <div>{children}</div>; } export function Sidebar({ children }) { return <div className="hidden md:block">{children}</div>; } export function SidebarInset({ children }) { return <main>{children}</main>; }'
+      );
+
+      const finding = await runRule(
+        fixture.rootDir,
+        responsiveShellPresentRule
+      );
+      expect(finding.status).toBe("pass");
+      expect(finding.evidence[0]?.filePath).toContain(
+        "components/ui/sidebar.tsx"
+      );
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
   it("advises when destructive actions have no confirmation or undo", async () => {
     const fixture = await createRuleFixture();
 
@@ -668,6 +711,12 @@ describe("browser-sensitive advisory rules", () => {
 
       await writeWidth("clamp(480px, 50%, 960px)");
       expect(await isFlagged()).toBe(true);
+
+      await writeWidth("clamp(0px, 800px, 960px)");
+      expect(await isFlagged()).toBe(true);
+
+      await writeWidth("clamp(0px, 800px, 100%)");
+      expect(await isFlagged()).toBe(false);
     } finally {
       await fixture.cleanup();
     }

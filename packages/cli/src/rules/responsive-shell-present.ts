@@ -1,6 +1,9 @@
 import path from "node:path";
 import type { AuditRule } from "../audit";
-import { getMountedComponentFilePaths } from "./mounted-component-files";
+import {
+  getComponentFilePathsMountedFrom,
+  getMountedComponentFilePaths,
+} from "./mounted-component-files";
 import { fail, notApplicable, pass } from "./rule-result";
 import { getProjectSourceFiles, getTextLineNumber } from "./source-files";
 
@@ -33,20 +36,31 @@ const responsiveShellPresentRule: AuditRule = {
       );
     }
 
-    // Responsive evidence only counts when it lives in the shell itself or in
-    // a component the framework shell mounts, so an unrelated page that
-    // happens to use `md:` cannot satisfy the check.
-    const mountedFiles = await getMountedComponentFilePaths(
-      project,
-      filesystemRoot
-    );
-    const responsiveFile = [
+    // Responsive evidence only counts when it lives in a shell file or in a
+    // component a shell mounts, so an unrelated page that happens to use
+    // `md:` cannot satisfy the check. Shells include the framework root plus
+    // the identified shell and every shell-path file (e.g. a nested
+    // `app/dashboard/layout.tsx` that renders a shadcn sidebar).
+    const shellRoots = [
       shellFile,
-      ...files.filter((file) => file !== shellFile),
+      ...files.filter(
+        (file) => file !== shellFile && SHELL_PATH_PATTERN.test(file.path)
+      ),
+    ];
+    const mountedFiles = new Set([
+      ...(await getMountedComponentFilePaths(project, filesystemRoot)),
+      ...(await getComponentFilePathsMountedFrom(
+        project,
+        filesystemRoot,
+        shellRoots.map((file) => file.path)
+      )),
+    ]);
+    const responsiveFile = [
+      ...shellRoots,
+      ...files.filter((file) => !shellRoots.includes(file)),
     ].find(
       (file) =>
-        (file === shellFile ||
-          SHELL_PATH_PATTERN.test(file.path) ||
+        (shellRoots.includes(file) ||
           mountedFiles.has(path.resolve(file.path))) &&
         RESPONSIVE_PATTERN.test(file.content)
     );
