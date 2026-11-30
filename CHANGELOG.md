@@ -42,6 +42,11 @@ stable releases published under `latest`.
   conditional of literals such as `type={isPrimary ? "submit" : "button"}` is
   validated branch by branch, and an expression that cannot be resolved
   statically is reported as advisory instead of a missing type.
+- `forms-have-labels` no longer requires a `<label>` for native
+  `<input type="submit|reset|button|image">` controls, which are named by their
+  `value` (or `alt` for `type="image"`). Submit and reset inputs without a
+  `value` use the browser's default label, a dynamic `value` or `alt` is
+  advisory, and an input button with no name still fails.
 
 ### Security
 

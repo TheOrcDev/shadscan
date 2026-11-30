@@ -45,6 +45,13 @@ const GENERATED_FORM_PASS_THROUGH_TAGS = new Set([
   "textarea",
 ]);
 const GENERATED_UI_PATH_PATTERN = /[/\\]components[/\\]ui[/\\]/;
+const INPUT_TAGS = new Set(["Input", "input"]);
+const INPUT_BUTTON_TYPES_WITH_DEFAULT_LABEL = new Set(["reset", "submit"]);
+const INPUT_BUTTON_TYPES_NAMED_BY_VALUE = new Set([
+  "button",
+  "reset",
+  "submit",
+]);
 const INPUT_FOCUS_DELEGATION_PATTERN =
   /\.querySelector\(\s*["'](?:input|textarea)["']\s*\)\?\.focus\(\)/;
 const MAX_FORM_LABEL_EVIDENCE = 5;
@@ -216,9 +223,61 @@ const isGeneratedPassThroughFormPrimitive = (
   );
 
 interface FormControlCandidate {
+  inputButtonNameState: EvidenceState | null;
   openingElement: JsxOpeningLikeElement;
   tagName: string;
 }
+
+const combineNameStates = (states: EvidenceState[]): EvidenceState => {
+  if (states.includes("valid")) {
+    return "valid";
+  }
+
+  return states.includes("unknown") ? "unknown" : "invalid";
+};
+
+/**
+ * Native `submit`, `reset`, `button`, and `image` inputs are named by their
+ * `value` (or `alt` for `image`) instead of an associated label. Submit and
+ * reset inputs without a `value` fall back to the user agent's default label.
+ * Returns null for every other control, which keeps the label requirement.
+ */
+const getInputButtonNameState = (
+  openingElement: JsxOpeningLikeElement,
+  tagName: string
+): EvidenceState | null => {
+  const type = getJsxAttribute(openingElement, "type");
+
+  if (!INPUT_TAGS.has(tagName) || typeof type !== "string") {
+    return null;
+  }
+
+  const inputType = type.trim().toLowerCase();
+  const titleState = getTextAttributeState(openingElement, "title");
+
+  if (inputType === "image") {
+    return combineNameStates([
+      getTextAttributeState(openingElement, "alt"),
+      titleState,
+    ]);
+  }
+
+  if (!INPUT_BUTTON_TYPES_NAMED_BY_VALUE.has(inputType)) {
+    return null;
+  }
+
+  if (
+    INPUT_BUTTON_TYPES_WITH_DEFAULT_LABEL.has(inputType) &&
+    getJsxAttributeValue(openingElement, "value").kind === "absent"
+  ) {
+    return "valid";
+  }
+
+  return combineNameStates([
+    getTextAttributeState(openingElement, "value"),
+    titleState,
+  ]);
+};
 
 const getFormControlCandidate = (
   filePath: string,
@@ -242,17 +301,23 @@ const getFormControlCandidate = (
     return null;
   }
 
-  return { openingElement, tagName };
+  return {
+    inputButtonNameState: getInputButtonNameState(openingElement, tagName),
+    openingElement,
+    tagName,
+  };
 };
 
 const getFormControlLabelState = ({
   ancestors,
   file,
+  inputButtonNameState,
   labelTargets,
   openingElement,
 }: {
   ancestors: Node[];
   file: ParsedSourceFile;
+  inputButtonNameState: EvidenceState | null;
   labelTargets: Set<string>;
   openingElement: JsxOpeningLikeElement;
 }): EvidenceState => {
@@ -278,14 +343,30 @@ const getFormControlLabelState = ({
     isLabeledById ||
     isWrappedByLabel ||
     accessibleNameState === "valid" ||
-    formItemLabelState === "valid"
+    formItemLabelState === "valid" ||
+    inputButtonNameState === "valid"
   ) {
     return "valid";
   }
 
-  return accessibleNameState === "unknown" || formItemLabelState === "unknown"
+  return accessibleNameState === "unknown" ||
+    formItemLabelState === "unknown" ||
+    inputButtonNameState === "unknown"
     ? "unknown"
     : "invalid";
+};
+
+const getMissingFormLabelMessage = (
+  tagName: string,
+  inputButtonNameState: EvidenceState | null
+): string => {
+  if (inputButtonNameState !== null) {
+    return "Input button is missing a value, alt text, or accessible name.";
+  }
+
+  return FORM_WRAPPER_TAGS.has(tagName)
+    ? `${tagName} call site is missing a label or accessible name.`
+    : "Form control is missing a label or accessible name.";
 };
 
 const getInteractiveRoleState = (
@@ -674,11 +755,12 @@ const formsHaveLabelsRule: AuditRule = {
           return;
         }
 
-        const { openingElement, tagName } = candidate;
+        const { inputButtonNameState, openingElement, tagName } = candidate;
 
         const labelState = getFormControlLabelState({
           ancestors,
           file,
+          inputButtonNameState,
           labelTargets,
           openingElement,
         });
@@ -700,9 +782,7 @@ const formsHaveLabelsRule: AuditRule = {
         failures.push({
           filePath: file.filePath,
           line: getLineNumber(file, openingElement),
-          message: FORM_WRAPPER_TAGS.has(tagName)
-            ? `${tagName} call site is missing a label or accessible name.`
-            : "Form control is missing a label or accessible name.",
+          message: getMissingFormLabelMessage(tagName, inputButtonNameState),
         });
       });
     }
