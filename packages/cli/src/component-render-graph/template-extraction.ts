@@ -50,6 +50,11 @@ import {
   expressionProjectsChildren,
   getJsxClassNameForwarding,
 } from "./component-properties";
+import {
+  createNavigationRelevance,
+  type NavigationRelevance,
+  type NavigationRelevanceNode,
+} from "./navigation-relevance";
 import { isPotentialNavigationTag } from "./navigation-syntax";
 import { collectRenderedReturnItems, getRenderGuard } from "./return-flow";
 import { getEdgeId } from "./source-index";
@@ -63,6 +68,7 @@ import type {
   RenderGuard,
   RenderOpaqueTemplate,
   RenderTemplateItem,
+  ResolveTargetResult,
   TemplateContext,
 } from "./types";
 
@@ -312,33 +318,6 @@ const isKnownRadixNavigationMenuRoot = (
   );
 };
 
-interface NavigationRelevanceState {
-  depth: number;
-  visitedComponents: Set<ComponentId>;
-}
-
-const componentDeclarationMayRenderNavigation = (
-  component: ComponentNodeRecord,
-  state: GraphBuildState,
-  relevanceState: NavigationRelevanceState
-): boolean => {
-  if (relevanceState.visitedComponents.has(component.id)) {
-    return false;
-  }
-
-  if (relevanceState.depth >= MAX_NAVIGATION_RELEVANCE_HOPS) {
-    return true;
-  }
-
-  return nodeMayRenderNavigation(component, component.declaration, state, {
-    depth: relevanceState.depth + 1,
-    visitedComponents: new Set([
-      ...relevanceState.visitedComponents,
-      component.id,
-    ]),
-  });
-};
-
 const isNestedMapCallback = (
   functionOwner: Node,
   ancestors: Node[]
@@ -348,17 +327,20 @@ const isNestedMapCallback = (
   return Boolean(parent && isMapCall(parent));
 };
 
-const nodeMayRenderNavigation = (
+// Visits JSX elements in `node` in source order with their resolved targets
+// until `visit` returns true. When `node` is the owner's declaration, nested
+// function bodies other than `.map` callbacks are skipped.
+const visitNavigationCandidates = (
   owner: ComponentNodeRecord,
   node: Node,
   state: GraphBuildState,
-  relevanceState: NavigationRelevanceState
+  visit: (result: ResolveTargetResult, tagName: string) => boolean
 ): boolean => {
-  let relevant = false;
+  let stopped = false;
   const skipsNestedFunctionBodies = node === owner.declaration;
 
   walkNodes(node, (candidate, ancestors) => {
-    if (relevant) {
+    if (stopped) {
       return;
     }
 
@@ -387,27 +369,82 @@ const nodeMayRenderNavigation = (
       return;
     }
 
-    const result = resolveElementTarget(
-      getOwnerFileRecord(owner, state),
-      tagName,
-      state,
-      owner
-    );
-    if (result.target) {
-      relevant = componentDeclarationMayRenderNavigation(
-        result.target,
+    stopped = visit(
+      resolveElementTarget(
+        getOwnerFileRecord(owner, state),
+        tagName,
         state,
-        relevanceState
-      );
-      return;
-    }
-
-    relevant = Boolean(
-      result.potentialNavigation || isNavigationNameFallback(tagName)
+        owner
+      ),
+      tagName
     );
   });
 
-  return relevant;
+  return stopped;
+};
+
+const untargetedElementMayRenderNavigation = (
+  result: ResolveTargetResult,
+  tagName: string
+): boolean =>
+  Boolean(result.potentialNavigation || isNavigationNameFallback(tagName));
+
+const getNavigationRelevanceNode = (
+  component: ComponentNodeRecord | undefined,
+  state: GraphBuildState
+): NavigationRelevanceNode => {
+  let mayRenderDirectly = false;
+  const targets = new Set<ComponentId>();
+
+  if (component) {
+    // Stopping at the first direct match is safe: a component that may render
+    // navigation itself is relevant whenever it is reached, so its outgoing
+    // targets are never consulted.
+    visitNavigationCandidates(
+      component,
+      component.declaration,
+      state,
+      (result, tagName) => {
+        if (result.target) {
+          targets.add(result.target.id);
+          return false;
+        }
+
+        mayRenderDirectly = untargetedElementMayRenderNavigation(
+          result,
+          tagName
+        );
+        return mayRenderDirectly;
+      }
+    );
+  }
+
+  return { mayRenderDirectly, targets: [...targets] };
+};
+
+const navigationRelevanceByState = new WeakMap<
+  GraphBuildState,
+  NavigationRelevance
+>();
+
+const targetMayRenderNavigation = (
+  owner: ComponentNodeRecord,
+  target: ComponentNodeRecord,
+  state: GraphBuildState
+): boolean => {
+  let relevance = navigationRelevanceByState.get(state);
+
+  if (!relevance) {
+    relevance = createNavigationRelevance(
+      [...state.nodeRecords.keys()].sort(compareCodeUnits),
+      (componentId) =>
+        getNavigationRelevanceNode(state.nodeRecords.get(componentId), state),
+      MAX_NAVIGATION_RELEVANCE_HOPS
+    );
+    navigationRelevanceByState.set(state, relevance);
+  }
+
+  return relevance.mayRenderNavigation(owner.id, target.id);
 };
 
 const subtreeMayRenderNavigation = (
@@ -415,10 +452,11 @@ const subtreeMayRenderNavigation = (
   node: Node,
   state: GraphBuildState
 ): boolean =>
-  nodeMayRenderNavigation(owner, node, state, {
-    depth: 0,
-    visitedComponents: new Set([owner.id]),
-  });
+  visitNavigationCandidates(owner, node, state, (result, tagName) =>
+    result.target
+      ? targetMayRenderNavigation(owner, result.target, state)
+      : untargetedElementMayRenderNavigation(result, tagName)
+  );
 
 const createOpaqueTemplate = (
   owner: ComponentNodeRecord,
@@ -824,12 +862,11 @@ const createElementTemplate = (
   const hasNavigationRelevantProp = node.attributes.properties.some(
     (property) => subtreeMayRenderNavigation(owner, property, state)
   );
-  const targetMayRenderNavigation = targetResult.target
-    ? componentDeclarationMayRenderNavigation(targetResult.target, state, {
-        depth: 0,
-        visitedComponents: new Set([owner.id]),
-      })
-    : targetResult.potentialNavigation;
+  // Evaluated lazily: only consulted when the target has a boundary reason.
+  const resolvedTargetMayRenderNavigation = (): boolean =>
+    targetResult.target
+      ? targetMayRenderNavigation(owner, targetResult.target, state)
+      : Boolean(targetResult.potentialNavigation);
   let relevantBoundaryReason = hasNavigationRelevantProp
     ? "Navigation JSX supplied through a component prop was not statically expanded."
     : null;
@@ -840,7 +877,7 @@ const createElementTemplate = (
     !isKnownRadixNavigationMenuRoot(owner, tagName, state) &&
     ((!targetResult.target && isNavigationNameFallback(tagName)) ||
       declarationBindsComponentName(owner.declaration, tagName) ||
-      targetMayRenderNavigation ||
+      resolvedTargetMayRenderNavigation() ||
       childItems.some(templateMayRenderNavigation))
   ) {
     relevantBoundaryReason = targetResult.boundaryReason;

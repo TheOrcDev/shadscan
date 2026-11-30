@@ -556,4 +556,51 @@ describe("render composition hardening", () => {
       await fixture.cleanup();
     }
   });
+  it("evaluates prop-supplied navigation through deep shared component DAGs", async () => {
+    // Every layer renders both components of the next layer, so a component
+    // near the top is reachable through 2^depth paths.
+    const depth = 24;
+    const propBoundary =
+      "Navigation JSX supplied through a component prop was not statically expanded.";
+    const getSurfaceBoundaries = async (bottom: string) => {
+      const fixture = await createRuleFixture();
+
+      try {
+        const layers = Array.from({ length: depth }, (_, layer) =>
+          ["A", "B"]
+            .map(
+              (variant) =>
+                `export function L${layer}${variant}() { return <div><L${layer + 1}A /><L${layer + 1}B /></div>; }`
+            )
+            .join("\n")
+        );
+        await fixture.write(
+          "src/layers.tsx",
+          [
+            ...layers,
+            `export function L${depth}A() { return ${bottom}; }`,
+            `export function L${depth}B() { return <span />; }`,
+          ].join("\n")
+        );
+        await fixture.write(
+          "src/App.tsx",
+          `
+            import { L0A } from "./layers";
+            function Frame({ slot }) { return <section>{slot}</section>; }
+            export function App() { return <Frame slot={<L0A />} />; }
+          `
+        );
+
+        const graph = await buildGraph(fixture.rootDir);
+        return graph.surfaces.flatMap((surface) => surface.boundaryReasons);
+      } finally {
+        await fixture.cleanup();
+      }
+    };
+
+    expect(await getSurfaceBoundaries('<nav aria-label="Deep" />')).toContain(
+      propBoundary
+    );
+    expect(await getSurfaceBoundaries("<span />")).not.toContain(propBoundary);
+  });
 });
