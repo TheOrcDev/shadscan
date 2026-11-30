@@ -74,6 +74,12 @@ stable releases published under `latest`.
   dropdown and command menus, selects, tab lists, breadcrumbs) are no longer
   treated as data collections; lists in content regions such as `<main>`,
   `SidebarInset`, or `TabsContent`, and mapped query data, still count.
+- [`mobile-nav-present`](https://github.com/TheOrcDev/shadscan/issues/96)
+  now passes when a navigation component is rendered inside `SheetContent` or
+  `DrawerContent` by another component — in a separate module or the same
+  file — whose own scope has a responsive mobile trigger. The panel must render
+  the component that owns the navigation, resolved through its import, so an
+  unrelated Sheet or a trigger in another component still fails.
 
 ### Security
 
