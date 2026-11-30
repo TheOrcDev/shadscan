@@ -915,7 +915,13 @@ const runSetupAction = async (
     return;
   }
 
+  // An install was requested but Shadscan cannot perform it safely, so a CI
+  // step asking for the gate must not pass silently. --dry-run returned above
+  // because it only previews the plan.
   if (plan.mode === "manual") {
+    process.stderr.write(
+      "No files were changed; follow the manual steps above.\n"
+    );
     process.exitCode = 1;
     return;
   }
