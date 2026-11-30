@@ -124,12 +124,12 @@ try {
       ) as can_claim_job,
       has_function_privilege(
         current_user,
-        'public.complete_shadscan_scan_job(uuid, text, integer)',
+        'public.complete_shadscan_scan_job(uuid, text, integer, integer)',
         'EXECUTE'
       ) as can_complete_job,
       has_function_privilege(
         current_user,
-        'public.record_shadscan_scan_job_failure(uuid, jsonb, boolean, integer, integer)',
+        'public.record_shadscan_scan_job_failure(uuid, jsonb, boolean, integer, integer, integer)',
         'EXECUTE'
       ) as can_record_job_failure,
       has_function_privilege(
@@ -376,6 +376,7 @@ try {
   `;
   assert.equal(claimedJobs[0]?.claim_action, "claimed");
   assert.equal(claimedJobs[0]?.attempt_count, 1);
+  assert.equal(claimedJobs[0]?.resolved_generation, 0);
 
   const dispatchFailureAfterDelivery = await runtimeSql`
     select public.record_shadscan_scan_job_dispatch_failure(
@@ -392,10 +393,22 @@ try {
       ${JSON.stringify({ code: "UPSTREAM_UNAVAILABLE", message: "verification", retryable: true })}::jsonb,
       ${true},
       ${5},
-      ${2}
+      ${2},
+      ${0}
     ) as resolved_state
   `;
   assert.equal(staleFailure[0]?.resolved_state, null);
+  const staleGenerationFailure = await runtimeSql`
+    select public.record_shadscan_scan_job_failure(
+      ${jobId}::uuid,
+      ${JSON.stringify({ code: "UPSTREAM_UNAVAILABLE", message: "verification", retryable: true })}::jsonb,
+      ${true},
+      ${5},
+      ${1},
+      ${1}
+    ) as resolved_state
+  `;
+  assert.equal(staleGenerationFailure[0]?.resolved_state, null);
 
   await runtimeSql`
     select public.put_shadscan_scan_cache(
@@ -414,15 +427,26 @@ try {
     select public.complete_shadscan_scan_job(
       ${jobId}::uuid,
       ${jobCacheKey},
-      ${2}
+      ${2},
+      ${0}
     ) as applied
   `;
   assert.equal(staleCompletion[0]?.applied, false);
+  const staleGenerationCompletion = await runtimeSql`
+    select public.complete_shadscan_scan_job(
+      ${jobId}::uuid,
+      ${jobCacheKey},
+      ${1},
+      ${1}
+    ) as applied
+  `;
+  assert.equal(staleGenerationCompletion[0]?.applied, false);
   const completion = await runtimeSql`
     select public.complete_shadscan_scan_job(
       ${jobId}::uuid,
       ${jobCacheKey},
-      ${1}
+      ${1},
+      ${0}
     ) as applied
   `;
   assert.equal(completion[0]?.applied, true);

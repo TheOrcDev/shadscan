@@ -118,6 +118,7 @@ describe("scan jobs", () => {
           attempt_count: 2,
           claim_action: "claimed",
           resolved_cache_key: "d".repeat(64),
+          resolved_generation: 3,
         },
       ])
     );
@@ -136,6 +137,7 @@ describe("scan jobs", () => {
       action: "claimed",
       attempts: 2,
       cacheKey: "d".repeat(64),
+      dispatchGeneration: 3,
     });
     expect(execute).toHaveBeenCalledWith(JOB_ID, JOB_LEASE_SECONDS, 5, 2);
   });
@@ -185,10 +187,20 @@ describe("scan jobs", () => {
     };
 
     await expect(
-      recordScanJobFailure(JOB_ID, error, false, 5, 2, execute)
+      recordScanJobFailure(
+        JOB_ID,
+        error,
+        false,
+        5,
+        { attempts: 2, dispatchGeneration: 1 },
+        execute
+      )
     ).resolves.toBe(true);
 
-    expect(execute).toHaveBeenCalledWith(JOB_ID, error, false, 5, 2);
+    expect(execute).toHaveBeenCalledWith(JOB_ID, error, false, 5, {
+      attempts: 2,
+      dispatchGeneration: 1,
+    });
   });
 
   it("reports a failure from a superseded claim as not recorded", async () => {
@@ -204,25 +216,43 @@ describe("scan jobs", () => {
         },
         true,
         5,
-        1,
+        { attempts: 1, dispatchGeneration: 0 },
         execute
       )
     ).resolves.toBe(false);
   });
 
-  it("fences completion by the claimed attempt", async () => {
+  it("fences completion by the claimed generation and attempt", async () => {
     const execute = vi
       .fn()
       .mockResolvedValueOnce([{ applied: true }])
       .mockResolvedValueOnce([{ applied: false }]);
 
     await expect(
-      completeScanJob(JOB_ID, "d".repeat(64), 2, execute)
+      completeScanJob(
+        JOB_ID,
+        "d".repeat(64),
+        { attempts: 1, dispatchGeneration: 5 },
+        execute
+      )
     ).resolves.toBe(true);
+    // Same attempt number from the previous generation is stale.
     await expect(
-      completeScanJob(JOB_ID, "d".repeat(64), 1, execute)
+      completeScanJob(
+        JOB_ID,
+        "d".repeat(64),
+        { attempts: 1, dispatchGeneration: 4 },
+        execute
+      )
     ).resolves.toBe(false);
-    expect(execute).toHaveBeenNthCalledWith(1, JOB_ID, "d".repeat(64), 2);
+    expect(execute).toHaveBeenNthCalledWith(1, JOB_ID, "d".repeat(64), {
+      attempts: 1,
+      dispatchGeneration: 5,
+    });
+    expect(execute).toHaveBeenNthCalledWith(2, JOB_ID, "d".repeat(64), {
+      attempts: 1,
+      dispatchGeneration: 4,
+    });
   });
 
   it("fences publication failure by dispatch generation", async () => {

@@ -4,13 +4,15 @@ ALTER TABLE "scan_jobs" ADD COLUMN "dispatched_at" timestamp with time zone;
 --> statement-breakpoint
 ALTER TABLE "scan_jobs" ADD COLUMN "last_delivery_at" timestamp with time zone;
 --> statement-breakpoint
-UPDATE "scan_jobs" SET "dispatched_at" = "updated_at" WHERE "dispatched_at" IS NULL;
+UPDATE "scan_jobs" SET "dispatched_at" = now() WHERE "dispatched_at" IS NULL;
 --> statement-breakpoint
 ALTER TABLE "scan_jobs" ALTER COLUMN "dispatched_at" SET NOT NULL;
 --> statement-breakpoint
 ALTER TABLE "scan_jobs" ADD CONSTRAINT "scan_jobs_dispatch_generation_check" CHECK ("scan_jobs"."dispatch_generation" >= 0);
 --> statement-breakpoint
 DROP FUNCTION public."create_shadscan_scan_job"(uuid, text, text, text, text, text, text, integer);
+--> statement-breakpoint
+DROP FUNCTION public."claim_shadscan_scan_job"(uuid, integer, integer, integer);
 --> statement-breakpoint
 DROP FUNCTION public."complete_shadscan_scan_job"(uuid, text);
 --> statement-breakpoint
@@ -278,13 +280,18 @@ BEGIN
 END;
 $function$;
 --> statement-breakpoint
-CREATE OR REPLACE FUNCTION public."claim_shadscan_scan_job"(
+CREATE FUNCTION public."claim_shadscan_scan_job"(
 	"input_job_id" uuid,
 	"input_lease_seconds" integer,
 	"input_max_attempts" integer,
 	"input_max_concurrency" integer
 )
-RETURNS TABLE ("claim_action" text, "attempt_count" integer, "resolved_cache_key" text)
+RETURNS TABLE (
+	"claim_action" text,
+	"attempt_count" integer,
+	"resolved_cache_key" text,
+	"resolved_generation" integer
+)
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
@@ -321,6 +328,7 @@ BEGIN
 
 	"resolved_cache_key" := "job".cache_key;
 	"attempt_count" := "job".attempts;
+	"resolved_generation" := "job".dispatch_generation;
 
 	IF "job".expires_at <= "now_at" THEN
 		UPDATE public.scan_jobs
@@ -426,7 +434,8 @@ $function$;
 CREATE FUNCTION public."complete_shadscan_scan_job"(
 	"input_job_id" uuid,
 	"input_cache_key" text,
-	"input_attempts" integer
+	"input_attempts" integer,
+	"input_generation" integer
 )
 RETURNS boolean
 LANGUAGE plpgsql
@@ -441,6 +450,8 @@ BEGIN
 		OR "input_cache_key" !~ '^[a-f0-9]{64}$'
 		OR "input_attempts" IS NULL
 		OR "input_attempts" NOT BETWEEN 1 AND 10
+		OR "input_generation" IS NULL
+		OR "input_generation" < 0
 	THEN
 		RAISE EXCEPTION 'The scan-job completion is invalid.' USING ERRCODE = '22023';
 	END IF;
@@ -457,7 +468,8 @@ BEGIN
 		RAISE EXCEPTION 'The completed scan cache entry is unavailable.' USING ERRCODE = '23514';
 	END IF;
 
-	-- Only the worker holding the current claim may finish the job.
+	-- Only the worker holding the current claim may finish the job. Resets
+	-- restart attempts at zero, so the generation is part of the fence.
 	UPDATE public.scan_jobs AS job
 	SET
 		last_delivery_at = "now_at",
@@ -468,6 +480,7 @@ BEGIN
 		updated_at = "now_at"
 	WHERE job.job_id = "input_job_id"
 		AND job.cache_key = "input_cache_key"
+		AND job.dispatch_generation = "input_generation"
 		AND job.attempts = "input_attempts"
 		AND job.state = 'running';
 
@@ -480,7 +493,8 @@ CREATE FUNCTION public."record_shadscan_scan_job_failure"(
 	"input_error" jsonb,
 	"input_retryable" boolean,
 	"input_max_attempts" integer,
-	"input_attempts" integer
+	"input_attempts" integer,
+	"input_generation" integer
 )
 RETURNS text
 LANGUAGE plpgsql
@@ -499,6 +513,8 @@ BEGIN
 		OR "input_max_attempts" NOT BETWEEN 1 AND 10
 		OR "input_attempts" IS NULL
 		OR "input_attempts" NOT BETWEEN 1 AND 10
+		OR "input_generation" IS NULL
+		OR "input_generation" < 0
 	THEN
 		RAISE EXCEPTION 'The scan-job failure is invalid.' USING ERRCODE = '22023';
 	END IF;
@@ -518,6 +534,7 @@ BEGIN
 		END,
 		updated_at = "now_at"
 	WHERE job.job_id = "input_job_id"
+		AND job.dispatch_generation = "input_generation"
 		AND job.attempts = "input_attempts"
 		AND job.state = 'running'
 	RETURNING job.state INTO "resolved_state";
@@ -571,9 +588,9 @@ REVOKE EXECUTE ON FUNCTION public."get_shadscan_scan_job"(uuid, text) FROM PUBLI
 --> statement-breakpoint
 REVOKE EXECUTE ON FUNCTION public."claim_shadscan_scan_job"(uuid, integer, integer, integer) FROM PUBLIC;
 --> statement-breakpoint
-REVOKE EXECUTE ON FUNCTION public."complete_shadscan_scan_job"(uuid, text, integer) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public."complete_shadscan_scan_job"(uuid, text, integer, integer) FROM PUBLIC;
 --> statement-breakpoint
-REVOKE EXECUTE ON FUNCTION public."record_shadscan_scan_job_failure"(uuid, jsonb, boolean, integer, integer) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public."record_shadscan_scan_job_failure"(uuid, jsonb, boolean, integer, integer, integer) FROM PUBLIC;
 --> statement-breakpoint
 REVOKE EXECUTE ON FUNCTION public."record_shadscan_scan_job_dispatch_failure"(uuid, integer, jsonb) FROM PUBLIC;
 --> statement-breakpoint
@@ -583,8 +600,8 @@ GRANT EXECUTE ON FUNCTION public."get_shadscan_scan_job"(uuid, text) TO "shadsca
 --> statement-breakpoint
 GRANT EXECUTE ON FUNCTION public."claim_shadscan_scan_job"(uuid, integer, integer, integer) TO "shadscan_runtime";
 --> statement-breakpoint
-GRANT EXECUTE ON FUNCTION public."complete_shadscan_scan_job"(uuid, text, integer) TO "shadscan_runtime";
+GRANT EXECUTE ON FUNCTION public."complete_shadscan_scan_job"(uuid, text, integer, integer) TO "shadscan_runtime";
 --> statement-breakpoint
-GRANT EXECUTE ON FUNCTION public."record_shadscan_scan_job_failure"(uuid, jsonb, boolean, integer, integer) TO "shadscan_runtime";
+GRANT EXECUTE ON FUNCTION public."record_shadscan_scan_job_failure"(uuid, jsonb, boolean, integer, integer, integer) TO "shadscan_runtime";
 --> statement-breakpoint
 GRANT EXECUTE ON FUNCTION public."record_shadscan_scan_job_dispatch_failure"(uuid, integer, jsonb) TO "shadscan_runtime";

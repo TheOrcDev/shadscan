@@ -27,6 +27,7 @@ import {
   claimScanJob,
   completeScanJob,
   recordScanJobFailure,
+  type ScanJobFence,
 } from "./scan-jobs";
 import { getWebSourceConfig, type WebSourceConfig } from "./source-config";
 
@@ -102,20 +103,20 @@ const assertSelectedProjectExists = (
 const handleQueuedScanFailure = async (
   error: unknown,
   message: ImmutableGitHubScanInput,
-  attemptCount: number,
+  fence: ScanJobFence,
   asyncConfig: WebAsyncConfig,
   dependencies: ProcessQueuedScanDependencies
 ): Promise<"discarded" | "terminal"> => {
   const publicError = toWebScanError(error);
   const canRetry =
-    publicError.retryable && attemptCount < asyncConfig.maxAttempts;
+    publicError.retryable && fence.attempts < asyncConfig.maxAttempts;
   const recordFailure = dependencies.recordFailure ?? recordScanJobFailure;
   const recorded = await recordFailure(
     message.jobId,
     publicError,
     canRetry,
     asyncConfig.maxAttempts,
-    attemptCount
+    fence
   );
   if (!recorded) {
     // A newer claim or reset owns the job; this stale delivery is done.
@@ -215,17 +216,13 @@ const processQueuedScan = async (
     const writeCache = dependencies.writeCache ?? writeScanCache;
     await writeCache(identity, result, cacheConfig.ttlSeconds);
     const completeJob = dependencies.completeJob ?? completeScanJob;
-    const completed = await completeJob(
-      message.jobId,
-      message.cacheKey,
-      claim.attempts
-    );
+    const completed = await completeJob(message.jobId, message.cacheKey, claim);
     return completed ? "completed" : "discarded";
   } catch (error) {
     return handleQueuedScanFailure(
       error,
       message,
-      claim.attempts,
+      claim,
       asyncConfig,
       dependencies
     );

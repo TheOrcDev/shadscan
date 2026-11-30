@@ -105,8 +105,9 @@ Neon stores only its SHA-256 hash.
   leases are globally capped, duplicate delivery checks the result cache before
   source work, and retryable failures are attempted at most the configured
   count. The provider uses at-least-once delivery, so every transition is
-  idempotent. Completion and failure writes are fenced by the claimed attempt
-  and the `running` state, so a worker whose lease was superseded cannot
+  idempotent. Completion and failure writes are fenced by the claimed dispatch
+  generation, the claimed attempt, and the `running` state, so a worker whose
+  lease was superseded, including by a reset that restarted attempts, cannot
   requeue, fail, or complete another worker's attempt.
 - Vercel Queues accepts a repeated idempotency key but delivers only one
   message within `min(retention, 24h)`. Messages are therefore keyed by job ID

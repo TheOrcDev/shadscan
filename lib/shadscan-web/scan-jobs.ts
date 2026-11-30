@@ -26,9 +26,17 @@ interface ScanJobCreation {
   state: (typeof JOB_STATES)[number];
 }
 
-interface ScanJobClaim {
-  action: (typeof CLAIM_ACTIONS)[number];
+/**
+ * Identifies one claimed run. Resets restart attempts at zero, so the
+ * dispatch generation is required to tell runs from different resets apart.
+ */
+interface ScanJobFence {
   attempts: number;
+  dispatchGeneration: number;
+}
+
+interface ScanJobClaim extends ScanJobFence {
+  action: (typeof CLAIM_ACTIONS)[number];
   cacheKey: string;
 }
 
@@ -58,14 +66,14 @@ type ExecuteClaimScanJob = (
 type ExecuteCompleteScanJob = (
   jobId: string,
   cacheKey: string,
-  attempts: number
+  fence: ScanJobFence
 ) => Promise<unknown>;
 type ExecuteRecordScanJobFailure = (
   jobId: string,
   error: WebScanError,
   retryable: boolean,
   maxAttempts: number,
-  attempts: number
+  fence: ScanJobFence
 ) => Promise<unknown>;
 type ExecuteRecordScanJobDispatchFailure = (
   jobId: string,
@@ -108,6 +116,7 @@ const ClaimScanJobRowsSchema = z
       attempt_count: z.number().int().nonnegative(),
       claim_action: z.enum(CLAIM_ACTIONS),
       resolved_cache_key: z.string().regex(/^[a-f0-9]{64}$/),
+      resolved_generation: z.number().int().nonnegative(),
     })
   )
   .max(1);
@@ -158,14 +167,15 @@ const executeClaimScanJob: ExecuteClaimScanJob = (
 const executeCompleteScanJob: ExecuteCompleteScanJob = (
   jobId,
   cacheKey,
-  attempts
+  fence
 ) => {
   const database = getDatabase();
   return database.$client`
     select public.complete_shadscan_scan_job(
       ${jobId}::uuid,
       ${cacheKey},
-      ${attempts}
+      ${fence.attempts},
+      ${fence.dispatchGeneration}
     ) as applied
   `;
 };
@@ -175,7 +185,7 @@ const executeRecordScanJobFailure: ExecuteRecordScanJobFailure = (
   error,
   retryable,
   maxAttempts,
-  attempts
+  fence
 ) => {
   const database = getDatabase();
   return database.$client`
@@ -184,7 +194,8 @@ const executeRecordScanJobFailure: ExecuteRecordScanJobFailure = (
       ${JSON.stringify(error)}::jsonb,
       ${retryable},
       ${maxAttempts},
-      ${attempts}
+      ${fence.attempts},
+      ${fence.dispatchGeneration}
     ) as resolved_state
   `;
 };
@@ -298,9 +309,15 @@ const claimScanJob = async (
         action: row.claim_action,
         attempts: row.attempt_count,
         cacheKey: row.resolved_cache_key,
+        dispatchGeneration: row.resolved_generation,
       }
     : undefined;
 };
+
+const toFence = ({
+  attempts,
+  dispatchGeneration,
+}: ScanJobFence): ScanJobFence => ({ attempts, dispatchGeneration });
 
 /**
  * Completes the job only while the caller still holds the claimed attempt.
@@ -309,11 +326,11 @@ const claimScanJob = async (
 const completeScanJob = async (
   jobId: string,
   cacheKey: string,
-  attempts: number,
+  fence: ScanJobFence,
   execute: ExecuteCompleteScanJob = executeCompleteScanJob
 ): Promise<boolean> => {
   const [row] = FencedUpdateRowsSchema.parse(
-    await execute(jobId, cacheKey, attempts)
+    await execute(jobId, cacheKey, toFence(fence))
   );
   return row?.applied === true;
 };
@@ -327,12 +344,12 @@ const recordScanJobFailure = async (
   errorInput: WebScanError,
   retryable: boolean,
   maxAttempts: number,
-  attempts: number,
+  fence: ScanJobFence,
   execute: ExecuteRecordScanJobFailure = executeRecordScanJobFailure
 ): Promise<boolean> => {
   const error = WebScanErrorSchema.parse(errorInput);
   const [row] = RecordScanJobFailureRowsSchema.parse(
-    await execute(jobId, error, retryable, maxAttempts, attempts)
+    await execute(jobId, error, retryable, maxAttempts, toFence(fence))
   );
   return Boolean(row?.resolved_state);
 };
@@ -368,6 +385,7 @@ export type {
   ExecuteRecordScanJobFailure,
   ScanJobClaim,
   ScanJobCreation,
+  ScanJobFence,
   ScanJobLimits,
 };
 export {
