@@ -52,7 +52,7 @@ npx --yes @shadscan/cli
 bunx @shadscan/cli
 ```
 
-Shadscan requires Node.js 18 or newer. Commands resolve to the latest stable
+Shadscan requires Node.js 22.12 or newer. Commands resolve to the latest stable
 release; prereleases are published under the `next` tag (`@shadscan/cli@next`).
 
 Interactive human source audits show progress immediately and keep each

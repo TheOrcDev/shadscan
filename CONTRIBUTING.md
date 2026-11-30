@@ -26,7 +26,8 @@ exploit details in a public issue or pull request.
 ## Development Setup
 
 Repository development uses Node.js 24 and pnpm 11.15.1. The published CLI must
-remain compatible with Node.js 18 or newer.
+remain compatible with Node.js 22.12 or newer, the `engines.node` floor that
+the packed-CLI CI matrix tests.
 
 From the repository root, install the locked dependency graph:
 

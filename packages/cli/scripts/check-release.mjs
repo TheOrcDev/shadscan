@@ -78,10 +78,13 @@ const main = async () => {
   assert.equal(manifest.bugs?.email, SUPPORT_EMAIL);
   assert.equal(manifest.bugs?.url, undefined);
   assert.equal(manifest.repository?.url, REPOSITORY_URL);
+  // Commander 15 (bundled into dist) requires Node.js 22.12, and the
+  // packed-CLI CI matrix tests exactly that floor. Changing it is a
+  // breaking release-contract change that must update the matrix and docs.
   assert.equal(
     manifest.engines?.node,
-    ">=18",
-    "The package must preserve its tested Node.js 18 compatibility floor."
+    ">=22.12.0",
+    "The package must preserve its tested Node.js 22.12 compatibility floor."
   );
 
   for (const scriptName of FORBIDDEN_LIFECYCLE_SCRIPTS) {

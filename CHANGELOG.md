@@ -6,6 +6,15 @@ stable releases published under `latest`.
 
 ## Unreleased
 
+### Changed
+
+- **Breaking:** the published CLI now requires Node.js 22.12 or newer
+  (`engines.node` is `>=22.12.0`); 0.17.1 and earlier supported Node.js 18.
+  The bundled Commander 15 and the rendered UI check's Playwright runtime no
+  longer support Node.js 18, and CI tests the packed CLI on Node.js 22.12 and
+  26. The release gate, contributor guide, and READMEs now state the same
+  floor.
+
 ## 0.17.1 - 2026-08-23
 
 ### Fixed
