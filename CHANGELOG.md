@@ -115,6 +115,16 @@ stable releases published under `latest`.
   recovery control.
 - `toast-provider-mounted` no longer claims a toast-like component is mounted
   when no toast runtime dependency is installed.
+- `social-preview-present` only accepts App Router metadata when the
+  `openGraph` or `twitter` object declares `images` itself, so an `images` key
+  from a later, unrelated object no longer satisfies the check.
+- `public-app-seo-files-present` only treats app-wide indexing opt-outs (robots
+  files, the root layout or document, and shared Astro layouts) as making
+  robots and sitemap files optional, so a single `noindex` page no longer
+  disables the check. Robots modules that return `disallow: "/"` are now
+  recognized as opting out.
+- `no-starter-copy` matches starter-template strings case-sensitively, so
+  prose such as "create next app" no longer fails the check.
 
 ### Security
 

@@ -1,9 +1,20 @@
+import path from "node:path";
 import type { AuditRule } from "../audit";
+import type { ProjectDiscovery } from "../discovery";
+import { isUnderDirectory } from "./react-router-modules";
 import { fail, notApplicable, pass } from "./rule-result";
-import { findFiles, getProjectSourceFiles } from "./source-files";
+import {
+  findFiles,
+  getProjectSourceFiles,
+  readProjectSourceFile,
+  type SourceFile,
+} from "./source-files";
 
+// `Disallow: /` in robots.txt, or `disallow: "/"` / `disallow: ["/"]` in a
+// framework robots module.
 const PRIVATE_INDEXING_PATTERN =
-  /\bnoindex\b|\bindex\s*:\s*false\b|Disallow\s*:\s*\/(?:\s|$)/i;
+  /\bnoindex\b|\bindex\s*:\s*false\b|Disallow\s*:\s*(?:\/(?:\s|$)|\[?\s*["'`]\/["'`])/i;
+const SCRIPT_EXTENSIONS = ["tsx", "jsx", "ts", "js"];
 const ROBOTS_PATTERNS = [
   "app/robots.{js,ts}",
   "src/app/robots.{js,ts}",
@@ -14,6 +25,70 @@ const SITEMAP_PATTERNS = [
   "src/app/sitemap.{js,ts}",
   "public/sitemap.xml",
 ];
+
+const getScriptCandidates = (
+  directory: string,
+  baseNames: string[]
+): string[] =>
+  baseNames.flatMap((baseName) =>
+    SCRIPT_EXTENSIONS.map((extension) =>
+      path.join(directory, `${baseName}.${extension}`)
+    )
+  );
+
+/**
+ * Files whose indexing directives apply to the whole app: robots files, the
+ * root document or shell, and shared Astro layouts. A `noindex` on a single
+ * page or nested layout only opts that subtree out of search.
+ */
+const getAppWideIndexingFiles = async (
+  project: ProjectDiscovery,
+  robotsFiles: string[]
+): Promise<SourceFile[]> => {
+  const { paths, rootDir } = project;
+  const candidates = [...robotsFiles, path.join(rootDir, "index.html")];
+
+  if (paths.appDir) {
+    candidates.push(...getScriptCandidates(paths.appDir, ["layout"]));
+  }
+
+  if (paths.pagesDir) {
+    candidates.push(
+      ...getScriptCandidates(paths.pagesDir, ["_app", "_document"])
+    );
+  }
+
+  if (paths.routesDir) {
+    candidates.push(...getScriptCandidates(paths.routesDir, ["__root"]));
+  }
+
+  if (paths.reactRouterRoot) {
+    candidates.push(paths.reactRouterRoot);
+  }
+
+  if (paths.bladeRootView) {
+    candidates.push(paths.bladeRootView);
+  }
+
+  const files: SourceFile[] = [];
+
+  for (const candidate of new Set(candidates)) {
+    const file = await readProjectSourceFile(project, candidate);
+
+    if (file) {
+      files.push(file);
+    }
+  }
+
+  const astroLayoutsDir = path.join(rootDir, "src", "layouts");
+  const astroLayouts = (await getProjectSourceFiles(project)).filter(
+    (file) =>
+      file.path.endsWith(".astro") &&
+      isUnderDirectory(file.path, astroLayoutsDir)
+  );
+
+  return [...files, ...astroLayouts];
+};
 
 const publicAppSeoFilesPresentRule: AuditRule = {
   adapters: [
@@ -33,8 +108,9 @@ const publicAppSeoFilesPresentRule: AuditRule = {
   id: "public-app-seo-files-present",
   maxScore: 0,
   run: async ({ project }) => {
-    const sourceFiles = await getProjectSourceFiles(project);
-    const privateIndexingFile = sourceFiles.find((file) =>
+    const robotsFiles = await findFiles(project.rootDir, ROBOTS_PATTERNS);
+    const appWideFiles = await getAppWideIndexingFiles(project, robotsFiles);
+    const privateIndexingFile = appWideFiles.find((file) =>
       PRIVATE_INDEXING_PATTERN.test(file.content)
     );
 
@@ -44,7 +120,6 @@ const publicAppSeoFilesPresentRule: AuditRule = {
       );
     }
 
-    const robotsFiles = await findFiles(project.rootDir, ROBOTS_PATTERNS);
     const sitemapFiles = await findFiles(project.rootDir, SITEMAP_PATTERNS);
     const missingFiles: string[] = [];
 

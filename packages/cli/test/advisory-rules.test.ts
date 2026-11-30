@@ -456,6 +456,50 @@ describe("browser-sensitive advisory rules", () => {
     }
   });
 
+  it("only treats app-wide indexing opt-outs as making SEO files optional", async () => {
+    const fixture = await createRuleFixture({
+      next: "16.0.0",
+      react: "19.2.4",
+    });
+
+    try {
+      await fixture.write(
+        "app/layout.tsx",
+        "export default function Layout({ children }) { return <html><body>{children}</body></html>; }"
+      );
+      await fixture.write("app/page.tsx", "export default function Page() {}");
+      await fixture.write(
+        "app/admin/page.tsx",
+        "export const metadata = { robots: { index: false } }; export default function Admin() {}"
+      );
+      expect(
+        (await runRule(fixture.rootDir, publicAppSeoFilesPresentRule)).status
+      ).toBe("advisory");
+
+      await fixture.write(
+        "app/robots.ts",
+        'export default function robots() { return { rules: { userAgent: "*", disallow: "/" } }; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, publicAppSeoFilesPresentRule)).status
+      ).toBe("not-applicable");
+
+      await fixture.write(
+        "app/robots.ts",
+        'export default function robots() { return { rules: { userAgent: "*", allow: "/" } }; }'
+      );
+      await fixture.write(
+        "app/layout.tsx",
+        "export const metadata = { robots: { index: false } }; export default function Layout({ children }) { return <html><body>{children}</body></html>; }"
+      );
+      expect(
+        (await runRule(fixture.rootDir, publicAppSeoFilesPresentRule)).status
+      ).toBe("not-applicable");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
   it("advises when a custom dialog has no focus-managed primitive", async () => {
     const fixture = await createRuleFixture();
 
