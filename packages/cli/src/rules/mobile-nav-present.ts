@@ -43,6 +43,7 @@ import {
   type ProjectModuleResolver,
   resolveProjectModulePath,
 } from "./module-resolution";
+import { createNamePatternCache } from "./name-pattern-cache";
 import {
   getResponsiveVisibility,
   isSmallScreenVisibility,
@@ -262,6 +263,10 @@ const getTriggerCandidate = (
   return onClick ? { setters: getCalledIdentifiers(onClick) } : null;
 };
 
+const getStateNamePattern = createNamePatternCache(
+  (stateName) => new RegExp(`\\b${stateName}\\b`)
+);
+
 const getReferencedStateNames = (
   node: JsxOpeningLikeElement,
   statePairs: StatePair[]
@@ -271,7 +276,7 @@ const getReferencedStateNames = (
     statePairs
       .map((pair) => pair.stateName)
       .filter((stateName) =>
-        new RegExp(`\\b${stateName}\\b`).test(attributesText)
+        getStateNamePattern(stateName).test(attributesText)
       )
   );
 };

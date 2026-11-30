@@ -17,6 +17,7 @@ import {
   isNoSubstitutionTemplateLiteral,
   isNumericLiteral,
   isStringLiteral,
+  isVariableDeclaration,
   type JsxChild,
   type JsxElement,
   type JsxOpeningLikeElement,
@@ -25,6 +26,7 @@ import {
   ScriptTarget,
   type SourceFile,
   SyntaxKind,
+  type VariableDeclaration,
 } from "typescript";
 import type { ProjectDiscovery } from "./discovery";
 import {
@@ -61,6 +63,27 @@ type JsxAttributeValue =
   | { kind: "dynamic" }
   | { kind: "static"; value: StaticJsxValue };
 
+interface OwnerRange {
+  end: number;
+  start: number;
+}
+
+interface NamedFunctionDeclaration {
+  /**
+   * Start of the variable declaration that binds the function, or null for a
+   * function declaration.
+   */
+  bindingStart: number | null;
+  node: Node;
+}
+
+interface DeclarationIndex {
+  /** Function declarations and function-initialized variables, in walk order. */
+  functions: Map<string, NamedFunctionDeclaration[]>;
+  /** Identifier-named variable declarations with initializers, in walk order. */
+  variables: Map<string, VariableDeclaration[]>;
+}
+
 const UPPERCASE_COMPONENT_PATTERN = /^[A-Z]/;
 const SCRIPT_FILE_PATTERN = /\.[jt]sx?$/;
 const parsedSourceFileCache = new WeakMap<
@@ -70,6 +93,9 @@ const parsedSourceFileCache = new WeakMap<
 // Keyed by the source index's file objects, so every rule that parses the same
 // indexed file shares one AST with `parseProjectSourceFiles`.
 const parsedFileCache = new WeakMap<ProjectSourceFile, ParsedSourceFile>();
+const globalPatternCache = new WeakMap<RegExp, RegExp>();
+const outerFunctionOwnerCache = new WeakMap<SourceFile, OwnerRange[]>();
+const declarationIndexCache = new WeakMap<SourceFile, DeclarationIndex>();
 
 const getScriptKind = (filePath: string): ScriptKind => {
   if (filePath.endsWith(".tsx")) {
@@ -170,39 +196,64 @@ const getJsxOwnerKey = (file: ParsedSourceFile, ancestors: Node[]): string => {
   ]);
 };
 
-const getPatternIndexes = (content: string, pattern: RegExp): number[] => {
+const getGlobalPattern = (pattern: RegExp): RegExp => {
+  const cachedPattern = globalPatternCache.get(pattern);
+
+  if (cachedPattern) {
+    return cachedPattern;
+  }
+
   const flags = pattern.flags.includes("g")
     ? pattern.flags
     : `${pattern.flags}g`;
-  const matcher = new RegExp(pattern.source, flags);
-  return [...content.matchAll(matcher)].map((match) => match.index);
+  const globalPattern = new RegExp(pattern.source, flags);
+  globalPatternCache.set(pattern, globalPattern);
+  return globalPattern;
+};
+
+// `matchAll` iterates a clone of the matcher, so the cached global pattern's
+// `lastIndex` is never advanced and it can be shared between calls.
+const getPatternIndexes = (content: string, pattern: RegExp): number[] =>
+  [...content.matchAll(getGlobalPattern(pattern))].map((match) => match.index);
+
+/** Outermost function owners of a file, in source order, collected once. */
+const getOuterFunctionOwnerRanges = (
+  sourceFile: SourceFile
+): readonly OwnerRange[] => {
+  const cachedOwners = outerFunctionOwnerCache.get(sourceFile);
+
+  if (cachedOwners) {
+    return cachedOwners;
+  }
+
+  const owners: OwnerRange[] = [];
+
+  walkNodes(sourceFile, (node, ancestors) => {
+    if (
+      isFunctionOwner(node) &&
+      !ancestors.some((ancestor) => isFunctionOwner(ancestor))
+    ) {
+      owners.push({ end: node.getEnd(), start: node.getStart(sourceFile) });
+    }
+  });
+
+  outerFunctionOwnerCache.set(sourceFile, owners);
+  return owners;
 };
 
 const getOwnedSourceScopes = (
   file: ParsedSourceFile,
   pattern: RegExp
 ): SourceScope[] => {
-  const ownerNodes: Node[] = [];
-
-  walkNodes(file.sourceFile, (node, ancestors) => {
-    if (
-      isFunctionOwner(node) &&
-      !ancestors.some((ancestor) => isFunctionOwner(ancestor))
-    ) {
-      ownerNodes.push(node);
-    }
-  });
-
+  const owners = getOuterFunctionOwnerRanges(file.sourceFile);
   const scopes = new Map<string, SourceScope>();
 
   for (const matchIndex of getPatternIndexes(file.content, pattern)) {
-    const ownerNode = ownerNodes.find(
-      (node) =>
-        node.getStart(file.sourceFile) <= matchIndex &&
-        node.getEnd() >= matchIndex
+    const owner = owners.find(
+      (range) => range.start <= matchIndex && range.end >= matchIndex
     );
-    const start = ownerNode?.getStart(file.sourceFile) ?? 0;
-    const end = ownerNode?.getEnd() ?? file.content.length;
+    const start = owner?.start ?? 0;
+    const end = owner?.end ?? file.content.length;
     const key = `${start}:${end}`;
 
     if (scopes.has(key)) {
@@ -535,6 +586,134 @@ const visitJsxNodes = (
   }
 };
 
+/**
+ * Returns the node to start a walk from when only nodes lying within
+ * `[start, end]` (by `getStart()` and `getEnd()`) matter. The node returned
+ * is the deepest one whose subtree contains every such node of non-zero
+ * width, in the same relative order as a walk from the file root. Walking it
+ * with the same range filter therefore gives the same results as walking the
+ * whole file.
+ */
+const getRangeWalkRoot = (
+  sourceFile: SourceFile,
+  start: number,
+  end: number
+): Node => {
+  let current: Node = sourceFile;
+
+  // Stop once the current node is itself inside the range: descending further
+  // would skip it.
+  while (current.getStart(sourceFile) < start || current.getEnd() > end) {
+    const container = forEachChild(current, (child) =>
+      child.pos <= start && child.end >= end ? child : undefined
+    );
+
+    if (!container) {
+      return current;
+    }
+
+    current = container;
+  }
+
+  return current;
+};
+
+const isFunctionValue = (node: Node): boolean =>
+  isArrowFunction(node) ||
+  isFunctionDeclaration(node) ||
+  isFunctionExpression(node);
+
+const appendToIndex = <Value>(
+  index: Map<string, Value[]>,
+  name: string,
+  value: Value
+): void => {
+  const values = index.get(name);
+
+  if (values) {
+    values.push(value);
+  } else {
+    index.set(name, [value]);
+  }
+};
+
+/**
+ * Per-file index of named function and variable declarations, built with one
+ * walk and cached for the lifetime of the AST.
+ */
+const getDeclarationIndex = (sourceFile: SourceFile): DeclarationIndex => {
+  const cachedIndex = declarationIndexCache.get(sourceFile);
+
+  if (cachedIndex) {
+    return cachedIndex;
+  }
+
+  const index: DeclarationIndex = {
+    functions: new Map(),
+    variables: new Map(),
+  };
+
+  walkNodes(sourceFile, (node) => {
+    if (isFunctionDeclaration(node)) {
+      if (node.name) {
+        appendToIndex(index.functions, node.name.text, {
+          bindingStart: null,
+          node,
+        });
+      }
+
+      return;
+    }
+
+    if (
+      !(
+        isVariableDeclaration(node) &&
+        isIdentifier(node.name) &&
+        node.initializer
+      )
+    ) {
+      return;
+    }
+
+    appendToIndex(index.variables, node.name.text, node);
+
+    if (isFunctionValue(node.initializer)) {
+      appendToIndex(index.functions, node.name.text, {
+        bindingStart: node.getStart(sourceFile),
+        node: node.initializer,
+      });
+    }
+  });
+
+  declarationIndexCache.set(sourceFile, index);
+  return index;
+};
+
+const NO_FUNCTION_DECLARATIONS: readonly NamedFunctionDeclaration[] = [];
+const NO_VARIABLE_DECLARATIONS: readonly VariableDeclaration[] = [];
+
+/**
+ * Function declarations and function-initialized variables named `name`, in
+ * source walk order.
+ */
+const getNamedFunctionDeclarations = (
+  sourceFile: SourceFile,
+  name: string
+): readonly NamedFunctionDeclaration[] =>
+  getDeclarationIndex(sourceFile).functions.get(name) ??
+  NO_FUNCTION_DECLARATIONS;
+
+/**
+ * Identifier-named variable declarations with an initializer named `name`, in
+ * source walk order.
+ */
+const getNamedVariableDeclarations = (
+  sourceFile: SourceFile,
+  name: string
+): readonly VariableDeclaration[] =>
+  getDeclarationIndex(sourceFile).variables.get(name) ??
+  NO_VARIABLE_DECLARATIONS;
+
 const resolveAccessibleTextExpression = (
   expression: Expression,
   resolveExpression?: TextExpressionResolver
@@ -648,6 +827,7 @@ export type {
   EvidenceState,
   JsxAttributeValue,
   JsxNodeVisit,
+  NamedFunctionDeclaration,
   ParsedSourceFile,
   SourceScope,
   TextExpressionResolver,
@@ -663,9 +843,12 @@ export {
   getJsxOwnerKey,
   getJsxTagName,
   getLineNumber,
+  getNamedFunctionDeclarations,
+  getNamedVariableDeclarations,
   getNearestFunctionOwner,
   getOwnerScopedJsxAttributeIdentity,
   getParsedSourceFile,
+  getRangeWalkRoot,
   getSourceScopeMatchLine,
   getTextAttributeState,
   hasAccessibleText,

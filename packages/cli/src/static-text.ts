@@ -25,12 +25,11 @@ import {
   isSatisfiesExpression,
   isSpreadAssignment,
   isStringLiteral,
-  isVariableDeclaration,
   type MethodDeclaration,
   type Node,
 } from "typescript";
 import type { EvidenceState } from "./ast";
-import { walkNodes } from "./ast";
+import { getNamedVariableDeclarations } from "./ast";
 
 type MapCallback = ArrowFunction | FunctionExpression;
 type FunctionOwner =
@@ -229,23 +228,20 @@ const getStaticArray = (
   let nearestPosition = -1;
   const sourceFile = call.getSourceFile();
 
-  walkNodes(sourceFile, (node) => {
-    if (
-      !(isVariableDeclaration(node) && isIdentifier(node.name)) ||
-      node.name.text !== sourceName ||
-      !node.initializer ||
-      !isDeclarationVisibleAtCall(node, call, callOwner)
-    ) {
-      return;
+  // The cached index lists every identifier-named declaration with an
+  // initializer, in the order a whole-file walk would visit them.
+  for (const node of getNamedVariableDeclarations(sourceFile, sourceName)) {
+    if (!isDeclarationVisibleAtCall(node, call, callOwner)) {
+      continue;
     }
 
     const position = node.getStart(sourceFile);
 
     if (position < call.getStart(sourceFile) && position > nearestPosition) {
-      nearestInitializer = node.initializer;
+      nearestInitializer = node.initializer ?? null;
       nearestPosition = position;
     }
-  });
+  }
 
   if (!nearestInitializer) {
     return null;

@@ -18,17 +18,22 @@ import {
   isParenthesizedExpression,
   isPropertyAccessExpression,
   isStringLiteral,
-  isVariableDeclaration,
   type JsxOpeningLikeElement,
   type Node,
   SyntaxKind,
 } from "typescript";
-import { type ParsedSourceFile, walkNodes } from "../ast";
+import {
+  getNamedFunctionDeclarations,
+  getRangeWalkRoot,
+  type ParsedSourceFile,
+  walkNodes,
+} from "../ast";
 import type { ProjectDiscovery } from "../discovery";
 import {
   type ProjectModuleResolver,
   resolveProjectModulePath,
 } from "./module-resolution";
+import { createNamePatternCache } from "./name-pattern-cache";
 
 /**
  * How many component boundaries a pending value may cross before the chain
@@ -64,14 +69,19 @@ interface PropTarget {
   localName: string;
 }
 
+const getDisabledPattern = createNamePatternCache(
+  (name) => new RegExp(`disabled\\s*=\\s*\\{[^}]*\\b${name}\\b[^}]*\\}`)
+);
+const getFeedbackPattern = createNamePatternCache(
+  (name) =>
+    new RegExp(`\\b${name}\\s*\\?\\s*(?:\\(\\s*)*(?:["'\`][^"'\`]+["'\`]|<)`)
+);
+
 const hasDisabledFor = (text: string, name: string): boolean =>
-  new RegExp(`disabled\\s*=\\s*\\{[^}]*\\b${name}\\b[^}]*\\}`).test(text);
+  getDisabledPattern(name).test(text);
 
 const hasFeedbackFor = (text: string, name: string): boolean =>
-  GENERIC_FEEDBACK_PATTERN.test(text) ||
-  new RegExp(
-    `\\b${name}\\s*\\?\\s*(?:\\(\\s*)*(?:["'\`][^"'\`]+["'\`]|<)`
-  ).test(text);
+  GENERIC_FEEDBACK_PATTERN.test(text) || getFeedbackPattern(name).test(text);
 
 /**
  * A trigger that both blocks duplicate submission and shows progress. Both
@@ -189,26 +199,9 @@ const findComponentByExportName = (
     return null;
   }
 
-  const declarations: Node[] = [];
+  const declarations = getNamedFunctionDeclarations(file.sourceFile, name);
 
-  walkNodes(file.sourceFile, (node) => {
-    if (isFunctionDeclaration(node) && node.name?.text === name) {
-      declarations.push(node);
-      return;
-    }
-
-    if (
-      isVariableDeclaration(node) &&
-      isIdentifier(node.name) &&
-      node.name.text === name &&
-      node.initializer &&
-      isComponentNode(node.initializer)
-    ) {
-      declarations.push(node.initializer);
-    }
-  });
-
-  return declarations.length === 1 ? (declarations[0] ?? null) : null;
+  return declarations.length === 1 ? (declarations[0]?.node ?? null) : null;
 };
 
 /**
@@ -262,7 +255,7 @@ const getJsxElementsInRange = (
 ): JsxOpeningLikeElement[] => {
   const elements: JsxOpeningLikeElement[] = [];
 
-  walkNodes(file.sourceFile, (node) => {
+  walkNodes(getRangeWalkRoot(file.sourceFile, start, end), (node) => {
     if (
       (isJsxOpeningElement(node) || isJsxSelfClosingElement(node)) &&
       node.getStart(file.sourceFile) >= start &&
@@ -448,7 +441,7 @@ const getPendingAliases = (
 ): string[] => {
   const aliases: string[] = [];
 
-  walkNodes(file.sourceFile, (node) => {
+  walkNodes(getRangeWalkRoot(file.sourceFile, start, end), (node) => {
     if (
       !(
         isBindingElement(node) &&

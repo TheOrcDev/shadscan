@@ -1,22 +1,24 @@
 import {
   type CallExpression,
   type Expression,
-  isArrowFunction,
   isBinaryExpression,
   isBlock,
   isCallExpression,
-  isFunctionDeclaration,
-  isFunctionExpression,
   isIdentifier,
   isIfStatement,
   isParenthesizedExpression,
   isReturnStatement,
   isThrowStatement,
-  isVariableDeclaration,
   type Node,
   SyntaxKind,
 } from "typescript";
-import { type ParsedSourceFile, type SourceScope, walkNodes } from "../ast";
+import {
+  getNamedFunctionDeclarations,
+  getRangeWalkRoot,
+  type ParsedSourceFile,
+  type SourceScope,
+  walkNodes,
+} from "../ast";
 
 const TYPING_TARGET_PATTERNS = [
   /(?:\bINPUT\b|HTMLInputElement|(?:closest|matches)\s*\([^)]*\binput\b)/i,
@@ -31,35 +33,17 @@ interface TargetPredicateCall {
   name: string;
 }
 
-const isFunctionNode = (node: Node): boolean =>
-  isArrowFunction(node) ||
-  isFunctionDeclaration(node) ||
-  isFunctionExpression(node);
-
 const resolveLocalFunction = (
   file: ParsedSourceFile,
   name: string,
   referencePosition: number
 ): Node | null => {
-  const declarations: Node[] = [];
-
-  walkNodes(file.sourceFile, (node) => {
-    if (isFunctionDeclaration(node) && node.name?.text === name) {
-      declarations.push(node);
-      return;
-    }
-
-    if (
-      isVariableDeclaration(node) &&
-      isIdentifier(node.name) &&
-      node.name.text === name &&
-      node.initializer &&
-      isFunctionNode(node.initializer) &&
-      node.getStart(file.sourceFile) <= referencePosition
-    ) {
-      declarations.push(node.initializer);
-    }
-  });
+  const declarations = getNamedFunctionDeclarations(file.sourceFile, name)
+    .filter(
+      ({ bindingStart }) =>
+        bindingStart === null || bindingStart <= referencePosition
+    )
+    .map(({ node }) => node);
 
   return (
     declarations.sort(
@@ -126,7 +110,7 @@ const rangeHasTypingTargetGuard = (
 ): boolean => {
   let hasGuard = false;
 
-  walkNodes(file.sourceFile, (node) => {
+  walkNodes(getRangeWalkRoot(file.sourceFile, start, end), (node) => {
     if (
       hasGuard ||
       !isIfStatement(node) ||
