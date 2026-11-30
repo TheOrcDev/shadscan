@@ -189,6 +189,85 @@ describe("accessibility rules", () => {
     ).toBe("pass");
   });
 
+  it("reads the accessible name from an asChild Button child", async () => {
+    const rootDir = await createFixture();
+    const iconButtonStatus = async (): Promise<string | undefined> =>
+      (
+        await runAudit(rootDir, {
+          rules: accessibilityRules,
+        })
+      ).findings.find((finding) => finding.id === "icon-buttons-have-labels")
+        ?.status;
+
+    await writeFixtureFile(
+      rootDir,
+      "src/app.tsx",
+      `
+        export function App() {
+          return (
+            <>
+              <Button asChild size="icon" variant="ghost">
+                <Link href="/settings" aria-label="Settings"><SettingsIcon /></Link>
+              </Button>
+              <Button asChild size="icon">
+                <a href="/help" title="Help"><HelpIcon /></a>
+              </Button>
+              <Button asChild={true} size="icon">
+                <Link href="/profile" aria-labelledby="profile-label" />
+              </Button>
+            </>
+          );
+        }
+      `
+    );
+    expect(await iconButtonStatus()).toBe("pass");
+
+    await writeFixtureFile(
+      rootDir,
+      "src/app.tsx",
+      `
+        export function App({ label }) {
+          return (
+            <Button asChild size="icon">
+              <Link href="/settings" aria-label={label}><SettingsIcon /></Link>
+            </Button>
+          );
+        }
+      `
+    );
+    expect(await iconButtonStatus()).toBe("advisory");
+
+    await writeFixtureFile(
+      rootDir,
+      "src/app.tsx",
+      `
+        export function App() {
+          return (
+            <Button asChild size="icon">
+              <Link href="/settings"><SettingsIcon /></Link>
+            </Button>
+          );
+        }
+      `
+    );
+    expect(await iconButtonStatus()).toBe("fail");
+
+    await writeFixtureFile(
+      rootDir,
+      "src/app.tsx",
+      `
+        export function App() {
+          return (
+            <Button size="icon">
+              <Link href="/settings" aria-label="Settings"><SettingsIcon /></Link>
+            </Button>
+          );
+        }
+      `
+    );
+    expect(await iconButtonStatus()).toBe("fail");
+  });
+
   it("fails clickable divs without keyboard support", async () => {
     const rootDir = await createFixture();
     await writeFixtureFile(

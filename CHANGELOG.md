@@ -15,6 +15,14 @@ stable releases published under `latest`.
   26. The release gate, contributor guide, and READMEs now state the same
   floor.
 
+### Fixed
+
+- `icon-buttons-have-labels` now reads the accessible name from the single
+  child of a static `asChild` Button, so
+  `<Button asChild size="icon"><Link aria-label="Settings">…</Link></Button>`
+  passes. The `aria-label`, `aria-labelledby`, and `title` on the slotted child
+  count, and a dynamic child label is advisory.
+
 ### Security
 
 - Upgrade the `zod` dependency to `4.6.6`, past

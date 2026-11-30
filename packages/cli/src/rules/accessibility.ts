@@ -10,6 +10,7 @@ import {
   ancestorHasTagName,
   type EvidenceState,
   getAccessibleTextState,
+  getAsChildSlottedElement,
   getJsxAttribute,
   getJsxAttributeIdentity,
   getJsxAttributeValue,
@@ -477,6 +478,31 @@ const evaluateDialogName = (
     : "invalid";
 };
 
+/**
+ * An `asChild` Button renders its single child element, so a name on that
+ * child (for example `<Link aria-label>`) names the rendered control.
+ */
+const getIconButtonNameState = (node: JsxElement): EvidenceState => {
+  const nameState = getAccessibleNameState(node.openingElement);
+  const slottedElement = getAsChildSlottedElement(node);
+
+  if (nameState === "valid" || !slottedElement) {
+    return nameState;
+  }
+
+  const slottedNameState = getAccessibleNameState(
+    getOpeningElement(slottedElement)
+  );
+
+  if (slottedNameState === "valid") {
+    return "valid";
+  }
+
+  return nameState === "unknown" || slottedNameState === "unknown"
+    ? "unknown"
+    : "invalid";
+};
+
 const iconButtonsHaveLabelsRule: AuditRule = {
   adapters: ["core"],
   category: "accessibility",
@@ -503,7 +529,7 @@ const iconButtonsHaveLabelsRule: AuditRule = {
           return;
         }
 
-        const nameState = getAccessibleNameState(openingElement);
+        const nameState = getIconButtonNameState(node);
         const textState = getAccessibleTextState(
           node.children,
           getStaticMappedTextState
