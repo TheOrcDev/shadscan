@@ -874,7 +874,7 @@ const mobileNavPresentRule: AuditRule = {
     const sidebarNavigation = findShadcnSidebarMobileNavigation(
       sourceFiles,
       project,
-      getProjectModuleResolver(project, filesystemRoot)
+      await getProjectModuleResolver(project, filesystemRoot)
     );
     if (sidebarNavigation) {
       return pass(

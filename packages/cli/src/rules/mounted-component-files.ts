@@ -175,7 +175,7 @@ const findMountedComponentFiles = async (
   project: ProjectDiscovery,
   filesystemRoot: string
 ): Promise<Set<string>> => {
-  const resolver = getProjectModuleResolver(project, filesystemRoot);
+  const resolver = await getProjectModuleResolver(project, filesystemRoot);
   const sourceFiles = await getProjectSourceFiles(project);
   const parsedFiles = sourceFiles
     .filter((file) => SCRIPT_FILE_PATTERN.test(file.path))

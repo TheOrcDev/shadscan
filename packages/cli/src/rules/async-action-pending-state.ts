@@ -49,7 +49,7 @@ const asyncActionPendingStateRule: AuditRule = {
     const filesByPath = new Map(
       parsedFiles.map((file) => [path.resolve(file.filePath), file])
     );
-    const resolver = getProjectModuleResolver(project, filesystemRoot);
+    const resolver = await getProjectModuleResolver(project, filesystemRoot);
 
     for (const scope of actionScopes) {
       const hasPendingState = PENDING_STATE_PATTERN.test(scope.content);

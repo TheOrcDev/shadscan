@@ -561,7 +561,7 @@ const runToastRuntimeAnalysis = async (
   project: ProjectDiscovery,
   filesystemRoot: string
 ): Promise<ToastRuntimeAnalysis> => {
-  const resolver = getProjectModuleResolver(project, filesystemRoot);
+  const resolver = await getProjectModuleResolver(project, filesystemRoot);
   const hasDependency = TOAST_RUNTIMES.some(
     (runtime) => project.dependencies[runtime.dependencyName]
   );
