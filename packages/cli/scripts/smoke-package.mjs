@@ -20,7 +20,7 @@ const PLAIN_SCORE_PATTERN =
 // Hosts that block the Chromium sandbox (such as GitHub-hosted Ubuntu 24.04
 // runners) fall back without it and report exactly this line on stderr.
 const SANDBOX_FALLBACK_WARNING_PATTERN =
-  /^Warning: Chromium could not start its sandbox[^\n]*\n/m;
+  /^Warning: Chromium could not start its sandbox[^\n]*(?:\n|$)/m;
 const withoutSandboxFallbackWarning = (stderr) =>
   stderr.replace(SANDBOX_FALLBACK_WARNING_PATTERN, "");
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));

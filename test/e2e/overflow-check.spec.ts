@@ -164,7 +164,7 @@ const fixtureMarkup = (pathname: string): string | null => {
 // Hosts that block the Chromium sandbox (such as GitHub-hosted Ubuntu 24.04
 // runners) fall back without it and report that on stderr.
 const SANDBOX_FALLBACK_WARNING_PATTERN =
-  /^Warning: Chromium could not start its sandbox[^\n]*\n/m;
+  /^Warning: Chromium could not start its sandbox[^\n]*(?:\n|$)/m;
 
 const withoutSandboxFallbackWarning = (stderr: string): string =>
   stderr.replace(SANDBOX_FALLBACK_WARNING_PATTERN, "");
