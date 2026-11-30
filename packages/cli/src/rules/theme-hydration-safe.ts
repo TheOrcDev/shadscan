@@ -1,11 +1,10 @@
-import path from "node:path";
 import type { AuditRule } from "../audit";
 import type { ProjectDiscovery } from "../discovery";
+import { findRootShells, type RootShellKind } from "./root-shells";
 import { fail, notApplicable, pass } from "./rule-result";
 import {
   findSourceMatch,
   getTextLineNumber,
-  readProjectSourceFile,
   type SourceFile,
 } from "./source-files";
 
@@ -13,40 +12,20 @@ const HTML_HYDRATION_PATTERN = /<html\b[^>]*\bsuppressHydrationWarning\b/;
 const CLASS_THEME_PROVIDER_PATTERN =
   /<(?:ThemeProvider|NextThemesProvider)\b[^>]*\battribute=["'{]+class["'}]+/;
 
-const findDocumentShell = async (
+const DOCUMENT_SHELL_KINDS = new Set<RootShellKind>([
+  "next-app-router",
+  "react-router",
+  "tanstack-start",
+]);
+
+/** Root shells that render the document element, primary module only. */
+const findDocumentShells = async (
   project: ProjectDiscovery
-): Promise<SourceFile | null> => {
-  const shellCandidates: string[] = [];
-  const { appDir, routesDir } = project.paths;
-
-  if (project.versions.next && appDir) {
-    shellCandidates.push(
-      path.join(appDir, "layout.tsx"),
-      path.join(appDir, "layout.jsx")
-    );
-  }
-
-  if (project.versions.tanstackStart && routesDir) {
-    shellCandidates.push(
-      path.join(routesDir, "__root.tsx"),
-      path.join(routesDir, "__root.jsx")
-    );
-  }
-
-  if (project.paths.reactRouterRoot) {
-    shellCandidates.push(project.paths.reactRouterRoot);
-  }
-
-  for (const candidate of shellCandidates) {
-    const shell = await readProjectSourceFile(project, candidate);
-
-    if (shell) {
-      return shell;
-    }
-  }
-
-  return null;
-};
+): Promise<SourceFile[]> =>
+  (await findRootShells(project))
+    .filter((shell) => DOCUMENT_SHELL_KINDS.has(shell.kind))
+    .map((shell) => shell.files[0])
+    .filter((file): file is SourceFile => Boolean(file));
 
 const themeHydrationSafeRule: AuditRule = {
   adapters: [
@@ -66,13 +45,17 @@ const themeHydrationSafeRule: AuditRule = {
       return notApplicable("next-themes is not installed in this app.");
     }
 
-    const shell = await findDocumentShell(project);
+    const shells = await findDocumentShells(project);
+    const [firstShell] = shells;
 
-    if (!shell) {
+    if (!firstShell) {
       return notApplicable("No root document shell file was found.");
     }
 
-    const hasHydrationSuppression = HTML_HYDRATION_PATTERN.test(shell.content);
+    const unsafeShell = shells.find(
+      (shell) => !HTML_HYDRATION_PATTERN.test(shell.content)
+    );
+    const hasHydrationSuppression = unsafeShell === undefined;
     const providerMatch = await findSourceMatch(
       project,
       CLASS_THEME_PROVIDER_PATTERN
@@ -81,8 +64,8 @@ const themeHydrationSafeRule: AuditRule = {
     if (hasHydrationSuppression && providerMatch) {
       return pass(
         "Root HTML suppresses expected theme hydration differences and the provider targets the class attribute.",
-        shell.path,
-        getTextLineNumber(shell.content, HTML_HYDRATION_PATTERN)
+        firstShell.path,
+        getTextLineNumber(firstShell.content, HTML_HYDRATION_PATTERN)
       );
     }
 
@@ -94,7 +77,7 @@ const themeHydrationSafeRule: AuditRule = {
     return fail(
       `Unsafe theme hydration setup; missing ${missing.join(" and ")}.`,
       'Add suppressHydrationWarning to the root html element and configure next-themes with attribute="class".',
-      { filePath: shell.path }
+      { filePath: (unsafeShell ?? firstShell).path }
     );
   },
   severity: "warning",

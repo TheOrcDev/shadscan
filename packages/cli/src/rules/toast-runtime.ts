@@ -19,10 +19,10 @@ import {
   type ProjectModuleResolver,
   resolveProjectModulePath,
 } from "./module-resolution";
+import { findRootShells } from "./root-shells";
 import {
   getProjectSourceFiles,
   getTextLineNumber,
-  readProjectSourceFile,
   type SourceFile,
 } from "./source-files";
 
@@ -318,75 +318,8 @@ const findRuntimeThroughLocalImports = (
   return null;
 };
 
-const getShellPaths = (project: ProjectDiscovery): string[] => {
-  const shellPaths: string[] = [];
-
-  if (project.versions.next && project.paths.appDir) {
-    shellPaths.push(
-      ...["layout.tsx", "layout.jsx", "layout.ts", "layout.js"].map(
-        (fileName) => path.join(project.paths.appDir ?? "", fileName)
-      )
-    );
-  }
-
-  if (project.versions.next && project.paths.pagesDir) {
-    shellPaths.push(
-      ...["_app.tsx", "_app.jsx", "_app.ts", "_app.js"].map((fileName) =>
-        path.join(project.paths.pagesDir ?? "", fileName)
-      )
-    );
-  }
-
-  if (project.versions.tanstackStart && project.paths.routesDir) {
-    shellPaths.push(
-      ...["__root.tsx", "__root.jsx", "__root.ts", "__root.js"].map(
-        (fileName) => path.join(project.paths.routesDir ?? "", fileName)
-      )
-    );
-  }
-
-  if (project.paths.reactRouterRoot) {
-    shellPaths.push(project.paths.reactRouterRoot);
-  }
-
-  if (project.versions.inertia && project.paths.inertiaPagesDir) {
-    shellPaths.push(
-      ...[
-        "resources/js/app.tsx",
-        "resources/js/app.jsx",
-        "resources/js/ssr.tsx",
-        "resources/js/layouts/app-layout.tsx",
-        "resources/js/Layouts/AppLayout.tsx",
-      ].map((fileName) => path.join(project.rootDir, fileName))
-    );
-  }
-
-  if (shellPaths.length > 0) {
-    return shellPaths;
-  }
-
-  if (project.paths.viteEntry) {
-    return [project.paths.viteEntry];
-  }
-
-  return ["src/main.tsx", "src/main.jsx", "src/App.tsx", "src/App.jsx"].map(
-    (fileName) => path.join(project.rootDir, fileName)
-  );
-};
-
-const readShells = async (project: ProjectDiscovery): Promise<SourceFile[]> => {
-  const shells: SourceFile[] = [];
-
-  for (const shellPath of getShellPaths(project)) {
-    const shell = await readProjectSourceFile(project, shellPath);
-
-    if (shell) {
-      shells.push(shell);
-    }
-  }
-
-  return shells;
-};
+const readShells = async (project: ProjectDiscovery): Promise<SourceFile[]> =>
+  (await findRootShells(project)).flatMap((shell) => shell.files);
 
 interface ToastShellContext {
   filesByPath: Map<string, ParsedProjectFile>;
