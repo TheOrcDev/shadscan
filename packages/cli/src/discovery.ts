@@ -2,6 +2,7 @@ import { access, readFile } from "node:fs/promises";
 import path from "node:path";
 import { type ParseError, parse } from "jsonc-parser";
 import { glob } from "tinyglobby";
+import { compareCodeUnits } from "./deterministic-order";
 
 type JsonObject = Record<string, unknown>;
 
@@ -444,6 +445,30 @@ const detectViteEntry = async (rootDir: string): Promise<string | null> => {
   return null;
 };
 
+const NEXT_GLOBALS_CSS = "app/globals.css";
+const CONVENTIONAL_STYLESHEET_NAMES = ["globals.css", "index.css"];
+
+const getStylesheetRank = (relativePath: string): number => {
+  if (relativePath === NEXT_GLOBALS_CSS) {
+    return -1;
+  }
+
+  const nameRank = CONVENTIONAL_STYLESHEET_NAMES.indexOf(
+    path.posix.basename(relativePath)
+  );
+  return nameRank === -1 ? CONVENTIONAL_STYLESHEET_NAMES.length : nameRank;
+};
+
+/**
+ * Orders fallback stylesheet candidates independently of directory-read
+ * order: `app/globals.css` first, then conventional entry names, then
+ * shallower paths, then code-unit order.
+ */
+const compareStylesheetCandidates = (left: string, right: string): number =>
+  getStylesheetRank(left) - getStylesheetRank(right) ||
+  left.split("/").length - right.split("/").length ||
+  compareCodeUnits(left, right);
+
 const detectTailwindCss = async (
   rootDir: string,
   shadcnConfig: JsonObject | undefined
@@ -458,13 +483,16 @@ const detectTailwindCss = async (
     }
   }
 
-  const matches = await glob(["app/globals.css", "src/**/*.css"], {
-    absolute: true,
+  const matches = await glob([NEXT_GLOBALS_CSS, "src/**/*.css"], {
     cwd: rootDir,
     deep: 3,
+    followSymbolicLinks: false,
   });
+  const [selected] = matches
+    .map((match) => match.split(path.sep).join("/"))
+    .sort(compareStylesheetCandidates);
 
-  return matches[0] ?? null;
+  return selected ? path.join(rootDir, selected) : null;
 };
 
 interface DetectFrameworkOptions {
