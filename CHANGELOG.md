@@ -62,6 +62,18 @@ stable releases published under `latest`.
   a status message. A loading ternary now counts only when the branch rendered
   while loading carries text — a string, template, translated string, JSX
   text, or a message-shaped value — so skeletons and spinners no longer fail.
+- [`empty-state-present`](https://github.com/TheOrcDev/shadscan/issues/85)
+  no longer treats every `useQuery` call as a data-backed collection. Query
+  data now has to be used as a collection — iterated with `map`, `flatMap`, or
+  `filter`, or checked by `.length` — so single-record fetches such as
+  `const { data: user } = useQuery(...)` no longer fail; `useInfiniteQuery`
+  still counts as a list. Rendered `.map` detection now also recognizes
+  `items`, `posts`, `tasks`, `products`, `todos`, `orders`, and similar
+  collection names, and the empty-state check accepts the same names. Named
+  lists mapped inside link or option containers (`nav`, sidebar menus,
+  dropdown and command menus, selects, tab lists, breadcrumbs) are no longer
+  treated as data collections; lists in content regions such as `<main>`,
+  `SidebarInset`, or `TabsContent`, and mapped query data, still count.
 
 ### Security
 
