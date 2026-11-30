@@ -103,6 +103,69 @@ describe("browser-sensitive advisory rules", () => {
     }
   });
 
+  it("treats alternate branches of one conditional as exclusive render branches", async () => {
+    const fixture = await createRuleFixture();
+
+    try {
+      await fixture.write(
+        "src/home.tsx",
+        "export function Home({ isSignedIn }) { return isSignedIn ? <h1>Dashboard</h1> : <h1>Welcome</h1>; }"
+      );
+      expect(
+        (await runRule(fixture.rootDir, headingStructureSaneRule)).status
+      ).toBe("pass");
+
+      await fixture.write(
+        "src/home.tsx",
+        `
+          export function Home({ isSignedIn, title }) {
+            let heading;
+            if (isSignedIn) {
+              heading = <h1>Dashboard</h1>;
+            } else {
+              heading = <h1>Welcome</h1>;
+            }
+            return (
+              <main>
+                {title ? <h2>{title}</h2> : <h4>Untitled</h4>}
+                {heading}
+              </main>
+            );
+          }
+        `
+      );
+      expect(
+        (await runRule(fixture.rootDir, headingStructureSaneRule)).status
+      ).toBe("pass");
+
+      await fixture.write(
+        "src/home.tsx",
+        "export function Home({ isSignedIn }) { return <main><h1>Account</h1>{isSignedIn ? <h1>Dashboard</h1> : <p>Welcome</p>}</main>; }"
+      );
+      expect(
+        (await runRule(fixture.rootDir, headingStructureSaneRule)).status
+      ).toBe("advisory");
+
+      await fixture.write(
+        "src/home.tsx",
+        "export function Home({ a, b }) { return <main>{a && <h1>First</h1>}{b && <h1>Second</h1>}</main>; }"
+      );
+      expect(
+        (await runRule(fixture.rootDir, headingStructureSaneRule)).status
+      ).toBe("advisory");
+
+      await fixture.write(
+        "src/home.tsx",
+        "export function Home({ compact }) { return <main><h1>Report</h1>{compact ? <h2>Summary</h2> : <h3>Details</h3>}</main>; }"
+      );
+      const skip = await runRule(fixture.rootDir, headingStructureSaneRule);
+      expect(skip.status).toBe("advisory");
+      expect(skip.evidence[0]?.message).toContain("h1 to h3");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
   it("advises when an app shell has no responsive source evidence", async () => {
     const fixture = await createRuleFixture();
 
