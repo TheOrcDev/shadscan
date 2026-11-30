@@ -7,8 +7,12 @@ import {
   isArrowFunction,
   isAsExpression,
   isBlock,
+  isExportDeclaration,
   isFunctionDeclaration,
   isIdentifier,
+  isImportDeclaration,
+  isNamedExports,
+  isNamedImports,
   isNonNullExpression,
   isNoSubstitutionTemplateLiteral,
   isObjectLiteralExpression,
@@ -33,6 +37,11 @@ import type { AuditRule, AuditRuleResult } from "../audit";
 import { compareCodeUnits } from "../deterministic-order";
 import type { ProjectDiscovery } from "../discovery";
 import { getAstroSourceFiles } from "./astro-mounts";
+import {
+  getProjectModuleResolver,
+  type ProjectModuleResolver,
+  resolveProjectModulePath,
+} from "./module-resolution";
 import { fail, notApplicable, pass } from "./rule-result";
 import {
   getProjectSourceFiles,
@@ -50,7 +59,28 @@ interface MetadataExport {
   title: MetadataFieldState;
 }
 
+type MetadataExportName = "generateMetadata" | "metadata";
+
+interface MetadataResolutionContext {
+  filesByPath: Map<string, SourceFile>;
+  getParsedFile: (file: SourceFile) => TypeScriptSourceFile;
+  project: ProjectDiscovery;
+  resolver: ProjectModuleResolver;
+}
+
+interface BindingTarget {
+  localName: string;
+  moduleName?: string;
+}
+
 const APP_METADATA_FILE_PATTERN = /^(?:layout|page)\.[cm]?[jt]sx?$/;
+const SCRIPT_FILE_PATTERN = /\.[cm]?[jt]sx?$/;
+const METADATA_EXPORT_NAMES: readonly MetadataExportName[] = [
+  "metadata",
+  "generateMetadata",
+];
+// Bounds re-export chains so an import cycle cannot recurse forever.
+const MAX_REEXPORT_DEPTH = 8;
 const INERTIA_HEAD_TITLE_PATTERN =
   /<Head\b(?:[^>]*\btitle\s*=|[\s\S]{0,600}?<title[\s>])/;
 const TANSTACK_HEAD_OPTION_PATTERN = /\bhead\s*:\s*(?:\(|[\w$]+\s*=>)/;
@@ -263,11 +293,263 @@ const getStatementMetadataObject = (
   return getVariableMetadataObject(statement);
 };
 
-const findMetadataExport = (file: SourceFile): MetadataExport | null => {
-  const sourceFile = parseSourceFile(file);
+/**
+ * Reads the metadata object that a binding named `localName` declares in one
+ * statement. `undefined` means the statement does not declare the binding;
+ * `null` means it does, but its value cannot be read statically.
+ */
+const getBindingMetadataObject = (
+  statement: Statement,
+  localName: string,
+  exportName: MetadataExportName
+): ObjectLiteralExpression | null | undefined => {
+  if (isFunctionDeclaration(statement) && statement.name?.text === localName) {
+    return exportName === "generateMetadata"
+      ? getMetadataObject(statement)
+      : null;
+  }
+
+  if (!isVariableStatement(statement)) {
+    return;
+  }
+
+  for (const declaration of statement.declarationList.declarations) {
+    if (
+      !(isIdentifier(declaration.name) && declaration.name.text === localName)
+    ) {
+      continue;
+    }
+
+    if (!declaration.initializer) {
+      return null;
+    }
+
+    if (exportName === "generateMetadata") {
+      return getMetadataObject(declaration.initializer);
+    }
+
+    const initializer = unwrapExpression(declaration.initializer);
+    return isObjectLiteralExpression(initializer) ? initializer : null;
+  }
+};
+
+/** Finds the binding an `export { … }` statement publishes as `exportedName`. */
+const getExportSpecifierTarget = (
+  statement: Statement,
+  exportedName: string
+): BindingTarget | undefined => {
+  if (
+    !(
+      isExportDeclaration(statement) &&
+      !statement.isTypeOnly &&
+      statement.exportClause &&
+      isNamedExports(statement.exportClause)
+    )
+  ) {
+    return;
+  }
+
+  const element = statement.exportClause.elements.find(
+    (candidate) =>
+      !candidate.isTypeOnly && getPropertyName(candidate.name) === exportedName
+  );
+  const localName = element
+    ? getPropertyName(element.propertyName ?? element.name)
+    : null;
+
+  if (!localName) {
+    return;
+  }
+
+  return {
+    localName,
+    moduleName:
+      statement.moduleSpecifier && isStringLiteral(statement.moduleSpecifier)
+        ? statement.moduleSpecifier.text
+        : undefined,
+  };
+};
+
+/** Finds the module and imported name behind a named import binding. */
+const getNamedImportTarget = (
+  statement: Statement,
+  localName: string
+): Required<BindingTarget> | undefined => {
+  if (
+    !(
+      isImportDeclaration(statement) &&
+      isStringLiteral(statement.moduleSpecifier) &&
+      statement.importClause &&
+      !statement.importClause.isTypeOnly &&
+      statement.importClause.namedBindings &&
+      isNamedImports(statement.importClause.namedBindings)
+    )
+  ) {
+    return;
+  }
+
+  const element = statement.importClause.namedBindings.elements.find(
+    (candidate) => !candidate.isTypeOnly && candidate.name.text === localName
+  );
+  const importedName = element
+    ? getPropertyName(element.propertyName ?? element.name)
+    : null;
+
+  return importedName
+    ? { localName: importedName, moduleName: statement.moduleSpecifier.text }
+    : undefined;
+};
+
+/**
+ * Follows a re-exported or imported binding into the project file that
+ * exports it. Anything that cannot be resolved inside the scanned project —
+ * a package, an unindexed file, a non-literal value — stays `null`
+ * (unknown) rather than being reported as missing metadata.
+ */
+function resolveModuleMetadataObject(
+  file: SourceFile,
+  target: Required<BindingTarget>,
+  exportName: MetadataExportName,
+  context: MetadataResolutionContext,
+  depth: number
+): ObjectLiteralExpression | null {
+  if (depth >= MAX_REEXPORT_DEPTH) {
+    return null;
+  }
+
+  const resolvedPath = resolveProjectModulePath({
+    containingFile: file.path,
+    hasCandidate: (candidate) => context.filesByPath.has(candidate),
+    moduleName: target.moduleName,
+    project: context.project,
+    resolver: context.resolver,
+  });
+  const targetFile = resolvedPath
+    ? context.filesByPath.get(resolvedPath)
+    : undefined;
+
+  if (!targetFile) {
+    return null;
+  }
+
+  for (const statement of context.getParsedFile(targetFile).statements) {
+    if (hasExportModifier(statement)) {
+      const object = getBindingMetadataObject(
+        statement,
+        target.localName,
+        exportName
+      );
+
+      if (object !== undefined) {
+        return object;
+      }
+    }
+
+    const specifier = getExportSpecifierTarget(statement, target.localName);
+
+    if (specifier) {
+      return resolveBindingTarget(
+        targetFile,
+        specifier,
+        exportName,
+        context,
+        depth + 1
+      );
+    }
+  }
+
+  return null;
+}
+
+/** Resolves a binding declared or imported at the top level of `file`. */
+function resolveLocalMetadataObject(
+  file: SourceFile,
+  localName: string,
+  exportName: MetadataExportName,
+  context: MetadataResolutionContext,
+  depth: number
+): ObjectLiteralExpression | null {
+  const { statements } = context.getParsedFile(file);
+
+  for (const statement of statements) {
+    const object = getBindingMetadataObject(statement, localName, exportName);
+
+    if (object !== undefined) {
+      return object;
+    }
+  }
+
+  for (const statement of statements) {
+    const importTarget = getNamedImportTarget(statement, localName);
+
+    if (importTarget) {
+      return resolveModuleMetadataObject(
+        file,
+        importTarget,
+        exportName,
+        context,
+        depth + 1
+      );
+    }
+  }
+
+  return null;
+}
+
+function resolveBindingTarget(
+  file: SourceFile,
+  target: BindingTarget,
+  exportName: MetadataExportName,
+  context: MetadataResolutionContext,
+  depth: number
+): ObjectLiteralExpression | null {
+  return target.moduleName === undefined
+    ? resolveLocalMetadataObject(
+        file,
+        target.localName,
+        exportName,
+        context,
+        depth
+      )
+    : resolveModuleMetadataObject(
+        file,
+        { localName: target.localName, moduleName: target.moduleName },
+        exportName,
+        context,
+        depth
+      );
+}
+
+/**
+ * Handles `export { metadata }` and `export { metadata } from "…"`, neither
+ * of which puts an `export` modifier on a declaration.
+ */
+const getExportDeclarationMetadataObject = (
+  file: SourceFile,
+  statement: Statement,
+  context: MetadataResolutionContext
+): ObjectLiteralExpression | null | undefined => {
+  for (const exportName of METADATA_EXPORT_NAMES) {
+    const target = getExportSpecifierTarget(statement, exportName);
+
+    if (target) {
+      return resolveBindingTarget(file, target, exportName, context, 0);
+    }
+  }
+};
+
+const findMetadataExport = (
+  file: SourceFile,
+  context: MetadataResolutionContext
+): MetadataExport | null => {
+  const sourceFile = context.getParsedFile(file);
 
   for (const statement of sourceFile.statements) {
-    const object = getStatementMetadataObject(statement);
+    const directObject = getStatementMetadataObject(statement);
+    const object =
+      directObject === undefined
+        ? getExportDeclarationMetadataObject(file, statement, context)
+        : directObject;
 
     if (object !== undefined) {
       return createMetadataExport(file, sourceFile, statement, object);
@@ -275,6 +557,36 @@ const findMetadataExport = (file: SourceFile): MetadataExport | null => {
   }
 
   return null;
+};
+
+const createMetadataResolutionContext = (
+  project: ProjectDiscovery,
+  filesystemRoot: string,
+  sourceFiles: SourceFile[]
+): MetadataResolutionContext => {
+  const parsedFiles = new Map<string, TypeScriptSourceFile>();
+
+  return {
+    filesByPath: new Map(
+      sourceFiles
+        .filter((file) => SCRIPT_FILE_PATTERN.test(file.path))
+        .map((file) => [path.resolve(file.path), file])
+    ),
+    getParsedFile: (file) => {
+      const key = path.resolve(file.path);
+      const cached = parsedFiles.get(key);
+
+      if (cached) {
+        return cached;
+      }
+
+      const parsed = parseSourceFile(file);
+      parsedFiles.set(key, parsed);
+      return parsed;
+    },
+    project,
+    resolver: getProjectModuleResolver(project, filesystemRoot),
+  };
 };
 
 const getMissingFields = (metadata: MetadataExport): string[] => {
@@ -383,7 +695,8 @@ const evaluateMetadataWithoutRoot = (
 };
 
 const evaluateNextMetadata = async (
-  project: ProjectDiscovery
+  project: ProjectDiscovery,
+  filesystemRoot: string
 ): Promise<AuditRuleResult> => {
   const appDir = project.paths.appDir;
 
@@ -392,7 +705,13 @@ const evaluateNextMetadata = async (
   }
 
   const resolvedAppDir = path.resolve(appDir);
-  const files = (await getProjectSourceFiles(project))
+  const sourceFiles = await getProjectSourceFiles(project);
+  const context = createMetadataResolutionContext(
+    project,
+    filesystemRoot,
+    sourceFiles
+  );
+  const files = sourceFiles
     .filter((file) => {
       const relativePath = path.relative(resolvedAppDir, file.path);
       return (
@@ -404,7 +723,7 @@ const evaluateNextMetadata = async (
     })
     .sort((left, right) => compareCodeUnits(left.path, right.path));
   const metadataExports = files
-    .map(findMetadataExport)
+    .map((file) => findMetadataExport(file, context))
     .filter((metadata): metadata is MetadataExport => metadata !== null);
   const rootMetadata = metadataExports.find(
     (metadata) =>
@@ -604,9 +923,9 @@ const metadataTitleDescriptionCompleteRule: AuditRule = {
   description: "Checks for non-empty document title and description metadata.",
   id: "metadata-title-description-complete",
   maxScore: 3,
-  run: async ({ project }) => {
+  run: async ({ filesystemRoot, project }) => {
     if (project.versions.next && project.paths.appDir) {
-      const appResult = await evaluateNextMetadata(project);
+      const appResult = await evaluateNextMetadata(project, filesystemRoot);
 
       if (appResult.status !== "pass" || !project.paths.pagesDir) {
         return appResult;
