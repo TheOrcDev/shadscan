@@ -1,7 +1,9 @@
 import {
   isArrowFunction,
+  isConditionalExpression,
   isFunctionDeclaration,
   isFunctionExpression,
+  isIfStatement,
   isJsxElement,
   isMethodDeclaration,
   isReturnStatement,
@@ -18,6 +20,8 @@ import type { AuditRule } from "../audit";
 import { fail, notApplicable, pass } from "./rule-result";
 
 interface HeadingOccurrence {
+  /** Conditional branch taken at each enclosing branch point, keyed by its position. */
+  branches: Map<number, string>;
   filePath: string;
   level: number;
   line: number;
@@ -34,6 +38,68 @@ const isFunctionOwner = (node: Node): boolean =>
   isFunctionDeclaration(node) ||
   isFunctionExpression(node) ||
   isMethodDeclaration(node);
+
+const getBranchSide = (ancestor: Node, child: Node): string | null => {
+  if (isConditionalExpression(ancestor)) {
+    if (child === ancestor.whenTrue) {
+      return "true";
+    }
+
+    return child === ancestor.whenFalse ? "false" : null;
+  }
+
+  if (isIfStatement(ancestor)) {
+    if (child === ancestor.thenStatement) {
+      return "then";
+    }
+
+    return child === ancestor.elseStatement ? "else" : null;
+  }
+
+  return null;
+};
+
+/**
+ * Records which side of every enclosing conditional the node renders in, so
+ * headings in mutually exclusive branches of one return are not compared.
+ */
+const getRenderBranches = (
+  file: ParsedSourceFile,
+  ancestors: Node[],
+  node: Node
+): Map<number, string> => {
+  const branches = new Map<number, string>();
+  const ownerIndex = ancestors.findLastIndex((ancestor) =>
+    isFunctionOwner(ancestor)
+  );
+
+  for (let index = ownerIndex + 1; index < ancestors.length; index += 1) {
+    const ancestor = ancestors[index];
+    const child = ancestors[index + 1] ?? node;
+    const side = ancestor ? getBranchSide(ancestor, child) : null;
+
+    if (ancestor && side) {
+      branches.set(ancestor.getStart(file.sourceFile), side);
+    }
+  }
+
+  return branches;
+};
+
+const areMutuallyExclusive = (
+  first: HeadingOccurrence,
+  second: HeadingOccurrence
+): boolean => {
+  for (const [position, side] of first.branches) {
+    const otherSide = second.branches.get(position);
+
+    if (otherSide && otherSide !== side) {
+      return true;
+    }
+  }
+
+  return false;
+};
 
 const getRenderScopeKey = (
   file: ParsedSourceFile,
@@ -86,6 +152,7 @@ const headingStructureSaneRule: AuditRule = {
 
       const headings = headingsByScope.get(scopeKey) ?? [];
       headings.push({
+        branches: getRenderBranches(file, ancestors, node),
         filePath: file.filePath,
         level: Number(match[1]),
         line: getLineNumber(file, node),
@@ -102,9 +169,14 @@ const headingStructureSaneRule: AuditRule = {
     }
 
     for (const scopeHeadings of headingsByScope.values()) {
-      const secondPrimaryHeading = scopeHeadings.filter(
+      const primaryHeadings = scopeHeadings.filter(
         (heading) => heading.level === 1
-      )[1];
+      );
+      const secondPrimaryHeading = primaryHeadings.find((heading, index) =>
+        primaryHeadings
+          .slice(0, index)
+          .some((earlier) => !areMutuallyExclusive(earlier, heading))
+      );
 
       if (secondPrimaryHeading) {
         return fail(
@@ -118,8 +190,12 @@ const headingStructureSaneRule: AuditRule = {
       }
 
       for (let index = 1; index < scopeHeadings.length; index += 1) {
-        const previous = scopeHeadings[index - 1];
         const current = scopeHeadings[index];
+        const previous = current
+          ? scopeHeadings
+              .slice(0, index)
+              .findLast((earlier) => !areMutuallyExclusive(earlier, current))
+          : undefined;
 
         if (!(previous && current)) {
           continue;

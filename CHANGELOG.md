@@ -52,6 +52,11 @@ stable releases published under `latest`.
   loader route. Only `defaultPendingComponent` passed to `createRouter` counts
   as app-wide pending coverage; a route-level `pendingComponent` covers its own
   route.
+- [`heading-structure-sane`](https://github.com/TheOrcDev/shadscan/issues/86)
+  no longer reports two h1s, or a heading-level skip, between mutually
+  exclusive branches of one conditional such as
+  `isSignedIn ? <h1>Dashboard</h1> : <h1>Welcome</h1>` or `if`/`else`
+  branches. Headings that can render together are still compared.
 
 ### Security
 
