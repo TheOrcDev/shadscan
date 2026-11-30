@@ -38,6 +38,10 @@ stable releases published under `latest`.
   treated as hidden, so icon-only buttons are no longer asked for position
   metadata. Strings in calls it does not recognise never hide a label, but
   they still count for outline suppression.
+- `form-buttons-have-explicit-type` no longer fails a dynamic `type`. A
+  conditional of literals such as `type={isPrimary ? "submit" : "button"}` is
+  validated branch by branch, and an expression that cannot be resolved
+  statically is reported as advisory instead of a missing type.
 
 ### Security
 
