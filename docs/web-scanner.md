@@ -138,8 +138,11 @@ Neon stores only its SHA-256 hash.
   archive acquisition. Sparse identity hashes the immutable, path-sorted blob
   manifest; archive identity hashes the compressed archive bytes.
 - Recursive GitHub trees are capped by the configured raw-entry limit. A
-  truncated tree is completed through at most 100 non-recursive subtree
-  requests; incomplete trees are never scanned silently.
+  truncated tree is expanded breadth-first, with at most six concurrent
+  non-recursive subtree requests, inside a budget of 100 tree requests
+  including the initial recursive one. A level that would exceed the budget
+  fails before it is fetched, one failed subtree request cancels the rest, and
+  incomplete trees are never scanned silently.
 - Temporary source is removed after success and failure.
 - Source is always temporary. Successful reports are persisted only when
   `SHADSCAN_WEB_CACHE_ENABLED=true`, for at most the configured cache lifetime;

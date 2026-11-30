@@ -43,6 +43,7 @@ const MAX_GITHUB_COMMIT_SHA_BYTES = 64;
 const MAX_GITHUB_METADATA_BYTES = 64 * 1024;
 const MAX_GITHUB_TREE_BYTES = 8 * 1024 * 1024;
 const MAX_GITHUB_TREE_REQUESTS = 100;
+const GITHUB_TREE_CONCURRENCY = 6;
 const GITHUB_SOURCE_TIMEOUT_MS = 12_000;
 const GITHUB_API_ORIGIN = "https://api.github.com";
 const GITHUB_ARCHIVE_HOSTS = new Set(["codeload.github.com"]);
@@ -498,6 +499,59 @@ const fetchGitHubTreePage = async (
   return parsedTree.data;
 };
 
+interface PendingGitHubTree {
+  pathPrefix: string;
+  sha: string;
+}
+
+const fetchGitHubTreeLevel = async (
+  repository: string,
+  level: PendingGitHubTree[],
+  fetchImplementation: FetchImplementation,
+  sourceSignal: AbortSignal,
+  onPage: (page: GitHubTreeResponse) => void
+): Promise<GitHubTreeResponse[]> => {
+  const pages = new Array<GitHubTreeResponse>(level.length);
+  // One failed subtree request cancels the rest of its level instead of
+  // letting in-flight downloads continue after the expansion has failed.
+  const levelController = new AbortController();
+  const levelSignal = AbortSignal.any([sourceSignal, levelController.signal]);
+  let nextTreeIndex = 0;
+  const fetchNextTrees = async (): Promise<void> => {
+    while (nextTreeIndex < level.length) {
+      const treeIndex = nextTreeIndex;
+      nextTreeIndex += 1;
+      const pendingTree = level[treeIndex];
+      if (!pendingTree) {
+        return;
+      }
+      levelSignal.throwIfAborted();
+      const page = await fetchGitHubTreePage(
+        repository,
+        pendingTree.sha,
+        false,
+        fetchImplementation,
+        levelSignal
+      );
+      onPage(page);
+      pages[treeIndex] = page;
+    }
+  };
+
+  try {
+    await Promise.all(
+      Array.from(
+        { length: Math.min(GITHUB_TREE_CONCURRENCY, level.length) },
+        () => fetchNextTrees()
+      )
+    );
+  } catch (error) {
+    levelController.abort(error);
+    throw error;
+  }
+  return pages;
+};
+
 const loadCompleteGitHubTree = async (
   repository: string,
   commitSha: string,
@@ -519,12 +573,16 @@ const loadCompleteGitHubTree = async (
     return normalizeGitHubTreeEntries(recursiveTree.tree);
   }
 
+  // Expand the truncated tree breadth-first. Each level is fetched with
+  // bounded concurrency, and the request budget is checked before a level is
+  // fetched, so no request is spent on an expansion that cannot complete.
   const entries: GitHubTreeEntry[] = [];
-  const pendingTrees = [{ pathPrefix: "", sha: commitSha }];
+  let level: PendingGitHubTree[] = [{ pathPrefix: "", sha: commitSha }];
   let requestCount = 1;
-  while (pendingTrees.length > 0) {
+  let expandedEntryCount = 0;
+  while (level.length > 0) {
     sourceSignal.throwIfAborted();
-    if (requestCount >= MAX_GITHUB_TREE_REQUESTS) {
+    if (requestCount + level.length > MAX_GITHUB_TREE_REQUESTS) {
       throw new HostedScanError(
         "The truncated GitHub tree requires too many metadata requests.",
         {
@@ -533,31 +591,36 @@ const loadCompleteGitHubTree = async (
         }
       );
     }
-    const pendingTree = pendingTrees.shift();
-    if (!pendingTree) {
-      break;
-    }
-    const treePage = await fetchGitHubTreePage(
+    requestCount += level.length;
+    const pages = await fetchGitHubTreeLevel(
       repository,
-      pendingTree.sha,
-      false,
+      level,
       fetchImplementation,
-      sourceSignal
-    );
-    requestCount += 1;
-    for (const entry of treePage.tree) {
-      const fullPath = pendingTree.pathPrefix
-        ? `${pendingTree.pathPrefix}/${entry.path}`
-        : entry.path;
-      const resolvedEntry = { ...entry, path: fullPath };
-      entries.push(resolvedEntry);
-      if (entries.length > maxEntries) {
-        throw createTreeEntryLimitError(maxEntries, entries.length);
+      sourceSignal,
+      (page) => {
+        expandedEntryCount += page.tree.length;
+        if (expandedEntryCount > maxEntries) {
+          // Report the first entry beyond the limit, as sequential expansion
+          // did, so telemetry does not depend on response order.
+          throw createTreeEntryLimitError(maxEntries, maxEntries + 1);
+        }
       }
-      if (entry.type === "tree") {
-        pendingTrees.push({ pathPrefix: fullPath, sha: entry.sha });
+    );
+
+    const nextLevel: PendingGitHubTree[] = [];
+    for (const [treeIndex, page] of pages.entries()) {
+      const pathPrefix = level[treeIndex]?.pathPrefix ?? "";
+      for (const entry of page.tree) {
+        const fullPath = pathPrefix
+          ? `${pathPrefix}/${entry.path}`
+          : entry.path;
+        entries.push({ ...entry, path: fullPath });
+        if (entry.type === "tree") {
+          nextLevel.push({ pathPrefix: fullPath, sha: entry.sha });
+        }
       }
     }
+    level = nextLevel;
   }
 
   return normalizeGitHubTreeEntries(entries);
