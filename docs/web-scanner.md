@@ -127,6 +127,10 @@ Neon stores only its SHA-256 hash.
   tree planning, sparse acquisition, and archive extraction alike. Committed
   build output never counts toward relevant-file, relevant-byte, or per-file
   limits.
+- Links, submodules, and special entries are never materialized. In archive
+  and sparse modes alike, they are ignored at paths the scanner would not
+  retain, such as a root `AGENTS.md` symlink or a link inside an unselected
+  project, and rejected at retained source paths.
 - Limit errors identify the failed counter, configured threshold, measured
   value at cancellation, and a normalized path when one retained file failed.
 - `SHADSCAN_WEB_SOURCE_MODE=auto` uses bounded GitHub blob requests for selected

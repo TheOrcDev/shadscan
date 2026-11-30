@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { lstat, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
@@ -10,6 +10,7 @@ import {
   extractTarGzip,
   extractTarGzipStream,
 } from "../../lib/shadscan-api/archive";
+import { classifyGitHubProjectPath } from "../../lib/shadscan-api/github-tree";
 
 interface TestArchiveEntry {
   contents?: Buffer | string;
@@ -600,5 +601,112 @@ describe("hosted scan archive extraction", () => {
     await expect(
       stat(path.join(destination, archiveRoot))
     ).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("drains links outside the retained GitHub project without materializing them", async () => {
+    const destination = await createDestination();
+    const archiveRoot = "owner-repository-0123456";
+    const { gzip } = await createTarGzip([
+      {
+        contents: "# Agents\n",
+        header: { name: `${archiveRoot}/CLAUDE.md`, type: "file" },
+      },
+      {
+        header: {
+          linkname: "CLAUDE.md",
+          name: `${archiveRoot}/AGENTS.md`,
+          type: "symlink",
+        },
+      },
+      {
+        header: {
+          linkname: "../../../outside.tsx",
+          name: `${archiveRoot}/apps/admin/src/App.tsx`,
+          type: "symlink",
+        },
+      },
+      {
+        header: {
+          linkname: `${archiveRoot}/CLAUDE.md`,
+          name: `${archiveRoot}/apps/web/README.md`,
+          type: "link",
+        },
+      },
+      { header: { name: `${archiveRoot}/apps/web/pipe`, type: "fifo" } },
+      {
+        contents: '{"name":"web"}\n',
+        header: { name: `${archiveRoot}/apps/web/package.json`, type: "file" },
+      },
+      {
+        contents: "export const App = () => null;\n",
+        header: { name: `${archiveRoot}/apps/web/src/App.tsx`, type: "file" },
+      },
+    ]);
+
+    await extractTarGzipStream(createChunkedStream(gzip, 64), destination, {
+      entryPolicy: (relativePath) =>
+        classifyGitHubProjectPath(relativePath, "apps/web"),
+      forbiddenPathBehavior: "skip",
+      stripComponents: 1,
+    });
+
+    expect(
+      await readFile(path.join(destination, "apps/web/src/App.tsx"), "utf8")
+    ).toBe("export const App = () => null;\n");
+    for (const skippedPath of [
+      "AGENTS.md",
+      "apps/admin/src/App.tsx",
+      "apps/web/README.md",
+      "apps/web/pipe",
+    ]) {
+      await expect(
+        lstat(path.join(destination, skippedPath))
+      ).rejects.toMatchObject({ code: "ENOENT" });
+    }
+  });
+
+  it.each([
+    "apps/web/src/link.tsx",
+    "apps/web/package.json",
+    "apps/web/public/favicon.ico",
+  ])(
+    "still rejects a link at a retained GitHub project path: %s",
+    async (name) => {
+      const destination = await createDestination();
+      const { gzip } = await createTarGzip([
+        {
+          header: {
+            linkname: "../../outside",
+            name: `repository/${name}`,
+            type: "symlink",
+          },
+        },
+      ]);
+
+      await expectArchiveError(
+        extractTarGzipStream(createChunkedStream(gzip, 64), destination, {
+          entryPolicy: (relativePath) =>
+            classifyGitHubProjectPath(relativePath, "apps/web"),
+          forbiddenPathBehavior: "skip",
+          stripComponents: 1,
+        }).then(() => undefined),
+        "UNSUPPORTED_ARCHIVE_ENTRY"
+      );
+    }
+  );
+
+  it("keeps rejecting every link in policy-free snapshot uploads", async () => {
+    const destination = await createDestination();
+    const { gzip } = await createTarGzip([
+      { contents: "# Agents\n", header: { name: "CLAUDE.md", type: "file" } },
+      {
+        header: { linkname: "CLAUDE.md", name: "AGENTS.md", type: "symlink" },
+      },
+    ]);
+
+    await expectArchiveError(
+      extractTarGzip(gzip, destination, { forbiddenPathBehavior: "reject" }),
+      "UNSUPPORTED_ARCHIVE_ENTRY"
+    );
   });
 });

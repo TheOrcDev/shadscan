@@ -326,6 +326,15 @@ const planArchiveEntry = (
   }
 
   if (entryType !== "file" && entryType !== "contiguous-file") {
+    // GitHub acquisition scopes extraction with an entry policy. A link or
+    // special entry at a path the policy would not retain (for example a root
+    // AGENTS.md symlink or a link in an unselected project) is drained and
+    // never materialized, matching tree-based planning. Links at retained
+    // paths, and every link in policy-free snapshot uploads, are rejected.
+    if (options.entryPolicy?.(relativePath) === "ignore") {
+      trackArchivePathShape(relativePath, "file", state);
+      return { kind: "skip" };
+    }
     throw new HostedScanError(
       "The archive contains a link or unsupported special file.",
       {

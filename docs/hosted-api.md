@@ -151,8 +151,11 @@ hash and should not be compared with a Git tree hash.
   compressed, 32 MiB expanded, 2,500 retained entries, 10,000 raw entries, and
   2 MiB for one retained file.
 - GitHub acquisition discards irrelevant binary assets and materializes
-  zero-byte markers for path-only signals such as favicons. Reviewed snapshot
-  uploads retain the stricter reject-oriented extraction behavior.
+  zero-byte markers for path-only signals such as favicons. It never
+  materializes links or special entries: they are ignored at paths the scanner
+  would not retain, such as a root `AGENTS.md` symlink, and rejected at retained
+  source paths. Reviewed snapshot uploads retain the stricter reject-oriented
+  extraction behavior and reject every link.
 - Snapshot bytes are hashed and GitHub scans record the resolved commit SHA.
 - Source materialization uses a temporary directory that is removed after every
   completed or failed scan.
