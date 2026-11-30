@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebScanServiceError } from "../../lib/shadscan-web/errors";
 
 const mocks = vi.hoisted(() => ({
@@ -37,6 +37,10 @@ beforeEach(() => {
   mocks.getStatus.mockReset();
   mocks.enforceRateLimit.mockReset();
   mocks.enforceRateLimit.mockResolvedValue(undefined);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("queued scan status route", () => {
@@ -81,6 +85,38 @@ describe("queued scan status route", () => {
       jobToken: JOB_TOKEN,
     });
     expect(mocks.getStatus).not.toHaveBeenCalled();
+  });
+
+  it("keys production polls only by the Vercel-supplied client address", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    mocks.getStatus.mockResolvedValue({ pollAfterMs: 1500, status: "running" });
+
+    const pollWithHeaders = (headers: Record<string, string>) =>
+      GET(
+        new Request(`https://shadscan.com/api/scan-jobs/${JOB_ID}`, {
+          headers: { Authorization: `Bearer ${JOB_TOKEN}`, ...headers },
+        }),
+        createContext()
+      );
+
+    await pollWithHeaders({
+      "x-forwarded-for": "198.51.100.9",
+      "x-real-ip": "198.51.100.10",
+      "x-vercel-forwarded-for": "203.0.113.4",
+    });
+    await pollWithHeaders({
+      "x-forwarded-for": "198.51.100.9, 203.0.113.4",
+      "x-real-ip": "198.51.100.10",
+    });
+
+    expect(mocks.enforceRateLimit).toHaveBeenNthCalledWith(1, {
+      clientAddress: "203.0.113.4",
+      jobToken: JOB_TOKEN,
+    });
+    expect(mocks.enforceRateLimit).toHaveBeenNthCalledWith(2, {
+      clientAddress: "unknown",
+      jobToken: JOB_TOKEN,
+    });
   });
 
   it("fails closed when the poll limiter is unavailable", async () => {

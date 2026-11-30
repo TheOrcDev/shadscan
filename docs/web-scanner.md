@@ -61,17 +61,19 @@ Client limits apply per client network, not per raw address. An IPv4 client is
 identified by its address, and an IPv4-mapped IPv6 address such as
 `::ffff:203.0.113.4` counts as that IPv4 address. An IPv6 client is identified
 by its /64 prefix, so every address a subscriber rotates through inside one /64
-shares the same scan and discovery budgets. Brackets, ports, zone IDs, letter
-case, and `::` compression do not change the identity. Values that do not parse
-as an IP address share a single `unknown` client bucket.
+shares the same scan, discovery, and queued-scan polling budgets. Brackets,
+ports, zone IDs, letter case, and `::` compression do not change the identity.
+Values that do not parse as an IP address share a single `unknown` client
+bucket.
 
-In production (`NODE_ENV=production`) the client address comes only from
-`x-vercel-forwarded-for`, which Vercel sets on every request. Generic proxy
-headers such as `x-forwarded-for` and `x-real-ip` are client-controlled when no
-trusted proxy rewrites them, so production ignores them; a request without the
-Vercel header is counted in the shared `unknown` bucket. Development and test
-runs fall back to the leftmost `x-forwarded-for` entry and then `x-real-ip`, so
-local tools and the browser suite can still simulate distinct clients.
+In production (`NODE_ENV=production`) the client address for scan submissions
+and status polls comes only from `x-vercel-forwarded-for`, which Vercel sets on
+every request. Generic proxy headers such as `x-forwarded-for` and `x-real-ip`
+are client-controlled when no trusted proxy rewrites them, so production
+ignores them; a request without the Vercel header is counted in the shared
+`unknown` bucket. Development and test runs fall back to the leftmost
+`x-forwarded-for` entry and then `x-real-ip`, so local tools and the browser
+suite can still simulate distinct clients.
 
 The Drizzle migrations create a bounded sliding-window counter table, its
 atomic consumption function, and a no-login permission role. Keep the owner
