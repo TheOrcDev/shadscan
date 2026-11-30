@@ -10,8 +10,9 @@ import type { WebAsyncConfig } from "./async-config";
 import type { ScanCacheIdentity } from "./scan-cache";
 import {
   createScanJob,
+  getScanJobIdempotencyKey,
   JOB_POLL_AFTER_MS,
-  recordScanJobFailure,
+  recordScanJobDispatchFailure,
   type ScanJobCreation,
 } from "./scan-jobs";
 import { sendQueueMessage } from "./vercel-queue";
@@ -65,7 +66,7 @@ interface ScanDispatcher {
 
 type QueueSender = typeof sendQueueMessage;
 type ScanJobCreator = typeof createScanJob;
-type ScanJobFailureRecorder = typeof recordScanJobFailure;
+type ScanJobDispatchFailureRecorder = typeof recordScanJobDispatchFailure;
 
 class SynchronousScanDispatcher implements ScanDispatcher {
   async dispatch(input: ScanDispatchInput): Promise<ScanDispatchResult> {
@@ -78,13 +79,13 @@ class SynchronousScanDispatcher implements ScanDispatcher {
 
 class VercelQueueScanDispatcher implements ScanDispatcher {
   readonly #createJob: ScanJobCreator;
-  readonly #recordFailure: ScanJobFailureRecorder;
+  readonly #recordFailure: ScanJobDispatchFailureRecorder;
   readonly #sendMessage: QueueSender;
 
   constructor(
     sendMessage: QueueSender = sendQueueMessage,
     createJob: ScanJobCreator = createScanJob,
-    recordFailure: ScanJobFailureRecorder = recordScanJobFailure
+    recordFailure: ScanJobDispatchFailureRecorder = recordScanJobDispatchFailure
   ) {
     this.#sendMessage = sendMessage;
     this.#createJob = createJob;
@@ -100,17 +101,23 @@ class VercelQueueScanDispatcher implements ScanDispatcher {
 
     if (job.state !== "completed") {
       try {
+        // Vercel Queues accepts but drops a repeated idempotency key for
+        // min(retention, 24h). Every reset gets a new generation so a
+        // resubmitted job is never deduplicated against its consumed message.
         await this.#sendMessage(ASYNC_SCAN_TOPIC, message, {
-          idempotencyKey: job.descriptor.cacheKey,
+          idempotencyKey: getScanJobIdempotencyKey(job),
           retentionSeconds: input.asyncConfig.jobTtlSeconds,
         });
       } catch (error) {
-        await this.#recordFailure(
-          job.jobId,
-          QUEUE_FAILURE_ERROR,
-          false,
-          input.asyncConfig.maxAttempts
-        );
+        // A request that only joined an existing dispatch leaves the shared
+        // job alone; the fenced SQL also refuses once any delivery was seen.
+        if (job.dispatchOwner) {
+          await this.#recordFailure(
+            job.jobId,
+            job.dispatchGeneration,
+            QUEUE_FAILURE_ERROR
+          );
+        }
         throw new HostedScanError(
           "The asynchronous scan could not be queued.",
           {

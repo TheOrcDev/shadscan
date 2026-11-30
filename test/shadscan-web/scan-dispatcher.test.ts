@@ -35,12 +35,18 @@ const createDispatchInput = () => ({
   repository: "acme/widget",
 });
 
-const createJob = (state: ScanJobCreation["state"] = "queued") => {
+const createJob = (
+  state: ScanJobCreation["state"] = "queued",
+  overrides: Partial<ScanJobCreation> = {}
+) => {
   const job: ScanJobCreation = {
     descriptor: createScanCacheDescriptor(CACHE_IDENTITY),
+    dispatchGeneration: 0,
+    dispatchOwner: true,
     jobId: JOB_ID,
     jobToken: "a".repeat(64),
     state,
+    ...overrides,
   };
   return vi.fn(() => Promise.resolve(job));
 };
@@ -58,7 +64,7 @@ describe("scan dispatchers", () => {
     expect(input.executeSynchronously).toHaveBeenCalledOnce();
   });
 
-  it("publishes immutable coordinates with cache-key idempotency", async () => {
+  it("publishes immutable coordinates with generation-specific idempotency", async () => {
     const sendMessage: QueueSender = vi.fn(() =>
       Promise.resolve({ messageId: "message-1" })
     );
@@ -80,7 +86,7 @@ describe("scan dispatchers", () => {
       vi.mocked(sendMessage).mock.calls[0] ?? [];
     expect(topic).toBe("shadscan-scans");
     expect(options).toMatchObject({
-      idempotencyKey: createScanCacheDescriptor(CACHE_IDENTITY).cacheKey,
+      idempotencyKey: `${JOB_ID}:0`,
       retentionSeconds: 86_400,
     });
     expect(message).toMatchObject({
@@ -105,14 +111,38 @@ describe("scan dispatchers", () => {
     expect(sendMessage).not.toHaveBeenCalled();
   });
 
-  it("marks a job terminal when the provider rejects publication", async () => {
+  it("republishes a reset job under a new idempotency key", async () => {
+    const sendMessage: QueueSender = vi.fn(() =>
+      Promise.resolve({ messageId: "message-1" })
+    );
+    const first = new VercelQueueScanDispatcher(
+      sendMessage,
+      createJob("queued", { dispatchGeneration: 0 }),
+      vi.fn()
+    );
+    const reset = new VercelQueueScanDispatcher(
+      sendMessage,
+      createJob("queued", { dispatchGeneration: 1 }),
+      vi.fn()
+    );
+
+    await first.dispatch(createDispatchInput());
+    await reset.dispatch(createDispatchInput());
+
+    const keys = vi
+      .mocked(sendMessage)
+      .mock.calls.map(([, , options]) => options?.idempotencyKey);
+    expect(keys).toEqual([`${JOB_ID}:0`, `${JOB_ID}:1`]);
+  });
+
+  it("fails its own dispatch generation when the provider rejects publication", async () => {
     const sendMessage: QueueSender = vi.fn(() =>
       Promise.reject(new Error("queue unavailable"))
     );
-    const recordFailure = vi.fn(() => Promise.resolve());
+    const recordFailure = vi.fn(() => Promise.resolve(true));
     const dispatcher = new VercelQueueScanDispatcher(
       sendMessage,
-      createJob(),
+      createJob("queued", { dispatchGeneration: 2 }),
       recordFailure
     );
 
@@ -120,12 +150,32 @@ describe("scan dispatchers", () => {
       dispatcher.dispatch(createDispatchInput())
     ).rejects.toMatchObject({
       code: "ASYNC_QUEUE_UNAVAILABLE",
+      retryable: true,
     });
     expect(recordFailure).toHaveBeenCalledWith(
       JOB_ID,
-      expect.objectContaining({ code: "SERVICE_NOT_CONFIGURED" }),
-      false,
-      5
+      2,
+      expect.objectContaining({ code: "SERVICE_NOT_CONFIGURED" })
     );
+  });
+
+  it("leaves a shared job alone when a joining request cannot publish", async () => {
+    const sendMessage: QueueSender = vi.fn(() =>
+      Promise.reject(new Error("queue unavailable"))
+    );
+    const recordFailure = vi.fn(() => Promise.resolve(true));
+    const dispatcher = new VercelQueueScanDispatcher(
+      sendMessage,
+      createJob("running", { dispatchOwner: false }),
+      recordFailure
+    );
+
+    await expect(
+      dispatcher.dispatch(createDispatchInput())
+    ).rejects.toMatchObject({
+      code: "ASYNC_QUEUE_UNAVAILABLE",
+      retryable: true,
+    });
+    expect(recordFailure).not.toHaveBeenCalled();
   });
 });

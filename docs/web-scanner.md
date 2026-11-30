@@ -105,7 +105,20 @@ Neon stores only its SHA-256 hash.
   leases are globally capped, duplicate delivery checks the result cache before
   source work, and retryable failures are attempted at most the configured
   count. The provider uses at-least-once delivery, so every transition is
-  idempotent.
+  idempotent. Completion and failure writes are fenced by the claimed dispatch
+  generation, the claimed attempt, and the `running` state, so a worker whose
+  lease was superseded, including by a reset that restarted attempts, cannot
+  requeue, fail, or complete another worker's attempt.
+- Vercel Queues accepts a repeated idempotency key but delivers only one
+  message within `min(retention, 24h)`. Messages are therefore keyed by job ID
+  and a dispatch generation that increments whenever a failed, expired,
+  evicted, or stalled job is reset for resubmission. A request that fails to
+  publish marks the job failed only when it created or reset that generation
+  and no delivery has been observed; requests that joined an existing job
+  receive a retryable error and leave the shared job untouched.
+- A queued job, or a running job whose lease lapsed, that sees no queue
+  delivery for 15 minutes reports a retryable `SCAN_TIMEOUT` to pollers, and
+  the next submission resets it under a new dispatch generation.
 - The private queue route has a 300-second function duration, a 240-second
   application deadline, and a five-minute visibility lease that the SDK
   extends while work is active. The public polling route is non-cacheable and

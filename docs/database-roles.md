@@ -57,4 +57,6 @@ The verifier fails unless the credentials resolve to different roles, the
 runtime login is a non-privileged member of `shadscan_runtime`, direct table and
 schema creation privileges are absent, the bounded functions remain executable,
 and the concurrent rate-limit, atomic rate-limit, scan-cache, bearer-token, and
-job-lease behavior pass.
+job-lease behavior pass, including rejection of stale completion, failure, and
+publication-failure writes that do not hold the current claim or dispatch
+generation.
