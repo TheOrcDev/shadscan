@@ -6,6 +6,7 @@ import {
   readFile,
   realpath,
   rm,
+  stat,
   symlink,
   writeFile,
 } from "node:fs/promises";
@@ -13,7 +14,23 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ProjectDiscoveryError } from "../src/discovery";
+import { SCAN_SOURCE_LIMITS } from "../src/source-requirements";
 import { exportStagedTree } from "../src/staged-tree";
+
+const MIB = 1024 * 1024;
+
+/** Deterministic, poorly compressible bytes so Git stores real blob sizes. */
+const createLargeContent = (size: number, seed: number): Buffer => {
+  const content = Buffer.allocUnsafe(size);
+  let state = seed;
+
+  for (let index = 0; index < size; index += 1) {
+    state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
+    content[index] = state % 256;
+  }
+
+  return content;
+};
 
 const temporaryDirectories: string[] = [];
 
@@ -180,6 +197,91 @@ describe("exportStagedTree", () => {
       expect(
         await readFile(path.join(tree.projectPath, "package.json"), "utf8")
       ).toBe('{"name":"partial"}\n');
+    } finally {
+      await tree.cleanup();
+    }
+  });
+
+  it("streams multi-megabyte blobs and placeholders ones the scanner never reads", async () => {
+    const repository = await createRepository();
+    const readable = createLargeContent(SCAN_SOURCE_LIMITS.maxFileBytes - 1, 1);
+    const oversizedBytes = 24 * MIB;
+    await repository.write("package.json", '{"name":"large"}\n');
+    await writeFile(path.join(repository.root, "readable.bin"), readable);
+    await writeFile(
+      path.join(repository.root, "opengraph-image.png"),
+      createLargeContent(oversizedBytes, 2)
+    );
+    git(repository.root, ["add", "--all"]);
+
+    const startedAt = performance.now();
+    const tree = await exportStagedTree(repository.root, {
+      environment: createGitTestEnvironment(),
+    });
+    const elapsedMs = performance.now() - startedAt;
+
+    try {
+      expect(await readFile(path.join(tree.rootDir, "readable.bin"))).toEqual(
+        readable
+      );
+      // The oversized blob keeps its path and size, so presence and size
+      // checks match the working tree, without streaming its content.
+      const placeholder = path.join(tree.rootDir, "opengraph-image.png");
+      expect((await stat(placeholder)).size).toBe(oversizedBytes);
+      expect(
+        (await readFile(placeholder))
+          .subarray(0, 16)
+          .every((byte) => byte === 0)
+      ).toBe(true);
+      expect(elapsedMs).toBeLessThan(10_000);
+    } finally {
+      await tree.cleanup();
+    }
+  });
+
+  it("skips a staged path that collides by case instead of failing", async () => {
+    const repository = await createRepository();
+    await repository.write("package.json", '{"name":"case"}\n');
+    git(repository.root, ["add", "--all"]);
+    const upper = git(repository.root, ["hash-object", "-w", "--stdin"], {
+      input: "export const upper = true;\n",
+    }).trim();
+    const lower = git(repository.root, ["hash-object", "-w", "--stdin"], {
+      input: "export const lower = true;\n",
+    }).trim();
+    git(repository.root, [
+      "update-index",
+      "--add",
+      "--cacheinfo",
+      `100644,${upper},src/Button.tsx`,
+      "--cacheinfo",
+      `100644,${lower},src/button.tsx`,
+    ]);
+    const probe = path.join(repository.root, "CaseProbe");
+    await writeFile(probe, "");
+    const caseInsensitive = await exists(
+      path.join(repository.root, "caseprobe")
+    );
+
+    const tree = await exportStagedTree(repository.root, {
+      environment: createGitTestEnvironment(),
+    });
+
+    try {
+      expect(
+        await readFile(path.join(tree.rootDir, "src/Button.tsx"), "utf8")
+      ).toBe("export const upper = true;\n");
+
+      if (caseInsensitive) {
+        expect(tree.warnings).toEqual([
+          expect.stringContaining("--staged skipped src/button.tsx"),
+        ]);
+      } else {
+        expect(tree.warnings).toEqual([]);
+        expect(
+          await readFile(path.join(tree.rootDir, "src/button.tsx"), "utf8")
+        ).toBe("export const lower = true;\n");
+      }
     } finally {
       await tree.cleanup();
     }

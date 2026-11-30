@@ -868,6 +868,11 @@ const runScanAction = async (
       await resolveProjectPath(projectPath)
     );
 
+    // Warnings go to stderr so JSON or prompt output on stdout stays clean.
+    for (const warning of stagedTree.warnings) {
+      process.stderr.write(`Warning: ${sanitizeTerminalText(warning)}\n`);
+    }
+
     try {
       await runSourceScanAction(stagedTree.projectPath, options, command, {
         outputFormat,

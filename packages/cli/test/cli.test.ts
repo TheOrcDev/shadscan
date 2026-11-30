@@ -906,6 +906,65 @@ describe("CLI contract", () => {
     }
   });
 
+  it("keeps presence checks for oversized staged assets with --staged", async () => {
+    const fixture = await createRuleFixture({
+      next: "16.2.10",
+      react: "19.2.4",
+    });
+    const previousGitEnvironment = Object.fromEntries(
+      Object.entries(process.env).filter(([name]) => name.startsWith("GIT_"))
+    );
+    const withoutDuration = (output: string): Record<string, unknown> => ({
+      ...(JSON.parse(output) as Record<string, unknown>),
+      durationMs: 0,
+    });
+
+    for (const name of Object.keys(previousGitEnvironment)) {
+      Reflect.deleteProperty(process.env, name);
+    }
+
+    try {
+      await fixture.write(
+        "app/layout.tsx",
+        'export default function Layout({ children }: { children: React.ReactNode }) { return <html lang="en"><body>{children}</body></html>; }\n'
+      );
+      await fixture.write(
+        "app/page.tsx",
+        "export default function Page() { return <main>Home</main>; }\n"
+      );
+      // Larger than the scanner's per-file limit, so the export writes a
+      // same-size placeholder instead of streaming the blob.
+      await writeFile(
+        path.join(fixture.rootDir, "app/opengraph-image.png"),
+        Buffer.alloc(3 * 1024 * 1024, 7)
+      );
+      const initialized = spawnSync("git", ["init", "--quiet"], {
+        cwd: fixture.rootDir,
+      });
+      const staged = spawnSync("git", ["add", "--all"], {
+        cwd: fixture.rootDir,
+      });
+      expect([initialized.status, staged.status]).toEqual([0, 0]);
+
+      const workingTree = withoutDuration(
+        await captureOutput(["--json"], fixture.rootDir)
+      );
+      const stagedReport = withoutDuration(
+        await captureOutput(["--staged", "--json"], fixture.rootDir)
+      );
+
+      expect(stagedReport).toEqual(workingTree);
+      expect(
+        (stagedReport.findings as { id: string; status: string }[]).find(
+          ({ id }) => id === "social-preview-present"
+        )
+      ).toMatchObject({ status: "pass" });
+    } finally {
+      restoreEnvironment(previousGitEnvironment);
+      await fixture.cleanup();
+    }
+  });
+
   it("rejects --staged outside source audits", async () => {
     await expect(
       captureOutput(["--staged", "--list-projects"])

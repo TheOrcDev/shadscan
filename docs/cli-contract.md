@@ -37,7 +37,14 @@ shadscan --check-ui <url> [--route <path> ...]
   such as `node_modules` are absent, so `tsconfig` `extends` chains that
   resolve into installed packages are not followed. The project path keeps its
   location relative to the repository root, so monorepo applications and
-  workspace roots scan as they would in a clean checkout. An index with
+  workspace roots scan as they would in a clean checkout. Blobs larger than
+  the scanner's 2 MiB per-file source limit are never read, so they are
+  exported as same-size empty placeholders: presence and size checks (social
+  images, robots and sitemap files, oversized-source coverage warnings) match
+  the working tree without streaming large assets. When two staged paths
+  differ only in case and the temporary directory's filesystem is
+  case-insensitive, the later path is skipped with one `Warning:` line on
+  stderr instead of failing. An index with
   unresolved merge conflicts, or a project outside a Git worktree, fails with
   `PROJECT_NOT_FOUND`. `--staged` cannot be combined with `--apply`,
   `--list-projects`, or `--check-ui`, and skips post-scan actions.
