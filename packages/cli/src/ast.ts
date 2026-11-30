@@ -403,15 +403,79 @@ const getLineNumber = (file: ParsedSourceFile, node: Node): number =>
   file.sourceFile.getLineAndCharacterOfPosition(node.getStart(file.sourceFile))
     .line + 1;
 
+/**
+ * Returned from a `walkNodes` visitor to skip the visited node's descendants.
+ */
+const WALK_SKIP_CHILDREN: unique symbol = Symbol("walkNodes.skipChildren");
+/**
+ * Returned from a `walkNodes` visitor to end the whole walk immediately.
+ */
+const WALK_STOP: unique symbol = Symbol("walkNodes.stop");
+
+type WalkControl = typeof WALK_SKIP_CHILDREN | typeof WALK_STOP;
+
+/**
+ * Visits `root` and its descendants in pre-order, in `forEachChild` order.
+ *
+ * The walk is iterative, so arbitrarily deep trees cannot overflow the call
+ * stack. `ancestors` (root first, nearest parent last) is a single array that
+ * is mutated as the walk proceeds: it is only valid during the visitor call.
+ * Visitors must not mutate it and must copy it (`[...ancestors]`) before
+ * retaining it beyond the callback.
+ *
+ * Returning `WALK_SKIP_CHILDREN` or `WALK_STOP` from the visitor controls the
+ * walk; any other return value is ignored and the walk continues.
+ */
 const walkNodes = (
-  node: Node,
-  visitor: (node: Node, ancestors: Node[]) => void,
-  ancestors: Node[] = []
+  root: Node,
+  visitor: (node: Node, ancestors: Node[]) => unknown,
+  initialAncestors: readonly Node[] = []
 ): void => {
-  visitor(node, ancestors);
-  forEachChild(node, (child) => {
-    walkNodes(child, visitor, [...ancestors, node]);
-  });
+  const ancestors: Node[] = [...initialAncestors];
+  const nodeStack: Node[] = [root];
+  const depthStack: number[] = [ancestors.length];
+  let childDepth = 0;
+  // Must not return a truthy value: `forEachChild` stops at the first one.
+  const pushChild = (child: Node): void => {
+    nodeStack.push(child);
+    depthStack.push(childDepth);
+  };
+
+  while (nodeStack.length > 0) {
+    const node = nodeStack.pop() as Node;
+    const depth = depthStack.pop() as number;
+
+    while (ancestors.length > depth) {
+      ancestors.pop();
+    }
+
+    const control = visitor(node, ancestors);
+
+    if (control === WALK_STOP) {
+      return;
+    }
+
+    if (control === WALK_SKIP_CHILDREN) {
+      continue;
+    }
+
+    ancestors.push(node);
+    childDepth = depth + 1;
+    const firstChildIndex = nodeStack.length;
+    forEachChild(node, pushChild);
+
+    // Children were pushed in source order; reverse them so the first child
+    // is popped (visited) first. Depths are all equal, so only nodes move.
+    for (
+      let left = firstChildIndex, right = nodeStack.length - 1;
+      left < right;
+      left += 1, right -= 1
+    ) {
+      const leftNode = nodeStack[left] as Node;
+      nodeStack[left] = nodeStack[right] as Node;
+      nodeStack[right] = leftNode;
+    }
+  }
 };
 
 const visitJsxNodes = (
@@ -547,6 +611,7 @@ export type {
   ParsedSourceFile,
   SourceScope,
   TextExpressionResolver,
+  WalkControl,
 };
 export {
   ancestorHasTagName,
@@ -568,5 +633,7 @@ export {
   isFunctionOwner,
   parseProjectSourceFiles,
   visitJsxNodes,
+  WALK_SKIP_CHILDREN,
+  WALK_STOP,
   walkNodes,
 };

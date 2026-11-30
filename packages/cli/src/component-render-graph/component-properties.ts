@@ -17,7 +17,7 @@ import {
   type JsxOpeningLikeElement,
   SyntaxKind,
 } from "typescript";
-import { walkNodes } from "../ast";
+import { WALK_STOP, walkNodes } from "../ast";
 import { compareCodeUnits } from "../deterministic-order";
 import { getResponsiveVisibilityFromClassNames } from "../rules/responsive-visibility";
 import type { ChildrenBindings, SupportedFunction } from "./types";
@@ -281,13 +281,9 @@ const bodyMayReferenceProp = (
 
   let found = false;
   walkNodes(body, (candidate) => {
-    if (found) {
-      return;
-    }
-
     if (isIdentifier(candidate) && bindings.valueNames.has(candidate.text)) {
       found = true;
-      return;
+      return WALK_STOP;
     }
 
     if (
@@ -297,7 +293,7 @@ const bodyMayReferenceProp = (
       candidate.expression.text === bindings.objectName
     ) {
       found = true;
-      return;
+      return WALK_STOP;
     }
 
     if (
@@ -308,6 +304,7 @@ const bodyMayReferenceProp = (
       candidate.name.text === propName
     ) {
       found = true;
+      return WALK_STOP;
     }
   });
 

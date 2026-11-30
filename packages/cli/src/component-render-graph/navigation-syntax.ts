@@ -4,7 +4,7 @@ import {
   type JsxOpeningLikeElement,
   type Node,
 } from "typescript";
-import { getJsxTagName, walkNodes } from "../ast";
+import { getJsxTagName, WALK_STOP, walkNodes } from "../ast";
 import { POTENTIAL_NAVIGATION_NAME_PATTERN } from "./constants";
 
 const isPotentialNavigationTag = (tagName: string): boolean =>
@@ -16,10 +16,6 @@ const subtreeHasPotentialNavigation = (node: Node): boolean => {
   let found = false;
 
   walkNodes(node, (candidate) => {
-    if (found) {
-      return;
-    }
-
     let opening: JsxOpeningLikeElement | null = null;
     if (isJsxElement(candidate)) {
       opening = candidate.openingElement;
@@ -28,6 +24,7 @@ const subtreeHasPotentialNavigation = (node: Node): boolean => {
     }
     const tagName = opening ? getJsxTagName(opening) : null;
     found = Boolean(tagName && isPotentialNavigationTag(tagName));
+    return found ? WALK_STOP : undefined;
   });
 
   return found;
