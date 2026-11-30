@@ -5,9 +5,9 @@ const SCANNER_TRACE_EXCLUDES = [
   "./.git",
   "./.git/**/*",
   "./.oxlintrc.json",
-  "./app/**/*",
-  "./changelog/**/*",
   // Common directory names must not strip matching JavaScript from Next.
+  "./app/**/*.{css,ico,png,svg,ts,tsx}",
+  "./changelog/**/*",
   "./components/**/*.{ts,tsx}",
   "./design/**/*",
   "./docs/**/*",
