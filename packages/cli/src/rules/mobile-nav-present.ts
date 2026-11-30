@@ -2,12 +2,17 @@ import path from "node:path";
 import {
   createSourceFile,
   type Expression,
+  type FunctionDeclaration,
   forEachChild,
+  getModifiers,
   isArrayBindingPattern,
   isArrayLiteralExpression,
   isAsExpression,
   isBindingElement,
   isCallExpression,
+  isExportAssignment,
+  isExportDeclaration,
+  isFunctionDeclaration,
   isIdentifier,
   isImportDeclaration,
   isJsxAttribute,
@@ -16,6 +21,7 @@ import {
   isJsxOpeningElement,
   isJsxSelfClosingElement,
   isJsxText,
+  isNamedExports,
   isNamedImports,
   isParenthesizedExpression,
   isPropertyAccessExpression,
@@ -24,17 +30,21 @@ import {
   isStringLiteral,
   isVariableDeclaration,
   isVariableDeclarationList,
+  isVariableStatement,
   type JsxElement,
   type JsxOpeningLikeElement,
   type Node,
   NodeFlags,
   ScriptKind,
   ScriptTarget,
+  SyntaxKind,
+  type VariableStatement,
 } from "typescript";
 import {
   findOwnedSourceScopes,
   getJsxAttributeValue,
   getJsxTagName,
+  type SourceScope,
 } from "../ast";
 import type { AuditRule } from "../audit";
 import type { ProjectDiscovery } from "../discovery";
@@ -68,8 +78,21 @@ interface PanelCandidate {
   states: Set<string>;
 }
 
+interface ImportBinding {
+  importedName: string;
+  moduleName: string;
+}
+
+/** Component names that own a navigation scope, locally and as exported. */
+interface NavigationOwnerNames {
+  exported: Set<string>;
+  local: Set<string>;
+}
+
 const NAVIGATION_PATTERN = /<(?:nav|NavigationMenu|Sidebar)(?:\s|>)/;
 const MOBILE_PANEL_PATTERN = /<(?:SheetContent|DrawerContent|Sidebar)(?:\s|>)/;
+const MOBILE_PANEL_CONTENT_PATTERN = /<(?:SheetContent|DrawerContent)(?:\s|>)/;
+const MOBILE_PANEL_CONTENT_TAGS = ["SheetContent", "DrawerContent"];
 const MOBILE_TRIGGER_PATTERN =
   /<(?:SheetTrigger|DrawerTrigger|SidebarTrigger)(?:\s|>)|aria-label=["'][^"']*(?:menu|navigation)[^"']*["']|<(?:Menu|MenuIcon)(?:\s|>)/i;
 const RESPONSIVE_PATTERN =
@@ -594,8 +617,10 @@ const hasDirectMobileNavigation = (
   return hasResponsiveNavigation;
 };
 
-/** Maps each imported local name to the module it came from. */
-const getFileImports = (file: SourceFile): Map<string, string> => {
+/** Maps each imported local name to its module and exported name. */
+const getFileImportBindings = (
+  file: SourceFile
+): Map<string, ImportBinding> => {
   const sourceFile = createSourceFile(
     file.path,
     file.content,
@@ -603,7 +628,7 @@ const getFileImports = (file: SourceFile): Map<string, string> => {
     true,
     ScriptKind.TSX
   );
-  const imports = new Map<string, string>();
+  const imports = new Map<string, ImportBinding>();
 
   for (const statement of sourceFile.statements) {
     if (
@@ -619,20 +644,35 @@ const getFileImports = (file: SourceFile): Map<string, string> => {
     const importClause = statement.importClause;
 
     if (importClause?.name) {
-      imports.set(importClause.name.text, moduleName);
+      imports.set(importClause.name.text, {
+        importedName: "default",
+        moduleName,
+      });
     }
 
     const namedBindings = importClause?.namedBindings;
 
     if (namedBindings && isNamedImports(namedBindings)) {
       for (const element of namedBindings.elements) {
-        imports.set(element.name.text, moduleName);
+        imports.set(element.name.text, {
+          importedName: (element.propertyName ?? element.name).text,
+          moduleName,
+        });
       }
     }
   }
 
   return imports;
 };
+
+/** Maps each imported local name to the module it came from. */
+const getFileImports = (file: SourceFile): Map<string, string> =>
+  new Map(
+    [...getFileImportBindings(file)].map(([localName, binding]) => [
+      localName,
+      binding.moduleName,
+    ])
+  );
 
 /**
  * Component tags rendered beneath a `<SidebarProvider>`. Used to prove the
@@ -832,6 +872,199 @@ const findShadcnSidebarMobileNavigation = (
   );
 };
 
+const isExported = (statement: FunctionDeclaration | VariableStatement) =>
+  getModifiers(statement)?.some(
+    (modifier) => modifier.kind === SyntaxKind.ExportKeyword
+  ) ?? false;
+
+const isDefaultExported = (statement: FunctionDeclaration) =>
+  getModifiers(statement)?.some(
+    (modifier) => modifier.kind === SyntaxKind.DefaultKeyword
+  ) ?? false;
+
+const containsScope = (node: Node, scope: SourceScope): boolean =>
+  node.getStart(scope.file.sourceFile) <= scope.start &&
+  node.getEnd() >= scope.end;
+
+const addFunctionOwnerNames = (
+  statement: FunctionDeclaration,
+  names: NavigationOwnerNames
+): void => {
+  const localName = statement.name?.text;
+
+  if (localName) {
+    names.local.add(localName);
+  }
+
+  if (!isExported(statement)) {
+    return;
+  }
+
+  if (isDefaultExported(statement)) {
+    names.exported.add("default");
+  } else if (localName) {
+    names.exported.add(localName);
+  }
+};
+
+const addVariableOwnerNames = (
+  statement: VariableStatement,
+  scopes: SourceScope[],
+  names: NavigationOwnerNames
+): void => {
+  for (const declaration of statement.declarationList.declarations) {
+    if (
+      !(
+        isIdentifier(declaration.name) &&
+        scopes.some((scope) => containsScope(declaration, scope))
+      )
+    ) {
+      continue;
+    }
+
+    names.local.add(declaration.name.text);
+
+    if (isExported(statement)) {
+      names.exported.add(declaration.name.text);
+    }
+  }
+};
+
+/** `export default NavLinks` and `export { NavLinks as MainNav }`. */
+const addSeparateExportNames = (
+  statement: Node,
+  names: NavigationOwnerNames
+): void => {
+  if (
+    isExportAssignment(statement) &&
+    !statement.isExportEquals &&
+    isIdentifier(statement.expression) &&
+    names.local.has(statement.expression.text)
+  ) {
+    names.exported.add("default");
+    return;
+  }
+
+  if (
+    !(
+      isExportDeclaration(statement) &&
+      !statement.moduleSpecifier &&
+      statement.exportClause &&
+      isNamedExports(statement.exportClause)
+    )
+  ) {
+    return;
+  }
+
+  for (const element of statement.exportClause.elements) {
+    if (names.local.has((element.propertyName ?? element.name).text)) {
+      names.exported.add(element.name.text);
+    }
+  }
+};
+
+/** Names of the top-level components that own the given navigation scopes. */
+const getNavigationOwnerNames = (
+  scopes: SourceScope[]
+): NavigationOwnerNames => {
+  const names: NavigationOwnerNames = { exported: new Set(), local: new Set() };
+  const statements = scopes[0]?.file.sourceFile.statements ?? [];
+
+  for (const statement of statements) {
+    if (!scopes.some((scope) => containsScope(statement, scope))) {
+      continue;
+    }
+
+    if (isFunctionDeclaration(statement)) {
+      addFunctionOwnerNames(statement, names);
+    } else if (isVariableStatement(statement)) {
+      addVariableOwnerNames(statement, scopes, names);
+    }
+  }
+
+  for (const statement of statements) {
+    addSeparateExportNames(statement, names);
+  }
+
+  return names;
+};
+
+/**
+ * Navigation is often authored in its own component and rendered inside a
+ * Sheet or Drawer by a separate mobile menu. Finds a panel scope that has a
+ * responsive trigger and renders a navigation-owning component — imported
+ * from its own module or declared in the same file — inside its content.
+ */
+const findPanelRenderedNavigation = async (
+  navigationScopes: SourceScope[],
+  project: ProjectDiscovery,
+  resolver: ProjectModuleResolver
+): Promise<SourceScope | null> => {
+  const scopesByPath = new Map<string, SourceScope[]>();
+
+  for (const scope of navigationScopes) {
+    const filePath = path.resolve(scope.file.filePath);
+    scopesByPath.set(filePath, [...(scopesByPath.get(filePath) ?? []), scope]);
+  }
+
+  const ownerNamesByPath = new Map(
+    [...scopesByPath].map(([filePath, scopes]) => [
+      filePath,
+      getNavigationOwnerNames(scopes),
+    ])
+  );
+  const panelScopes = (
+    await findOwnedSourceScopes(project, MOBILE_PANEL_CONTENT_PATTERN)
+  ).filter(
+    (scope) =>
+      !GENERATED_UI_PATH_PATTERN.test(scope.file.filePath) &&
+      hasPrimitiveMobileNavigation(scope.content)
+  );
+
+  for (const panelScope of panelScopes) {
+    const panelPath = panelScope.file.filePath;
+    const imports = getFileImportBindings({
+      content: panelScope.file.content,
+      path: panelPath,
+    });
+    const renderedTags = MOBILE_PANEL_CONTENT_TAGS.flatMap((containerTag) =>
+      getTagsRenderedInside(
+        { content: panelScope.content, path: panelPath },
+        containerTag
+      )
+    );
+
+    for (const tagName of renderedTags) {
+      const binding = imports.get(tagName);
+
+      if (!binding) {
+        if (ownerNamesByPath.get(path.resolve(panelPath))?.local.has(tagName)) {
+          return panelScope;
+        }
+
+        continue;
+      }
+
+      const resolvedPath = resolveProjectModulePath({
+        containingFile: panelPath,
+        hasCandidate: (candidate) => ownerNamesByPath.has(candidate),
+        moduleName: binding.moduleName,
+        project,
+        resolver,
+      });
+
+      if (
+        resolvedPath &&
+        ownerNamesByPath.get(resolvedPath)?.exported.has(binding.importedName)
+      ) {
+        return panelScope;
+      }
+    }
+  }
+
+  return null;
+};
+
 const mobileNavPresentRule: AuditRule = {
   adapters: ["core"],
   category: "interaction",
@@ -871,10 +1104,11 @@ const mobileNavPresentRule: AuditRule = {
       }
     }
 
+    const resolver = await getProjectModuleResolver(project, filesystemRoot);
     const sidebarNavigation = findShadcnSidebarMobileNavigation(
       sourceFiles,
       project,
-      await getProjectModuleResolver(project, filesystemRoot)
+      resolver
     );
     if (sidebarNavigation) {
       return pass(
@@ -884,6 +1118,19 @@ const mobileNavPresentRule: AuditRule = {
           sidebarNavigation.content,
           SHADCN_SIDEBAR_COMPOSITION_PATTERN
         )
+      );
+    }
+
+    const panelNavigation = await findPanelRenderedNavigation(
+      navigationScopes,
+      project,
+      resolver
+    );
+    if (panelNavigation) {
+      return pass(
+        "Navigation component is rendered inside a Sheet or Drawer panel with a responsive mobile trigger.",
+        panelNavigation.file.filePath,
+        panelNavigation.line
       );
     }
 
