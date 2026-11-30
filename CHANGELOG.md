@@ -15,6 +15,13 @@ stable releases published under `latest`.
   26. The release gate, contributor guide, and READMEs now state the same
   floor.
 
+### Security
+
+- Upgrade the `zod` dependency to `4.6.6`, past
+  [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5)
+  (unbounded memory use validating oversized constrained collections,
+  unpatched below 4.6.6).
+
 ## 0.17.1 - 2026-08-23
 
 ### Fixed
