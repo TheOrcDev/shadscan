@@ -19,13 +19,13 @@ const temporaryDirectories: string[] = [];
 
 /** Git configuration and repository variables from the caller are ignored. */
 const createGitTestEnvironment = (
-  overrides: NodeJS.ProcessEnv = {}
+  overrides: Record<string, string> = {}
 ): NodeJS.ProcessEnv => {
-  const environment: NodeJS.ProcessEnv = {};
+  const environment: NodeJS.ProcessEnv = { ...process.env };
 
-  for (const [name, value] of Object.entries(process.env)) {
-    if (!name.startsWith("GIT_")) {
-      environment[name] = value;
+  for (const name of Object.keys(environment)) {
+    if (name.startsWith("GIT_")) {
+      Reflect.deleteProperty(environment, name);
     }
   }
 

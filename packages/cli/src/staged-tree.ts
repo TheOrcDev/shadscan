@@ -18,7 +18,7 @@ const GIT_PATH_VARIABLES = [
   "GIT_WORK_TREE",
 ] as const;
 const REGULAR_FILE_MODES = new Set(["100644", "100755"]);
-const INDEX_ENTRY_PATTERN = /^(\d{6}) ([0-9a-f]{40,64}) (\d)\t(.+)$/su;
+const INDEX_ENTRY_PATTERN = /^(\d{6}) ([0-9a-f]{40,64}) (\d)\t([\s\S]+)$/u;
 const PATH_SEGMENT_SEPARATOR_PATTERN = /[\\/]/u;
 const WINDOWS_DRIVE_PATTERN = /^[A-Za-z]:/u;
 const LINE_FEED = 0x0a;
