@@ -318,6 +318,75 @@ export default function Home() {
     ).toBe("not-applicable");
   });
 
+  it("reads .js and .ts route modules and skips resource routes", async () => {
+    const rootDir = await createFixture();
+    await writeReactRouterProject(rootDir);
+    await writeFixtureFile(rootDir, "app/root.tsx", ROOT_BARE);
+    await writeFixtureFile(
+      rootDir,
+      "app/routes/api.ts",
+      "export async function loader() { return Response.json({ ok: true }); }\n"
+    );
+
+    expect(
+      await getFindingStatus(
+        rootDir,
+        [routeLoadingBoundaryPresentRule],
+        "route-loading-boundary-present"
+      )
+    ).toBe("not-applicable");
+
+    await writeFixtureFile(
+      rootDir,
+      "app/routes/home.js",
+      `import { createElement } from "react";
+
+export async function loader() {
+  return { items: [] };
+}
+
+export default function Home() {
+  return createElement("main", null, "Home");
+}
+`
+    );
+
+    expect(
+      await getFindingStatus(
+        rootDir,
+        [routeLoadingBoundaryPresentRule],
+        "route-loading-boundary-present"
+      )
+    ).toBe("fail");
+
+    await writeFixtureFile(
+      rootDir,
+      "app/routes/home.js",
+      `import { createElement } from "react";
+
+export async function loader() {
+  return { items: [] };
+}
+
+export function HydrateFallback() {
+  return createElement("output", { "aria-busy": "true" }, "Loading…");
+}
+
+export default function Home() {
+  return createElement("main", null, "Home");
+}
+`
+    );
+
+    expect(
+      await getFindingStatus(
+        rootDir,
+        [routeLoadingBoundaryPresentRule],
+        "route-loading-boundary-present"
+      )
+    ).toBe("pass");
+  });
+
   it("accepts useNavigation pending UI as loading coverage", async () => {
     const rootDir = await createFixture();
     await writeReactRouterProject(rootDir);
