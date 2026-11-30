@@ -38,8 +38,8 @@ import {
   isShorthandPropertyAssignment,
   isSpreadElement,
   isStringLiteral,
-  isVariableDeclaration,
   isTemplateExpression,
+  isVariableDeclaration,
   type JsxChild,
   type JsxElement,
   type JsxOpeningLikeElement,
@@ -52,8 +52,8 @@ import {
   ScriptTarget,
   type SourceFile,
   SyntaxKind,
-  type VariableDeclaration,
   type TemplateExpression,
+  type VariableDeclaration,
 } from "typescript";
 import type { ProjectDiscovery } from "./discovery";
 import {
