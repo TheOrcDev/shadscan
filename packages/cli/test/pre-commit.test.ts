@@ -529,7 +529,7 @@ describe("pre-commit installation plans", () => {
 
       expect(plan).toMatchObject({
         command:
-          "pnpm dlx @shadscan/cli@0.1.0 ./apps/web --fail-under 92 --no-roast --no-interactive",
+          "pnpm dlx @shadscan/cli@0.1.0 ./apps/web --staged --fail-under 92 --no-roast --no-interactive",
         mode: "automatic",
         projectRoot: fixture.projectRoot,
       });
