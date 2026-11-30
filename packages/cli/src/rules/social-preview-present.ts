@@ -1,4 +1,23 @@
 import path from "node:path";
+import {
+  type Expression,
+  forEachChild,
+  isAsExpression,
+  isIdentifier,
+  isObjectLiteralExpression,
+  isParenthesizedExpression,
+  isPropertyAssignment,
+  isSatisfiesExpression,
+  isStringLiteral,
+  type Node,
+  type ObjectLiteralExpression,
+  type PropertyName,
+} from "typescript";
+import {
+  getLineNumber,
+  type ParsedSourceFile,
+  parseProjectSourceFiles,
+} from "../ast";
 import type { AuditRule, AuditRuleResult } from "../audit";
 import type { ProjectDiscovery } from "../discovery";
 import { getAstroSourceFiles } from "./astro-mounts";
@@ -23,6 +42,76 @@ const TEMPLATE_SOCIAL_IMAGE_PATTERN =
 const SOCIAL_IMAGE_META_KEYS = ["property", "name"] as const;
 const SOCIAL_IMAGE_META_NAMES = ["og:image", "twitter:image"] as const;
 
+const SOCIAL_METADATA_KEYS = new Set(["openGraph", "twitter"]);
+const SOCIAL_IMAGE_KEYS = new Set(["image", "images"]);
+
+const getStaticPropertyName = (name: PropertyName): string | null =>
+  isIdentifier(name) || isStringLiteral(name) ? name.text : null;
+
+const hasOwnImageProperty = (object: ObjectLiteralExpression): boolean =>
+  object.properties.some(
+    (property) =>
+      isPropertyAssignment(property) &&
+      SOCIAL_IMAGE_KEYS.has(getStaticPropertyName(property.name) ?? "")
+  );
+
+/** Unwraps `(…)`, `… as const`, and `… satisfies T` around an expression. */
+const unwrapTypeWrappers = (expression: Expression): Expression => {
+  let current = expression;
+
+  while (
+    isAsExpression(current) ||
+    isParenthesizedExpression(current) ||
+    isSatisfiesExpression(current)
+  ) {
+    current = current.expression;
+  }
+
+  return current;
+};
+
+/**
+ * Finds an `openGraph` or `twitter` object literal that declares `images`
+ * itself, so an `images` key from a later, unrelated object cannot pair with
+ * an image-less social metadata object.
+ */
+const findNextSocialImageMetadataLine = (
+  file: ParsedSourceFile
+): number | undefined => {
+  // Cheap text prefilter: skip files without an `openGraph: {` or
+  // `twitter: {` that is followed somewhere by an `images:` key.
+  if (!NEXT_SOCIAL_METADATA_PATTERN.test(file.content)) {
+    return;
+  }
+
+  let line: number | undefined;
+  const visit = (node: Node): void => {
+    if (line !== undefined) {
+      return;
+    }
+
+    const socialObject =
+      isPropertyAssignment(node) &&
+      SOCIAL_METADATA_KEYS.has(getStaticPropertyName(node.name) ?? "")
+        ? unwrapTypeWrappers(node.initializer)
+        : null;
+
+    if (
+      socialObject &&
+      isObjectLiteralExpression(socialObject) &&
+      hasOwnImageProperty(socialObject)
+    ) {
+      line = getLineNumber(file, node);
+      return;
+    }
+
+    forEachChild(node, visit);
+  };
+  visit(file.sourceFile);
+
+  return line;
+};
+
 const evaluateAppRouterSocialPreview = async (
   project: ProjectDiscovery
 ): Promise<AuditRuleResult> => {
@@ -38,11 +127,11 @@ const evaluateAppRouterSocialPreview = async (
   }
 
   const appDir = project.paths.appDir;
-  const files = await getProjectSourceFiles(project);
+  const files = await parseProjectSourceFiles(project);
 
   for (const file of files) {
     if (appDir) {
-      const relativePath = path.relative(appDir, file.path);
+      const relativePath = path.relative(appDir, file.filePath);
       const isInsideApp =
         relativePath !== ".." &&
         !relativePath.startsWith(`..${path.sep}`) &&
@@ -53,12 +142,12 @@ const evaluateAppRouterSocialPreview = async (
       }
     }
 
-    const line = getTextLineNumber(file.content, NEXT_SOCIAL_METADATA_PATTERN);
+    const line = findNextSocialImageMetadataLine(file);
 
     if (line !== undefined) {
       return pass(
         "Image-backed Open Graph or Twitter metadata found.",
-        file.path,
+        file.filePath,
         line
       );
     }

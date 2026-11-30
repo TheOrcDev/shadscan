@@ -1,3 +1,5 @@
+import { rm } from "node:fs/promises";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { animationsRespectReducedMotionRule } from "../src/rules/animations-respect-reduced-motion";
 import { colorContrastPassesRule } from "../src/rules/color-contrast-passes";
@@ -451,6 +453,128 @@ describe("browser-sensitive advisory rules", () => {
       expect(
         (await runRule(fixture.rootDir, publicAppSeoFilesPresentRule)).status
       ).toBe("pass");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  it("only treats app-wide indexing opt-outs as making SEO files optional", async () => {
+    const fixture = await createRuleFixture({
+      next: "16.0.0",
+      react: "19.2.4",
+    });
+
+    try {
+      await fixture.write(
+        "app/layout.tsx",
+        "export default function Layout({ children }) { return <html><body>{children}</body></html>; }"
+      );
+      await fixture.write("app/page.tsx", "export default function Page() {}");
+      await fixture.write(
+        "app/admin/page.tsx",
+        "export const metadata = { robots: { index: false } }; export default function Admin() {}"
+      );
+      expect(
+        (await runRule(fixture.rootDir, publicAppSeoFilesPresentRule)).status
+      ).toBe("advisory");
+
+      await fixture.write(
+        "app/robots.ts",
+        'export default function robots() { return { rules: { userAgent: "*", disallow: "/" } }; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, publicAppSeoFilesPresentRule)).status
+      ).toBe("not-applicable");
+
+      await fixture.write(
+        "app/robots.ts",
+        'export default function robots() { return { rules: { userAgent: "*", allow: "/" } }; }'
+      );
+      await fixture.write(
+        "app/layout.tsx",
+        "export const metadata = { robots: { index: false } }; export default function Layout({ children }) { return <html><body>{children}</body></html>; }"
+      );
+      expect(
+        (await runRule(fixture.rootDir, publicAppSeoFilesPresentRule)).status
+      ).toBe("not-applicable");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  it("does not treat crawler-specific robots blocks as an app-wide opt-out", async () => {
+    const fixture = await createRuleFixture({
+      next: "16.0.0",
+      react: "19.2.4",
+    });
+
+    try {
+      await fixture.write("app/page.tsx", "export default function Page() {}");
+      await fixture.write(
+        "public/robots.txt",
+        "User-agent: *\nAllow: /\n\nUser-agent: GPTBot\nDisallow: /\n"
+      );
+      expect(
+        (await runRule(fixture.rootDir, publicAppSeoFilesPresentRule)).status
+      ).toBe("advisory");
+
+      await fixture.write(
+        "public/robots.txt",
+        "User-agent: GPTBot\nUser-agent: *\nDisallow: /\n"
+      );
+      expect(
+        (await runRule(fixture.rootDir, publicAppSeoFilesPresentRule)).status
+      ).toBe("not-applicable");
+
+      await rm(path.join(fixture.rootDir, "public/robots.txt"));
+      await fixture.write(
+        "app/robots.ts",
+        'export default function robots() { return { rules: [{ userAgent: "*", allow: "/" }, { userAgent: "GPTBot", disallow: "/" }] }; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, publicAppSeoFilesPresentRule)).status
+      ).toBe("advisory");
+
+      await fixture.write(
+        "app/robots.ts",
+        'export default function robots() { return { rules: [{ disallow: ["/"] }] }; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, publicAppSeoFilesPresentRule)).status
+      ).toBe("not-applicable");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  it("treats an X-Robots-Tag noindex header as an app-wide opt-out", async () => {
+    const fixture = await createRuleFixture({
+      next: "16.0.0",
+      react: "19.2.4",
+    });
+
+    try {
+      await fixture.write("app/page.tsx", "export default function Page() {}");
+      expect(
+        (await runRule(fixture.rootDir, publicAppSeoFilesPresentRule)).status
+      ).toBe("advisory");
+
+      await fixture.write(
+        "next.config.mjs",
+        'export default { async headers() { return [{ source: "/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex" }] }]; } };'
+      );
+      expect(
+        (await runRule(fixture.rootDir, publicAppSeoFilesPresentRule)).status
+      ).toBe("not-applicable");
+
+      await rm(path.join(fixture.rootDir, "next.config.mjs"));
+      await fixture.write(
+        "proxy.ts",
+        'export function proxy() { const response = NextResponse.next(); response.headers.set("X-Robots-Tag", "noindex"); return response; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, publicAppSeoFilesPresentRule)).status
+      ).toBe("not-applicable");
     } finally {
       await fixture.cleanup();
     }
