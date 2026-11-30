@@ -665,6 +665,22 @@ describe("interaction rules", () => {
 
       await fixture.write(
         "src/button.tsx",
+        'export function Button({ flat }) { return <button className={cn("px-2", flat && "outline-none")}>Save</button>; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, focusVisibleNotSuppressedRule)).status
+      ).toBe("fail");
+
+      await fixture.write(
+        "src/button.tsx",
+        'export function Button({ flat }) { return <button className={cn("outline-none", flat ? "border-0" : "focus-visible:ring-2")}>Save</button>; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, focusVisibleNotSuppressedRule)).status
+      ).toBe("pass");
+
+      await fixture.write(
+        "src/button.tsx",
         `
           export function TabbableDialogContent({ className }) {
             return <DialogPrimitive.Popup tabIndex={0} className={cn("rounded-md outline-none", className)} />;

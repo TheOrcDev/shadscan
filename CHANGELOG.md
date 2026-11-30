@@ -28,6 +28,14 @@ stable releases published under `latest`.
   supply it, so wrappers like `<img {...props} />` no longer hard-fail. These
   rules and `button-icons-have-data-icon` share one spread helper. An explicit
   attribute is still validated as written.
+- `button-icons-have-data-icon` and `focus-visible-not-suppressed` now parse
+  `className` with one shared helper that reads string and template literals,
+  `cn`/`clsx`/`cx`/`classNames`/`twMerge`/`twJoin`/`cva` calls, and
+  conditional branches, and that separates always-applied classes from
+  conditional ones. A label such as `<span className={cn("sr-only")}>` is now
+  treated as hidden, so icon-only buttons are no longer asked for position
+  metadata. Strings inside unrelated calls, such as variant names passed to
+  `buttonVariants(...)`, are no longer read as classes.
 
 ### Security
 

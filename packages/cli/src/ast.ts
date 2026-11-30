@@ -1,8 +1,16 @@
 import {
+  type BinaryExpression,
+  type CallExpression,
   createSourceFile,
   type Expression,
   forEachChild,
+  isArrayLiteralExpression,
   isArrowFunction,
+  isAsExpression,
+  isBinaryExpression,
+  isCallExpression,
+  isComputedPropertyName,
+  isConditionalExpression,
   isFunctionDeclaration,
   isFunctionExpression,
   isIdentifier,
@@ -15,20 +23,33 @@ import {
   isJsxSpreadAttribute,
   isJsxText,
   isMethodDeclaration,
+  isNonNullExpression,
   isNoSubstitutionTemplateLiteral,
   isNumericLiteral,
+  isObjectLiteralExpression,
+  isParenthesizedExpression,
+  isPropertyAccessExpression,
+  isPropertyAssignment,
+  isSatisfiesExpression,
+  isShorthandPropertyAssignment,
+  isSpreadElement,
   isStringLiteral,
   isVariableDeclaration,
+  isTemplateExpression,
   type JsxChild,
   type JsxElement,
   type JsxOpeningLikeElement,
   type JsxSelfClosingElement,
   type Node,
+  type ObjectLiteralElementLike,
+  type ObjectLiteralExpression,
+  type PropertyName,
   ScriptKind,
   ScriptTarget,
   type SourceFile,
   SyntaxKind,
   type VariableDeclaration,
+  type TemplateExpression,
 } from "typescript";
 import type { ProjectDiscovery } from "./discovery";
 import {
@@ -456,6 +477,352 @@ const getJsxAttribute = (
   }
 
   return true;
+};
+
+/**
+ * Statically known class names on a JSX element's `className` (or `class`).
+ *
+ * Conditional policy: a class is `always` only when it is applied on every
+ * render (string and template literals, and unconditional arguments of
+ * `cn`/`clsx`/`cx`/`classNames`/`twMerge`/`twJoin`/`cva`). Classes from
+ * ternary branches, `&&`/`||`/`??` operands, object keys whose value is not
+ * literally `true`, and `cva` variant values are `conditional`: they may apply
+ * on some renders. Rules that need a class to hold on every render (such as
+ * `sr-only` hiding) read `always`; rules that care whether a class can apply
+ * at all (such as outline suppression) read both lists. Identifiers, calls to
+ * any other function, spreads, and template substitutions set `isDynamic`
+ * without contributing classes of their own (literals inside a substitution
+ * are still read), and template text glued to a substitution is dropped.
+ */
+interface StaticClassNames {
+  always: string[];
+  conditional: string[];
+  isDynamic: boolean;
+}
+
+const CLASS_NAME_ATTRIBUTES = ["className", "class"];
+const CLASS_NAME_FUNCTIONS = new Set([
+  "classNames",
+  "classnames",
+  "clsx",
+  "cn",
+  "cva",
+  "cx",
+  "twJoin",
+  "twMerge",
+]);
+const CLASS_TOKEN_SEPARATOR_PATTERN = /\s+/;
+
+const addClassTokens = (
+  tokens: readonly string[],
+  conditional: boolean,
+  result: StaticClassNames
+): void => {
+  for (const token of tokens) {
+    if (token.length > 0) {
+      (conditional ? result.conditional : result.always).push(token);
+    }
+  }
+};
+
+const unwrapClassExpression = (expression: Expression): Expression => {
+  let current = expression;
+
+  while (
+    isParenthesizedExpression(current) ||
+    isAsExpression(current) ||
+    isSatisfiesExpression(current) ||
+    isNonNullExpression(current)
+  ) {
+    current = current.expression;
+  }
+
+  return current;
+};
+
+const getClassFunctionName = (expression: Expression): string | null => {
+  if (isIdentifier(expression)) {
+    return expression.text;
+  }
+
+  return isPropertyAccessExpression(expression) ? expression.name.text : null;
+};
+
+const getStaticPropertyName = (name: PropertyName): string | null => {
+  if (isIdentifier(name) || isStringLiteral(name)) {
+    return name.text;
+  }
+
+  if (
+    isComputedPropertyName(name) &&
+    (isStringLiteral(name.expression) ||
+      isNoSubstitutionTemplateLiteral(name.expression))
+  ) {
+    return name.expression.text;
+  }
+
+  return null;
+};
+
+const collectTemplateClassNames = (
+  template: TemplateExpression,
+  conditional: boolean,
+  result: StaticClassNames
+): void => {
+  const chunks = [
+    template.head.text,
+    ...template.templateSpans.map((span) => span.literal.text),
+  ];
+
+  for (const [index, chunk] of chunks.entries()) {
+    const tokens = chunk.split(CLASS_TOKEN_SEPARATOR_PATTERN);
+    const start = index === 0 ? 0 : 1;
+    const end = index === chunks.length - 1 ? tokens.length : tokens.length - 1;
+    addClassTokens(tokens.slice(start, end), conditional, result);
+  }
+
+  for (const span of template.templateSpans) {
+    collectClassNames(span.expression, conditional, result);
+  }
+};
+
+const collectObjectClassNames = (
+  object: ObjectLiteralExpression,
+  conditional: boolean,
+  result: StaticClassNames
+): void => {
+  for (const property of object.properties) {
+    if (isShorthandPropertyAssignment(property)) {
+      addClassTokens([property.name.text], true, result);
+      continue;
+    }
+
+    const name = isPropertyAssignment(property)
+      ? getStaticPropertyName(property.name)
+      : null;
+
+    if (!(name && isPropertyAssignment(property))) {
+      result.isDynamic = true;
+      continue;
+    }
+
+    const value = unwrapClassExpression(property.initializer);
+
+    if (value.kind === SyntaxKind.FalseKeyword) {
+      continue;
+    }
+
+    addClassTokens(
+      name.split(CLASS_TOKEN_SEPARATOR_PATTERN),
+      conditional || value.kind !== SyntaxKind.TrueKeyword,
+      result
+    );
+  }
+};
+
+const collectCvaVariantOptionClassNames = (
+  variant: ObjectLiteralElementLike,
+  result: StaticClassNames
+): void => {
+  const options = isPropertyAssignment(variant)
+    ? unwrapClassExpression(variant.initializer)
+    : null;
+
+  if (!(options && isObjectLiteralExpression(options))) {
+    result.isDynamic = true;
+    return;
+  }
+
+  for (const option of options.properties) {
+    if (isPropertyAssignment(option)) {
+      collectClassNames(option.initializer, true, result);
+    } else {
+      result.isDynamic = true;
+    }
+  }
+};
+
+const collectCvaVariantClassNames = (
+  config: Expression,
+  result: StaticClassNames
+): void => {
+  const object = unwrapClassExpression(config);
+
+  if (!isObjectLiteralExpression(object)) {
+    result.isDynamic = true;
+    return;
+  }
+
+  for (const property of object.properties) {
+    if (
+      !(
+        isPropertyAssignment(property) &&
+        getStaticPropertyName(property.name) === "variants"
+      )
+    ) {
+      continue;
+    }
+
+    const variants = unwrapClassExpression(property.initializer);
+
+    if (!isObjectLiteralExpression(variants)) {
+      result.isDynamic = true;
+      continue;
+    }
+
+    for (const variant of variants.properties) {
+      collectCvaVariantOptionClassNames(variant, result);
+    }
+  }
+};
+
+const collectCallClassNames = (
+  call: CallExpression,
+  conditional: boolean,
+  result: StaticClassNames
+): void => {
+  const functionName = getClassFunctionName(call.expression);
+
+  if (!(functionName && CLASS_NAME_FUNCTIONS.has(functionName))) {
+    result.isDynamic = true;
+    return;
+  }
+
+  for (const [index, argument] of call.arguments.entries()) {
+    if (functionName === "cva" && index > 0) {
+      collectCvaVariantClassNames(argument, result);
+    } else {
+      collectClassNames(argument, conditional, result);
+    }
+  }
+};
+
+const collectBinaryClassNames = (
+  expression: BinaryExpression,
+  result: StaticClassNames
+): void => {
+  const operator = expression.operatorToken.kind;
+
+  if (operator === SyntaxKind.AmpersandAmpersandToken) {
+    collectClassNames(expression.right, true, result);
+    return;
+  }
+
+  if (
+    operator === SyntaxKind.BarBarToken ||
+    operator === SyntaxKind.QuestionQuestionToken
+  ) {
+    collectClassNames(expression.left, true, result);
+    collectClassNames(expression.right, true, result);
+    return;
+  }
+
+  result.isDynamic = true;
+};
+
+const collectClassNames = (
+  expression: Expression,
+  conditional: boolean,
+  result: StaticClassNames
+): void => {
+  const current = unwrapClassExpression(expression);
+
+  if (isStringLiteral(current) || isNoSubstitutionTemplateLiteral(current)) {
+    addClassTokens(
+      current.text.split(CLASS_TOKEN_SEPARATOR_PATTERN),
+      conditional,
+      result
+    );
+    return;
+  }
+
+  if (
+    current.kind === SyntaxKind.FalseKeyword ||
+    current.kind === SyntaxKind.NullKeyword ||
+    current.kind === SyntaxKind.TrueKeyword ||
+    (isIdentifier(current) && current.text === "undefined")
+  ) {
+    return;
+  }
+
+  if (isTemplateExpression(current)) {
+    result.isDynamic = true;
+    collectTemplateClassNames(current, conditional, result);
+    return;
+  }
+
+  if (isConditionalExpression(current)) {
+    collectClassNames(current.whenTrue, true, result);
+    collectClassNames(current.whenFalse, true, result);
+    return;
+  }
+
+  if (isBinaryExpression(current)) {
+    collectBinaryClassNames(current, result);
+    return;
+  }
+
+  if (isArrayLiteralExpression(current)) {
+    for (const element of current.elements) {
+      if (isSpreadElement(element)) {
+        result.isDynamic = true;
+      } else {
+        collectClassNames(element, conditional, result);
+      }
+    }
+    return;
+  }
+
+  if (isObjectLiteralExpression(current)) {
+    collectObjectClassNames(current, conditional, result);
+    return;
+  }
+
+  if (isCallExpression(current)) {
+    collectCallClassNames(current, conditional, result);
+    return;
+  }
+
+  result.isDynamic = true;
+};
+
+const getStaticClassNames = (node: JsxOpeningLikeElement): StaticClassNames => {
+  const result: StaticClassNames = {
+    always: [],
+    conditional: [],
+    isDynamic: false,
+  };
+
+  for (const property of node.attributes.properties) {
+    if (
+      !(
+        isJsxAttribute(property) &&
+        CLASS_NAME_ATTRIBUTES.includes(property.name.getText()) &&
+        property.initializer
+      )
+    ) {
+      continue;
+    }
+
+    if (isStringLiteral(property.initializer)) {
+      addClassTokens(
+        property.initializer.text.split(CLASS_TOKEN_SEPARATOR_PATTERN),
+        false,
+        result
+      );
+    } else if (
+      isJsxExpression(property.initializer) &&
+      property.initializer.expression
+    ) {
+      collectClassNames(property.initializer.expression, false, result);
+    } else {
+      result.isDynamic = true;
+    }
+
+    return result;
+  }
+
+  return result;
 };
 
 const getTextAttributeState = (
@@ -886,6 +1253,7 @@ export type {
   NamedFunctionDeclaration,
   ParsedSourceFile,
   SourceScope,
+  StaticClassNames,
   TextExpressionResolver,
   WalkControl,
 };
@@ -907,6 +1275,7 @@ export {
   getParsedSourceFile,
   getRangeWalkRoot,
   getSourceScopeMatchLine,
+  getStaticClassNames,
   getTextAttributeState,
   hasAccessibleText,
   hasJsxAttribute,

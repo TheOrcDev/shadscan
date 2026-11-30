@@ -1,11 +1,7 @@
 import {
   forEachChild,
-  isJsxAttribute,
-  isJsxExpression,
   isJsxOpeningElement,
   isJsxSelfClosingElement,
-  isNoSubstitutionTemplateLiteral,
-  isStringLiteral,
   type JsxOpeningLikeElement,
   type Node,
   ScriptKind,
@@ -14,6 +10,7 @@ import {
   getJsxAttributeValue,
   getJsxTagName,
   getParsedSourceFile,
+  getStaticClassNames,
 } from "../ast";
 import type { AuditRule } from "../audit";
 import { fail, pass } from "./rule-result";
@@ -100,42 +97,11 @@ const hasMatchingFocusReplacement = (
   );
 };
 
-const collectStaticStrings = (node: Node, values: string[]): void => {
-  if (isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node)) {
-    values.push(node.text);
-    return;
-  }
-
-  forEachChild(node, (child) => collectStaticStrings(child, values));
-};
-
+// Union of every class that may apply on some render: an outline-none or a
+// focus replacement inside a conditional branch still counts.
 const getStaticClassValue = (node: JsxOpeningLikeElement): string => {
-  for (const property of node.attributes.properties) {
-    if (
-      !(
-        isJsxAttribute(property) &&
-        ["class", "className"].includes(property.name.getText()) &&
-        property.initializer
-      )
-    ) {
-      continue;
-    }
-
-    if (isStringLiteral(property.initializer)) {
-      return property.initializer.text;
-    }
-
-    if (
-      isJsxExpression(property.initializer) &&
-      property.initializer.expression
-    ) {
-      const values: string[] = [];
-      collectStaticStrings(property.initializer.expression, values);
-      return values.join(" ");
-    }
-  }
-
-  return "";
+  const { always, conditional } = getStaticClassNames(node);
+  return [...always, ...conditional].join(" ");
 };
 
 const suppressesOwnOutline = (classValue: string): boolean =>

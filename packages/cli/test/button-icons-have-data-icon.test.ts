@@ -211,6 +211,55 @@ describe("button-icons-have-data-icon", () => {
     expect(finding.status).toBe("not-applicable");
   });
 
+  it("treats sr-only labels composed through class helpers as hidden", async () => {
+    const fixture = await createShadcnFixture();
+    await fixture.write(
+      "src/app.tsx",
+      `
+        import { XIcon } from "lucide-react";
+        import { Button } from "@/components/ui/button";
+
+        export function App({ className }) {
+          return (
+            <>
+              <Button size="icon"><XIcon /><span className={cn("sr-only")}>Close</span></Button>
+              <Button size="icon"><XIcon /><span className={clsx("sr-only", className)}>Dismiss</span></Button>
+              <Button size="icon"><XIcon /><span className={\`sr-only\`}>Remove</span></Button>
+            </>
+          );
+        }
+      `
+    );
+
+    const finding = await runRule(fixture.rootDir, buttonIconsHaveDataIconRule);
+
+    expect(finding.status).toBe("not-applicable");
+  });
+
+  it("treats conditionally hidden or restored labels as visible", async () => {
+    const fixture = await createShadcnFixture();
+    await fixture.write(
+      "src/app.tsx",
+      `
+        import { SearchIcon } from "lucide-react";
+        import { Button } from "@/components/ui/button";
+
+        export function App({ compact }) {
+          return (
+            <>
+              <Button><SearchIcon /><span className={cn(compact && "sr-only")}>Search</span></Button>
+              <Button><SearchIcon /><span className={cn("sr-only", !compact && "md:not-sr-only")}>Filter</span></Button>
+            </>
+          );
+        }
+      `
+    );
+
+    const finding = await runRule(fixture.rootDir, buttonIconsHaveDataIconRule);
+
+    expect(finding.status).toBe("fail");
+  });
+
   it("checks labels that become visible at a responsive breakpoint", async () => {
     const fixture = await createShadcnFixture();
     await fixture.write(
