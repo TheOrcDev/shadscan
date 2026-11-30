@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { getJsxAttributeValue } from "../src/ast";
 import {
   buildComponentRenderGraph,
+  DEFAULT_COMPONENT_RENDER_GRAPH_LIMITS,
   guardsCanCoexist,
 } from "../src/component-render-graph";
 import { discoverProject } from "../src/discovery";
@@ -427,6 +428,68 @@ describe("component render graph", () => {
       expect(first.nodes).toHaveLength(2);
       expect(first.edges).toHaveLength(1);
       expect(first.boundaryReasons.join(" ")).toContain("limit");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  it("reuses one graph per project, filesystem root, and resolved limits", async () => {
+    const fixture = await createRuleFixture();
+
+    try {
+      await fixture.write(
+        "src/App.tsx",
+        `
+          function A() { return <nav aria-label="A" />; }
+          function B() { return <nav aria-label="B" />; }
+          export function App() { return <><A /><B /></>; }
+        `
+      );
+
+      const project = await discoverProject(fixture.rootDir, {
+        filesystemRoot: fixture.rootDir,
+      });
+      const defaultGraph = await buildComponentRenderGraph(
+        project,
+        fixture.rootDir
+      );
+      const limitedOptions = { limits: { maxEdges: 1, maxNodes: 2 } };
+      const limitedGraph = await buildComponentRenderGraph(
+        project,
+        fixture.rootDir,
+        limitedOptions
+      );
+
+      expect(
+        await buildComponentRenderGraph(project, `${fixture.rootDir}/.`)
+      ).toBe(defaultGraph);
+      expect(
+        await buildComponentRenderGraph(project, fixture.rootDir, {
+          limits: { ...DEFAULT_COMPONENT_RENDER_GRAPH_LIMITS },
+        })
+      ).toBe(defaultGraph);
+      expect(
+        await buildComponentRenderGraph(project, fixture.rootDir, {
+          limits: { maxNodes: 2, maxEdges: 1 },
+        })
+      ).toBe(limitedGraph);
+      expect(limitedGraph).not.toBe(defaultGraph);
+      expect(defaultGraph.nodes).toHaveLength(3);
+      expect(limitedGraph.nodes).toHaveLength(2);
+      expect(limitedGraph.edges).toHaveLength(1);
+      expect(limitedGraph.limits).toMatchObject(limitedOptions.limits);
+
+      const otherProject = await discoverProject(fixture.rootDir, {
+        filesystemRoot: fixture.rootDir,
+      });
+      const otherGraph = await buildComponentRenderGraph(
+        otherProject,
+        fixture.rootDir
+      );
+      expect(otherGraph).not.toBe(defaultGraph);
+      expect(otherGraph.nodes.map((node) => node.id)).toEqual(
+        defaultGraph.nodes.map((node) => node.id)
+      );
     } finally {
       await fixture.cleanup();
     }
