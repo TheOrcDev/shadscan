@@ -23,7 +23,9 @@ import {
 const FOCUS_REPLACEMENT_PATTERN =
   /focus-visible:(?:ring|outline|border|shadow)|focus:(?:ring|outline|border|shadow)/;
 const CSS_RULE_PATTERN = /([^{}]+)\{([^{}]*)\}/g;
-const CSS_OUTLINE_REMOVAL_PATTERN = /outline\s*:\s*(?:none|0)\s*;/i;
+const CSS_COMMENT_PATTERN = /\/\*[\s\S]*?\*\//g;
+const CSS_IMPORTANT_PATTERN = /\s*!\s*important\s*$/i;
+const CSS_OUTLINE_REMOVAL_VALUE_PATTERN = /^(?:none|0)$/;
 const CSS_VISIBLE_PROPERTY_PATTERN =
   /^(?:border(?:-color|-style|-width)?|box-shadow|outline)$/i;
 const FOCUS_PSEUDO_PATTERN = /:(?:focus-visible|focus-within|focus)\b/;
@@ -58,27 +60,83 @@ const parseCssRules = (css: string): CssRule[] =>
 const getBaseSelector = (selector: string): string =>
   selector.replace(ALL_FOCUS_PSEUDOS_PATTERN, "").replace(/\s+/g, " ").trim();
 
-const hasVisibleFocusStyle = (body: string): boolean =>
-  body.split(";").some((declaration) => {
-    const separatorIndex = declaration.indexOf(":");
+interface CssDeclaration {
+  important: boolean;
+  property: string;
+  value: string;
+}
 
-    if (separatorIndex < 0) {
-      return false;
+const parseCssDeclarations = (body: string): CssDeclaration[] =>
+  body
+    .replace(CSS_COMMENT_PATTERN, "")
+    .split(";")
+    .flatMap((declaration) => {
+      const separatorIndex = declaration.indexOf(":");
+
+      if (separatorIndex < 0) {
+        return [];
+      }
+
+      const property = declaration
+        .slice(0, separatorIndex)
+        .trim()
+        .toLowerCase();
+      const rawValue = declaration
+        .slice(separatorIndex + 1)
+        .trim()
+        .toLowerCase();
+
+      return property
+        ? [
+            {
+              important: CSS_IMPORTANT_PATTERN.test(rawValue),
+              property,
+              value: rawValue.replace(CSS_IMPORTANT_PATTERN, "").trim(),
+            },
+          ]
+        : [];
+    });
+
+/**
+ * Resolves each property to the declaration that wins inside one rule body:
+ * a later declaration overrides an earlier one unless only the earlier one
+ * is `!important`.
+ */
+const getEffectiveDeclarations = (
+  body: string
+): Map<string, CssDeclaration> => {
+  const effective = new Map<string, CssDeclaration>();
+
+  for (const declaration of parseCssDeclarations(body)) {
+    const current = effective.get(declaration.property);
+
+    if (current?.important && !declaration.important) {
+      continue;
     }
 
-    const property = declaration.slice(0, separatorIndex).trim();
-    const value = declaration
-      .slice(separatorIndex + 1)
-      .trim()
-      .toLowerCase();
+    effective.set(declaration.property, declaration);
+  }
 
-    return (
+  return effective;
+};
+
+const removesOutline = (body: string): boolean => {
+  const outline = getEffectiveDeclarations(body).get("outline");
+
+  return (
+    outline !== undefined &&
+    CSS_OUTLINE_REMOVAL_VALUE_PATTERN.test(outline.value)
+  );
+};
+
+const hasVisibleFocusStyle = (body: string): boolean =>
+  [...getEffectiveDeclarations(body).values()].some(
+    ({ property, value }) =>
       CSS_VISIBLE_PROPERTY_PATTERN.test(property) &&
       value !== "" &&
       value !== "0" &&
       value !== "none"
-    );
-  });
+  );
 
 const hasMatchingFocusReplacement = (
   removalSelector: string,
@@ -206,7 +264,7 @@ const focusVisibleNotSuppressedRule: AuditRule = {
       const rules = parseCssRules(file.content);
 
       for (const rule of rules) {
-        if (!CSS_OUTLINE_REMOVAL_PATTERN.test(rule.body)) {
+        if (!removesOutline(rule.body)) {
           continue;
         }
 
