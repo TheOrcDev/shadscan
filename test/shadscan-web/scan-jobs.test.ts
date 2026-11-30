@@ -2,10 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 import {
   type CreateScanJobArguments,
   claimScanJob,
+  completeScanJob,
   createScanJob,
+  getScanJobIdempotencyKey,
   getScanJobStatus,
   hashScanJobToken,
   JOB_LEASE_SECONDS,
+  recordScanJobDispatchFailure,
   recordScanJobFailure,
 } from "../../lib/shadscan-web/scan-jobs";
 import { WEB_SCAN_COMPLETE_FIXTURE } from "./fixtures";
@@ -25,11 +28,18 @@ describe("scan jobs", () => {
     const job = await createScanJob(CACHE_IDENTITY, 3600, (arguments_) => {
       capturedArguments = arguments_;
       return Promise.resolve([
-        { resolved_job_id: JOB_ID, resolved_state: "queued" },
+        {
+          resolved_dispatch_owner: true,
+          resolved_generation: 0,
+          resolved_job_id: JOB_ID,
+          resolved_state: "queued",
+        },
       ]);
     });
 
     expect(job).toMatchObject({
+      dispatchGeneration: 0,
+      dispatchOwner: true,
       jobId: JOB_ID,
       state: "queued",
     });
@@ -130,16 +140,102 @@ describe("scan jobs", () => {
     expect(execute).toHaveBeenCalledWith(JOB_ID, JOB_LEASE_SECONDS, 5, 2);
   });
 
+  it("reports whether a create call owns the queue dispatch", async () => {
+    const job = await createScanJob(CACHE_IDENTITY, 3600, () =>
+      Promise.resolve([
+        {
+          resolved_dispatch_owner: false,
+          resolved_generation: 3,
+          resolved_job_id: JOB_ID,
+          resolved_state: "running",
+        },
+      ])
+    );
+
+    expect(job).toMatchObject({
+      dispatchGeneration: 3,
+      dispatchOwner: false,
+      state: "running",
+    });
+  });
+
+  it("derives a queue idempotency key that changes with every reset", () => {
+    const first = getScanJobIdempotencyKey({
+      dispatchGeneration: 0,
+      jobId: JOB_ID,
+    });
+    const reset = getScanJobIdempotencyKey({
+      dispatchGeneration: 1,
+      jobId: JOB_ID,
+    });
+
+    expect(first).toBe(`${JOB_ID}:0`);
+    expect(reset).not.toBe(first);
+    expect(reset.length).toBeLessThanOrEqual(256);
+  });
+
   it("persists only a bounded public error for terminal failure", async () => {
-    const execute = vi.fn(() => Promise.resolve([]));
+    const execute = vi.fn(() =>
+      Promise.resolve([{ resolved_state: "failed" }])
+    );
     const error = {
       code: "SOURCE_UNSUPPORTED" as const,
       message: "The source could not be read.",
       retryable: false,
     };
 
-    await recordScanJobFailure(JOB_ID, error, false, 5, execute);
+    await expect(
+      recordScanJobFailure(JOB_ID, error, false, 5, 2, execute)
+    ).resolves.toBe(true);
 
-    expect(execute).toHaveBeenCalledWith(JOB_ID, error, false, 5);
+    expect(execute).toHaveBeenCalledWith(JOB_ID, error, false, 5, 2);
+  });
+
+  it("reports a failure from a superseded claim as not recorded", async () => {
+    const execute = vi.fn(() => Promise.resolve([{ resolved_state: null }]));
+
+    await expect(
+      recordScanJobFailure(
+        JOB_ID,
+        {
+          code: "UPSTREAM_UNAVAILABLE",
+          message: "GitHub is unavailable.",
+          retryable: true,
+        },
+        true,
+        5,
+        1,
+        execute
+      )
+    ).resolves.toBe(false);
+  });
+
+  it("fences completion by the claimed attempt", async () => {
+    const execute = vi
+      .fn()
+      .mockResolvedValueOnce([{ applied: true }])
+      .mockResolvedValueOnce([{ applied: false }]);
+
+    await expect(
+      completeScanJob(JOB_ID, "d".repeat(64), 2, execute)
+    ).resolves.toBe(true);
+    await expect(
+      completeScanJob(JOB_ID, "d".repeat(64), 1, execute)
+    ).resolves.toBe(false);
+    expect(execute).toHaveBeenNthCalledWith(1, JOB_ID, "d".repeat(64), 2);
+  });
+
+  it("fences publication failure by dispatch generation", async () => {
+    const execute = vi.fn(() => Promise.resolve([{ applied: false }]));
+    const error = {
+      code: "SERVICE_NOT_CONFIGURED" as const,
+      message: "The queued scanner is temporarily unavailable.",
+      retryable: true,
+    };
+
+    await expect(
+      recordScanJobDispatchFailure(JOB_ID, 4, error, execute)
+    ).resolves.toBe(false);
+    expect(execute).toHaveBeenCalledWith(JOB_ID, 4, error);
   });
 });

@@ -124,14 +124,19 @@ try {
       ) as can_claim_job,
       has_function_privilege(
         current_user,
-        'public.complete_shadscan_scan_job(uuid, text)',
+        'public.complete_shadscan_scan_job(uuid, text, integer)',
         'EXECUTE'
       ) as can_complete_job,
       has_function_privilege(
         current_user,
-        'public.record_shadscan_scan_job_failure(uuid, jsonb, boolean, integer)',
+        'public.record_shadscan_scan_job_failure(uuid, jsonb, boolean, integer, integer)',
         'EXECUTE'
-      ) as can_record_job_failure
+      ) as can_record_job_failure,
+      has_function_privilege(
+        current_user,
+        'public.record_shadscan_scan_job_dispatch_failure(uuid, integer, jsonb)',
+        'EXECUTE'
+      ) as can_record_job_dispatch_failure
   `;
   const ownerRole = ownerIdentity[0]?.role_name;
   const runtimeRole = runtimeIdentity[0]?.role_name;
@@ -157,6 +162,7 @@ try {
   assert.equal(runtimeIdentity[0]?.can_claim_job, true);
   assert.equal(runtimeIdentity[0]?.can_complete_job, true);
   assert.equal(runtimeIdentity[0]?.can_record_job_failure, true);
+  assert.equal(runtimeIdentity[0]?.can_record_job_dispatch_failure, true);
 
   const runtimeRoleAttributes = await ownerSql`
     select
@@ -333,6 +339,24 @@ try {
   `;
   assert.equal(createdJobs[0]?.resolved_job_id, jobId);
   assert.equal(createdJobs[0]?.resolved_state, "queued");
+  assert.equal(createdJobs[0]?.resolved_generation, 0);
+  assert.equal(createdJobs[0]?.resolved_dispatch_owner, true);
+
+  const joinedJobs = await runtimeSql`
+    select * from public.create_shadscan_scan_job(
+      ${randomUUID()}::uuid,
+      ${hashIdentity(`joined-job-token-${verificationId}`)},
+      ${jobCacheKey},
+      ${cacheRepositoryHash},
+      ${cacheCommitSha},
+      ${"."},
+      ${"all"},
+      ${3600}
+    )
+  `;
+  assert.equal(joinedJobs[0]?.resolved_job_id, jobId);
+  assert.equal(joinedJobs[0]?.resolved_generation, 0);
+  assert.equal(joinedJobs[0]?.resolved_dispatch_owner, false);
 
   const unauthorizedJob = await runtimeSql`
     select * from public.get_shadscan_scan_job(
@@ -353,6 +377,26 @@ try {
   assert.equal(claimedJobs[0]?.claim_action, "claimed");
   assert.equal(claimedJobs[0]?.attempt_count, 1);
 
+  const dispatchFailureAfterDelivery = await runtimeSql`
+    select public.record_shadscan_scan_job_dispatch_failure(
+      ${jobId}::uuid,
+      ${0},
+      ${JSON.stringify({ code: "SERVICE_NOT_CONFIGURED", message: "verification", retryable: true })}::jsonb
+    ) as applied
+  `;
+  assert.equal(dispatchFailureAfterDelivery[0]?.applied, false);
+
+  const staleFailure = await runtimeSql`
+    select public.record_shadscan_scan_job_failure(
+      ${jobId}::uuid,
+      ${JSON.stringify({ code: "UPSTREAM_UNAVAILABLE", message: "verification", retryable: true })}::jsonb,
+      ${true},
+      ${5},
+      ${2}
+    ) as resolved_state
+  `;
+  assert.equal(staleFailure[0]?.resolved_state, null);
+
   await runtimeSql`
     select public.put_shadscan_scan_cache(
       ${jobCacheKey},
@@ -366,12 +410,22 @@ try {
       ${3600}
     )
   `;
-  await runtimeSql`
+  const staleCompletion = await runtimeSql`
     select public.complete_shadscan_scan_job(
       ${jobId}::uuid,
-      ${jobCacheKey}
-    )
+      ${jobCacheKey},
+      ${2}
+    ) as applied
   `;
+  assert.equal(staleCompletion[0]?.applied, false);
+  const completion = await runtimeSql`
+    select public.complete_shadscan_scan_job(
+      ${jobId}::uuid,
+      ${jobCacheKey},
+      ${1}
+    ) as applied
+  `;
+  assert.equal(completion[0]?.applied, true);
   const completedJobs = await runtimeSql`
     select * from public.get_shadscan_scan_job(
       ${jobId}::uuid,
@@ -382,7 +436,7 @@ try {
   assert.deepEqual(completedJobs[0]?.payload, cachePayload);
 
   console.log(
-    `Verified database rate limiting, scan caching, and queued job leases: ${allowedCount}/${concurrentResults.length} concurrent requests allowed.`
+    `Verified database rate limiting, scan caching, and fenced queued job leases: ${allowedCount}/${concurrentResults.length} concurrent requests allowed.`
   );
 } finally {
   await ownerSql`

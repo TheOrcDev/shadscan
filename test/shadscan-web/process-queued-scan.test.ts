@@ -61,7 +61,7 @@ const createDependencies = (): ProcessQueuedScanDependencies => ({
       cacheKey: CACHE_KEY,
     })
   ),
-  completeJob: vi.fn(() => Promise.resolve()),
+  completeJob: vi.fn(() => Promise.resolve(true)),
   loadTree: vi.fn(() => Promise.resolve(TREE)),
   materializeSource: vi.fn(() =>
     Promise.resolve({
@@ -74,7 +74,7 @@ const createDependencies = (): ProcessQueuedScanDependencies => ({
       sourceRoot: "/tmp/shadscan-test/source",
     })
   ),
-  recordFailure: vi.fn(() => Promise.resolve()),
+  recordFailure: vi.fn(() => Promise.resolve(true)),
   resolveSource: vi.fn(() =>
     Promise.resolve({ commitSha: COMMIT_SHA, repository: "acme/widget" })
   ),
@@ -96,7 +96,25 @@ describe("processQueuedScan", () => {
       WEB_SCAN_COMPLETE_FIXTURE.result,
       3600
     );
-    expect(dependencies.completeJob).toHaveBeenCalledWith(JOB_ID, CACHE_KEY);
+    expect(dependencies.completeJob).toHaveBeenCalledWith(JOB_ID, CACHE_KEY, 1);
+  });
+
+  it("discards a completion whose claim was superseded", async () => {
+    const dependencies = createDependencies();
+    dependencies.claimJob = vi.fn(() =>
+      Promise.resolve({
+        action: "claimed" as const,
+        attempts: 3,
+        cacheKey: CACHE_KEY,
+      })
+    );
+    dependencies.completeJob = vi.fn(() => Promise.resolve(false));
+
+    await expect(processQueuedScan(MESSAGE, dependencies)).resolves.toBe(
+      "discarded"
+    );
+    expect(dependencies.completeJob).toHaveBeenCalledWith(JOB_ID, CACHE_KEY, 3);
+    expect(dependencies.recordFailure).not.toHaveBeenCalled();
   });
 
   it("converges duplicate delivery on an existing cached result", async () => {
@@ -151,7 +169,26 @@ describe("processQueuedScan", () => {
       JOB_ID,
       expect.objectContaining({ retryable: true }),
       true,
-      5
+      5,
+      1
+    );
+  });
+
+  it("acknowledges a late failure from a superseded claim without requeueing", async () => {
+    const dependencies = createDependencies();
+    dependencies.resolveSource = vi.fn(() =>
+      Promise.reject(
+        new HostedScanError("GitHub timed out.", {
+          code: "GITHUB_TIMEOUT",
+          retryable: true,
+          status: 504,
+        })
+      )
+    );
+    dependencies.recordFailure = vi.fn(() => Promise.resolve(false));
+
+    await expect(processQueuedScan(MESSAGE, dependencies)).resolves.toBe(
+      "discarded"
     );
   });
 
@@ -166,7 +203,8 @@ describe("processQueuedScan", () => {
       JOB_ID,
       expect.objectContaining({ retryable: false }),
       false,
-      5
+      5,
+      1
     );
   });
 

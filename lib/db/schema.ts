@@ -100,11 +100,20 @@ const scanJobs = pgTable(
       mode: "date",
       withTimezone: true,
     }).notNull(),
+    dispatchedAt: timestamp("dispatched_at", {
+      mode: "date",
+      withTimezone: true,
+    }).notNull(),
+    dispatchGeneration: integer("dispatch_generation").default(0).notNull(),
     expiresAt: timestamp("expires_at", {
       mode: "date",
       withTimezone: true,
     }).notNull(),
     jobId: uuid("job_id").primaryKey(),
+    lastDeliveryAt: timestamp("last_delivery_at", {
+      mode: "date",
+      withTimezone: true,
+    }),
     leaseExpiresAt: timestamp("lease_expires_at", {
       mode: "date",
       withTimezone: true,
@@ -144,6 +153,10 @@ const scanJobs = pgTable(
       sql`${table.state} in ('queued', 'running', 'completed', 'failed')`
     ),
     check("scan_jobs_attempts_check", sql`${table.attempts} >= 0`),
+    check(
+      "scan_jobs_dispatch_generation_check",
+      sql`${table.dispatchGeneration} >= 0`
+    ),
     check(
       "scan_jobs_result_cache_key_check",
       sql`${table.resultCacheKey} IS NULL OR char_length(${table.resultCacheKey}) = 64`

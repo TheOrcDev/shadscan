@@ -105,17 +105,22 @@ const handleQueuedScanFailure = async (
   attemptCount: number,
   asyncConfig: WebAsyncConfig,
   dependencies: ProcessQueuedScanDependencies
-): Promise<"terminal"> => {
+): Promise<"discarded" | "terminal"> => {
   const publicError = toWebScanError(error);
   const canRetry =
     publicError.retryable && attemptCount < asyncConfig.maxAttempts;
   const recordFailure = dependencies.recordFailure ?? recordScanJobFailure;
-  await recordFailure(
+  const recorded = await recordFailure(
     message.jobId,
     publicError,
     canRetry,
-    asyncConfig.maxAttempts
+    asyncConfig.maxAttempts,
+    attemptCount
   );
+  if (!recorded) {
+    // A newer claim or reset owns the job; this stale delivery is done.
+    return "discarded";
+  }
   if (canRetry) {
     throw new QueuedScanRetryError(publicError.message, { cause: error });
   }
@@ -210,8 +215,12 @@ const processQueuedScan = async (
     const writeCache = dependencies.writeCache ?? writeScanCache;
     await writeCache(identity, result, cacheConfig.ttlSeconds);
     const completeJob = dependencies.completeJob ?? completeScanJob;
-    await completeJob(message.jobId, message.cacheKey);
-    return "completed";
+    const completed = await completeJob(
+      message.jobId,
+      message.cacheKey,
+      claim.attempts
+    );
+    return completed ? "completed" : "discarded";
   } catch (error) {
     return handleQueuedScanFailure(
       error,
