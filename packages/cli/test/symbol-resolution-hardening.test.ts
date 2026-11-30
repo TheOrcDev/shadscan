@@ -1,5 +1,6 @@
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { sys } from "typescript";
+import { describe, expect, it, vi } from "vitest";
 import { getJsxAttributeValue } from "../src/ast";
 import { buildComponentRenderGraph } from "../src/component-render-graph";
 import { discoverProject } from "../src/discovery";
@@ -382,5 +383,58 @@ describe("symbol resolution hardening", () => {
     } finally {
       await fixture.cleanup();
     }
+  });
+
+  it("resolves each imported module once per containing file", async () => {
+    const countFilesystemProbes = async (buttonCount: number) => {
+      const fixture = await createRuleFixture();
+
+      try {
+        await writeViteMount(fixture);
+        await fixture.write(
+          "src/ui/button.tsx",
+          'export function Button() { return <button type="button" />; }'
+        );
+        await fixture.write(
+          "src/App.tsx",
+          `
+            import { Button } from "./ui/button";
+            export function App() {
+              return <div>${"<Button />".repeat(buttonCount)}</div>;
+            }
+          `
+        );
+        const project = await discoverProject(fixture.rootDir, {
+          filesystemRoot: fixture.rootDir,
+        });
+        const fileExists = vi.spyOn(sys, "fileExists");
+        const directoryExists = vi.spyOn(sys, "directoryExists");
+
+        try {
+          const graph = await buildComponentRenderGraph(
+            project,
+            fixture.rootDir
+          );
+          expect(
+            graph.edges.filter(
+              (edge) => edge.tagName === "Button" && edge.target
+            )
+          ).toHaveLength(buttonCount);
+          return (
+            fileExists.mock.calls.length + directoryExists.mock.calls.length
+          );
+        } finally {
+          fileExists.mockRestore();
+          directoryExists.mockRestore();
+        }
+      } finally {
+        await fixture.cleanup();
+      }
+    };
+
+    const singleButtonProbes = await countFilesystemProbes(1);
+
+    expect(singleButtonProbes).toBeGreaterThan(0);
+    expect(await countFilesystemProbes(40)).toBe(singleButtonProbes);
   });
 });

@@ -728,6 +728,7 @@ const createGraphBuildState = (
       host,
       limits,
       metrics,
+      moduleRecordResolutions: new Map(),
       navigationReachability: new Map(),
       navigationReachabilityInitialized: false,
       nodeRecords,
