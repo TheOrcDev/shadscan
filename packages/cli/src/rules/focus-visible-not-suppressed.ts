@@ -1,5 +1,4 @@
 import {
-  createSourceFile,
   forEachChild,
   isJsxAttribute,
   isJsxExpression,
@@ -10,9 +9,12 @@ import {
   type JsxOpeningLikeElement,
   type Node,
   ScriptKind,
-  ScriptTarget,
 } from "typescript";
-import { getJsxAttributeValue, getJsxTagName } from "../ast";
+import {
+  getJsxAttributeValue,
+  getJsxTagName,
+  getParsedSourceFile,
+} from "../ast";
 import type { AuditRule } from "../audit";
 import { fail, pass } from "./rule-result";
 import {
@@ -178,13 +180,8 @@ const isPotentialFocusTarget = (node: JsxOpeningLikeElement): boolean => {
 };
 
 const findSourceOutlineSuppression = (file: SourceFile): number | null => {
-  const sourceFile = createSourceFile(
-    file.path,
-    file.content,
-    ScriptTarget.Latest,
-    true,
-    ScriptKind.TSX
-  );
+  // Every source file is parsed as TSX; `.tsx` files reuse the shared AST.
+  const { sourceFile } = getParsedSourceFile(file, ScriptKind.TSX);
   let suppressionLine: number | null = null;
 
   const visit = (node: Node): void => {

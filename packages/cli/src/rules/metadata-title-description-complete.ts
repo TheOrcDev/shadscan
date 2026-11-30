@@ -1,7 +1,6 @@
 import path from "node:path";
 import {
   canHaveModifiers,
-  createSourceFile,
   type Expression,
   forEachChild,
   getModifiers,
@@ -25,12 +24,11 @@ import {
   type Node,
   type ObjectLiteralElementLike,
   type ObjectLiteralExpression,
-  ScriptKind,
-  ScriptTarget,
   type Statement,
   SyntaxKind,
   type SourceFile as TypeScriptSourceFile,
 } from "typescript";
+import { getParsedSourceFile } from "../ast";
 import type { AuditRule, AuditRuleResult } from "../audit";
 import { compareCodeUnits } from "../deterministic-order";
 import type { ProjectDiscovery } from "../discovery";
@@ -66,26 +64,8 @@ const HTML_DESCRIPTION_PATTERN =
 const ASTRO_DESCRIPTION_PATTERN =
   /<meta(?=[^>]*name=["']description["'])(?=[^>]*content=(?:["'][^"']+["']|\{[^}]+\}))[^>]*>/i;
 
-const getScriptKind = (filePath: string): ScriptKind => {
-  if (filePath.endsWith(".tsx")) {
-    return ScriptKind.TSX;
-  }
-
-  if (filePath.endsWith(".jsx")) {
-    return ScriptKind.JSX;
-  }
-
-  return filePath.endsWith(".ts") ? ScriptKind.TS : ScriptKind.JS;
-};
-
 const parseSourceFile = (file: SourceFile): TypeScriptSourceFile =>
-  createSourceFile(
-    file.path,
-    file.content,
-    ScriptTarget.Latest,
-    true,
-    getScriptKind(file.path)
-  );
+  getParsedSourceFile(file).sourceFile;
 
 const hasExportModifier = (node: Node): boolean =>
   canHaveModifiers(node) &&
