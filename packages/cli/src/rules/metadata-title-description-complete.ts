@@ -559,11 +559,11 @@ const findMetadataExport = (
   return null;
 };
 
-const createMetadataResolutionContext = (
+const createMetadataResolutionContext = async (
   project: ProjectDiscovery,
   filesystemRoot: string,
   sourceFiles: SourceFile[]
-): MetadataResolutionContext => {
+): Promise<MetadataResolutionContext> => {
   const parsedFiles = new Map<string, TypeScriptSourceFile>();
 
   return {
@@ -585,7 +585,7 @@ const createMetadataResolutionContext = (
       return parsed;
     },
     project,
-    resolver: getProjectModuleResolver(project, filesystemRoot),
+    resolver: await getProjectModuleResolver(project, filesystemRoot),
   };
 };
 
@@ -706,7 +706,7 @@ const evaluateNextMetadata = async (
 
   const resolvedAppDir = path.resolve(appDir);
   const sourceFiles = await getProjectSourceFiles(project);
-  const context = createMetadataResolutionContext(
+  const context = await createMetadataResolutionContext(
     project,
     filesystemRoot,
     sourceFiles
