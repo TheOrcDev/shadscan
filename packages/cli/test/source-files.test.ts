@@ -101,6 +101,25 @@ describe("project source index", () => {
     expect(files.map((file) => path.basename(file.path))).toContain("App.tsx");
   });
 
+  it("indexes root Vite configs with module-specific extensions only", async () => {
+    const fixture = await createRuleFixture();
+    cleanupPaths.push(fixture.rootDir);
+    await fixture.write("vite.config.mts", "export default {};\n");
+    await fixture.write("eslint.config.mjs", "export default [];\n");
+    await fixture.write("components/real.tsx", "export const Real = 1;\n");
+
+    const project = await discoverProject(fixture.rootDir);
+    const sourceNames = (await getProjectSourceFiles(project)).map((file) =>
+      path.basename(file.path)
+    );
+    const parsedNames = (await parseProjectSourceFiles(project)).map((file) =>
+      path.basename(file.filePath)
+    );
+
+    expect(sourceNames).toEqual(["real.tsx", "vite.config.mts"]);
+    expect(parsedNames).toEqual(["real.tsx", "vite.config.mts"]);
+  });
+
   it("marks source coverage partial when an eligible file is skipped", async () => {
     const fixture = await createRuleFixture();
     cleanupPaths.push(fixture.rootDir);

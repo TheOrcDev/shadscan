@@ -25,6 +25,9 @@ interface SafeFileSearch {
 
 const SOURCE_PATTERNS = [
   "*.{js,jsx,ts,tsx}",
+  // Vite also loads ESM/CJS-specific config extensions; their resolve.alias
+  // entries feed module resolution, so they must be indexed like vite.config.ts.
+  "vite.config.{cjs,cts,mjs,mts}",
   "app/**/*.{js,jsx,ts,tsx}",
   "pages/**/*.{js,jsx,ts,tsx}",
   "resources/js/**/*.{js,jsx,ts,tsx}",

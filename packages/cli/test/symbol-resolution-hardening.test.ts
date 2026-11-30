@@ -298,6 +298,43 @@ describe("symbol resolution hardening", () => {
     }
   });
 
+  it.each([
+    "vite.config.mjs",
+    "vite.config.mts",
+    "vite.config.cjs",
+    "vite.config.cts",
+  ])("reads Vite aliases declared in %s", async (configName) => {
+    const fixture = await createRuleFixture({
+      react: "19.2.4",
+      vite: "7.0.0",
+    });
+
+    try {
+      await fixture.write(
+        configName,
+        `
+          import path from "node:path";
+          import { defineConfig } from "vite";
+          export default defineConfig({ resolve: { alias: { "~": path.resolve(__dirname, "./src") } } });
+        `
+      );
+      await fixture.write(
+        "src/App.tsx",
+        'export function App() { return <><nav aria-label="One" /><nav aria-label="Two" /></>; }'
+      );
+      await writeViteMount(fixture, "~/App");
+
+      const graph = await buildGraph(fixture.rootDir);
+
+      expect(
+        getRenderedTags(graph).filter((tag) => tag === "nav")
+      ).toHaveLength(2);
+      expect(graph.surfaces[0]?.completeness).toBe("complete");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
   it("marks dynamic Vite aliases with neutral navigation as advisory", async () => {
     const fixture = await createRuleFixture({
       react: "19.2.4",
