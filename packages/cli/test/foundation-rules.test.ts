@@ -615,6 +615,171 @@ describe("foundation rules", () => {
     }
   });
 
+  it("analyzes root metadata published through an export declaration", async () => {
+    const fixture = await createRuleFixture({
+      next: "16.2.6",
+      react: "19.2.4",
+    });
+    const layoutBody =
+      "export default function Layout({ children }) { return <html>{children}</html>; }";
+
+    try {
+      await fixture.write(
+        "app/layout.tsx",
+        `
+          const metadata = { title: "Acme", description: "Acme projects" };
+          export { metadata };
+          ${layoutBody}
+        `
+      );
+      const localExport = await runRule(
+        fixture.rootDir,
+        metadataTitleDescriptionCompleteRule
+      );
+      expect(localExport.status).toBe("pass");
+      expect(localExport.evidence[0]?.filePath).toContain("app/layout.tsx");
+
+      await fixture.write(
+        "app/layout.tsx",
+        `
+          const siteMetadata = { title: "Acme" };
+          export { siteMetadata as metadata };
+          ${layoutBody}
+        `
+      );
+      const incompleteLocal = await runRule(
+        fixture.rootDir,
+        metadataTitleDescriptionCompleteRule
+      );
+      expect(incompleteLocal.status).toBe("fail");
+      expect(incompleteLocal.evidence[0]?.message).toContain("description");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  it("resolves root metadata re-exported from a project module", async () => {
+    const fixture = await createRuleFixture({
+      next: "16.2.6",
+      react: "19.2.4",
+    });
+    const layoutBody =
+      "export default function Layout({ children }) { return <html>{children}</html>; }";
+
+    try {
+      await fixture.write(
+        "app/layout.tsx",
+        `export { metadata } from "@/lib/seo";\n${layoutBody}`
+      );
+      await fixture.write(
+        "lib/seo.ts",
+        'export const metadata = { title: "Acme", description: "Acme projects" };'
+      );
+      expect(
+        (await runRule(fixture.rootDir, metadataTitleDescriptionCompleteRule))
+          .status
+      ).toBe("pass");
+
+      await fixture.write(
+        "lib/seo.ts",
+        'export const metadata = { title: "Acme", description: "" };'
+      );
+      const emptyTarget = await runRule(
+        fixture.rootDir,
+        metadataTitleDescriptionCompleteRule
+      );
+      expect(emptyTarget.status).toBe("fail");
+      expect(emptyTarget.evidence[0]?.message).toContain("description");
+      expect(emptyTarget.evidence[0]?.filePath).toContain("app/layout.tsx");
+
+      // Aliased re-export through a chain of project modules.
+      await fixture.write(
+        "app/layout.tsx",
+        `export { siteMetadata as metadata } from "../lib/seo";\n${layoutBody}`
+      );
+      await fixture.write(
+        "lib/seo.ts",
+        'export { baseMetadata as siteMetadata } from "./base";'
+      );
+      await fixture.write(
+        "lib/base.ts",
+        'const baseMetadata = { title: "Acme" };\nexport { baseMetadata };'
+      );
+      expect(
+        (await runRule(fixture.rootDir, metadataTitleDescriptionCompleteRule))
+          .status
+      ).toBe("fail");
+
+      // An imported binding published with a bare export declaration.
+      await fixture.write(
+        "app/layout.tsx",
+        `import { siteMetadata } from "@/lib/seo";\nexport { siteMetadata as metadata };\n${layoutBody}`
+      );
+      await fixture.write(
+        "lib/seo.ts",
+        'export const siteMetadata = { title: "Acme", description: "Acme projects" };'
+      );
+      expect(
+        (await runRule(fixture.rootDir, metadataTitleDescriptionCompleteRule))
+          .status
+      ).toBe("pass");
+
+      await fixture.write(
+        "app/layout.tsx",
+        `export { generateMetadata } from "@/lib/seo";\n${layoutBody}`
+      );
+      await fixture.write(
+        "lib/seo.ts",
+        'export async function generateMetadata() { return { title: "Acme" }; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, metadataTitleDescriptionCompleteRule))
+          .status
+      ).toBe("fail");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  it("treats unresolved metadata re-exports as unknown rather than missing", async () => {
+    const fixture = await createRuleFixture({
+      next: "16.2.6",
+      react: "19.2.4",
+    });
+
+    try {
+      await fixture.write(
+        "app/layout.tsx",
+        `
+          export { metadata } from "@acme/seo";
+          export default function Layout({ children }) { return <html>{children}</html>; }
+        `
+      );
+      const packageExport = await runRule(
+        fixture.rootDir,
+        metadataTitleDescriptionCompleteRule
+      );
+      expect(packageExport.status).toBe("pass");
+      expect(packageExport.evidence[0]?.filePath).toContain("app/layout.tsx");
+
+      await fixture.write(
+        "app/layout.tsx",
+        `
+          import { siteConfig } from "@/lib/site";
+          const metadata = siteConfig.metadata;
+          export { metadata };
+          export default function Layout({ children }) { return <html>{children}</html>; }
+        `
+      );
+      expect(
+        (await runRule(fixture.rootDir, metadataTitleDescriptionCompleteRule))
+          .status
+      ).toBe("pass");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
   it("detects image-backed social previews", async () => {
     const fixture = await createRuleFixture({
       next: "16.2.6",
