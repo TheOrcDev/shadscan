@@ -780,6 +780,96 @@ describe("foundation rules", () => {
     }
   });
 
+  it("accepts dynamic values in Pages Router next/head markup", async () => {
+    const fixture = await createRuleFixture({
+      next: "16.2.6",
+      react: "19.2.4",
+    });
+
+    try {
+      await fixture.write(
+        "pages/posts/[slug].tsx",
+        `
+          import Head from "next/head";
+          export default function Post({ post }) {
+            return (
+              <Head>
+                <title>{post.title}</title>
+                <meta name="description" content={post.excerpt} />
+                <meta property="og:image" content={post.image} />
+              </Head>
+            );
+          }
+        `
+      );
+
+      expect(
+        (await runRule(fixture.rootDir, metadataTitleDescriptionCompleteRule))
+          .status
+      ).toBe("pass");
+      expect(
+        (await runRule(fixture.rootDir, socialPreviewPresentRule)).status
+      ).toBe("pass");
+
+      await fixture.write(
+        "pages/posts/[slug].tsx",
+        `
+          import Head from "next/head";
+          export default function Post({ post }) {
+            return (
+              <Head>
+                <title>{post.title}</title>
+                <meta name="description" content="" />
+                <meta property="og:image" content="" />
+              </Head>
+            );
+          }
+        `
+      );
+
+      expect(
+        (await runRule(fixture.rootDir, metadataTitleDescriptionCompleteRule))
+          .status
+      ).toBe("fail");
+      expect(
+        (await runRule(fixture.rootDir, socialPreviewPresentRule)).status
+      ).toBe("fail");
+
+      for (const emptyExpression of [
+        "{undefined}",
+        "{null}",
+        '{""}',
+        "{ '' }",
+      ]) {
+        await fixture.write(
+          "pages/posts/[slug].tsx",
+          `
+            import Head from "next/head";
+            export default function Post() {
+              return (
+                <Head>
+                  <title>Home</title>
+                  <meta name="description" content=${emptyExpression} />
+                  <meta property="og:image" content=${emptyExpression} />
+                </Head>
+              );
+            }
+          `
+        );
+
+        expect(
+          (await runRule(fixture.rootDir, metadataTitleDescriptionCompleteRule))
+            .status
+        ).toBe("fail");
+        expect(
+          (await runRule(fixture.rootDir, socialPreviewPresentRule)).status
+        ).toBe("fail");
+      }
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
   it("detects image-backed social previews", async () => {
     const fixture = await createRuleFixture({
       next: "16.2.6",

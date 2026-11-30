@@ -49,6 +49,11 @@ import {
   readProjectSourceFile,
   type SourceFile,
 } from "./source-files";
+import {
+  findContentEntry,
+  getTanstackMetaFiles,
+  hasPresentField,
+} from "./tanstack-head-meta";
 
 type MetadataFieldState = "invalid" | "missing" | "unknown" | "valid";
 
@@ -83,16 +88,14 @@ const METADATA_EXPORT_NAMES: readonly MetadataExportName[] = [
 const MAX_REEXPORT_DEPTH = 8;
 const INERTIA_HEAD_TITLE_PATTERN =
   /<Head\b(?:[^>]*\btitle\s*=|[\s\S]{0,600}?<title[\s>])/;
-const TANSTACK_HEAD_OPTION_PATTERN = /\bhead\s*:\s*(?:\(|[\w$]+\s*=>)/;
-const TANSTACK_HEAD_TITLE_PATTERN = /\btitle\s*:\s*["'`][^"'`]+["'`]/;
-const TANSTACK_HEAD_DESCRIPTION_PATTERN = /\bname\s*:\s*["']description["']/;
-const TANSTACK_HEAD_CONTENT_PATTERN = /\bcontent\s*:\s*["'`][^"'`]+["'`]/;
 const HTML_TITLE_PATTERN = /<title>\s*[^<\s][^<]*<\/title>/i;
 const HTML_DESCRIPTION_PATTERN =
   /<meta(?=[^>]*name=["']description["'])(?=[^>]*content=["'][^"']+["'])[^>]*>/i;
-// Astro templates pass values as expressions: content={description}.
-const ASTRO_DESCRIPTION_PATTERN =
-  /<meta(?=[^>]*name=["']description["'])(?=[^>]*content=(?:["'][^"']+["']|\{[^}]+\}))[^>]*>/i;
+// Astro and JSX templates (Pages Router, Inertia) pass values as
+// expressions: content={description}. An expression is present but unknown;
+// `{undefined}`, `{null}`, and empty string expressions are not values.
+const TEMPLATE_DESCRIPTION_PATTERN =
+  /<meta(?=[^>]*name=["']description["'])(?=[^>]*content=(?:["'][^"']+["']|\{(?!\s*(?:undefined|null|"\s*"|'\s*'|`\s*`)\s*\})[^}]+\}))[^>]*>/i;
 
 const parseSourceFile = (file: SourceFile): TypeScriptSourceFile =>
   getParsedSourceFile(file).sourceFile;
@@ -739,20 +742,25 @@ const evaluateNextMetadata = async (
 const evaluateTanstackStartMetadata = async (
   project: ProjectDiscovery
 ): Promise<AuditRuleResult> => {
-  const files = await getProjectSourceFiles(project);
-  const headPatterns = [
-    TANSTACK_HEAD_OPTION_PATTERN,
-    TANSTACK_HEAD_TITLE_PATTERN,
-    TANSTACK_HEAD_DESCRIPTION_PATTERN,
-    TANSTACK_HEAD_CONTENT_PATTERN,
-  ];
+  for (const file of await getTanstackMetaFiles(project)) {
+    if (!file.hasHeadOption) {
+      continue;
+    }
 
-  for (const file of files) {
-    if (headPatterns.every((pattern) => pattern.test(file.content))) {
+    const titleEntry = file.entries.find((entry) =>
+      hasPresentField(entry, "title")
+    );
+    const descriptionEntry = findContentEntry(
+      file.entries,
+      ["name"],
+      ["description"]
+    );
+
+    if (titleEntry && descriptionEntry) {
       return pass(
         "TanStack Start head() metadata includes a non-empty title and description.",
-        file.path,
-        getTextLineNumber(file.content, TANSTACK_HEAD_TITLE_PATTERN)
+        file.filePath,
+        titleEntry.line
       );
     }
   }
@@ -779,7 +787,7 @@ const evaluateAstroMetadata = async (
       }
     }
 
-    if (!hasDescription && ASTRO_DESCRIPTION_PATTERN.test(file.content)) {
+    if (!hasDescription && TEMPLATE_DESCRIPTION_PATTERN.test(file.content)) {
       hasDescription = true;
     }
 
@@ -819,7 +827,7 @@ const evaluateInertiaMetadata = async (
       }
     }
 
-    if (!hasDescription && HTML_DESCRIPTION_PATTERN.test(file.content)) {
+    if (!hasDescription && TEMPLATE_DESCRIPTION_PATTERN.test(file.content)) {
       hasDescription = true;
     }
 
@@ -894,7 +902,7 @@ const evaluatePagesMetadata = async (
   const completeFile = files.find(
     (file) =>
       HTML_TITLE_PATTERN.test(file.content) &&
-      HTML_DESCRIPTION_PATTERN.test(file.content)
+      TEMPLATE_DESCRIPTION_PATTERN.test(file.content)
   );
 
   if (completeFile) {

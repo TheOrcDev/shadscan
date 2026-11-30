@@ -201,6 +201,49 @@ export default function Home() {
     ).toBe("pass");
   });
 
+  it("accepts dynamic values in Inertia Head markup", async () => {
+    const rootDir = await createFixture();
+    await writeLaravelProject(rootDir);
+    await writeFixtureFile(
+      rootDir,
+      "resources/views/app.blade.php",
+      BLADE_ROOT_BARE
+    );
+    await writeFixtureFile(
+      rootDir,
+      "resources/js/pages/posts/show.tsx",
+      `import { Head } from "@inertiajs/react";
+
+export default function Show({ post }) {
+  return (
+    <>
+      <Head title={post.title}>
+        <meta name="description" content={post.excerpt} />
+        <meta property="og:image" content={post.image} />
+      </Head>
+      <main />
+    </>
+  );
+}
+`
+    );
+
+    expect(
+      await getFindingStatus(
+        rootDir,
+        [metadataTitleDescriptionCompleteRule],
+        "metadata-title-description-complete"
+      )
+    ).toBe("pass");
+    expect(
+      await getFindingStatus(
+        rootDir,
+        [socialPreviewPresentRule],
+        "social-preview-present"
+      )
+    ).toBe("pass");
+  });
+
   it("accepts an svg favicon in public (pingcrm regression)", async () => {
     const rootDir = await createFixture();
     await writeLaravelProject(rootDir);

@@ -9,17 +9,19 @@ import {
   getTextLineNumber,
   readProjectSourceFile,
 } from "./source-files";
+import { findContentEntry, getTanstackMetaFiles } from "./tanstack-head-meta";
 
 const NEXT_SOCIAL_METADATA_PATTERN =
   /(?:openGraph|twitter)\s*:\s*\{[\s\S]*?images?\s*:/;
 const HTML_SOCIAL_IMAGE_PATTERN =
   /<meta(?=[^>]*(?:property|name)=["'](?:og:image|twitter:image)["'])(?=[^>]*content=["'][^"']+["'])[^>]*>/i;
-// Astro templates pass values as expressions: content={ogImage}.
-const ASTRO_SOCIAL_IMAGE_PATTERN =
-  /<meta(?=[^>]*(?:property|name)=["'](?:og:image|twitter:image)["'])(?=[^>]*content=(?:["'][^"']+["']|\{[^}]+\}))[^>]*>/i;
-const TANSTACK_SOCIAL_IMAGE_PATTERN =
-  /(?:property|name)\s*:\s*["'](?:og:image|twitter:image)["']/;
-const TANSTACK_SOCIAL_CONTENT_PATTERN = /\bcontent\s*:\s*["'`][^"'`]+["'`]/;
+// Astro and JSX templates (Pages Router, Inertia) pass values as
+// expressions: content={ogImage}. An expression is present but unknown;
+// `{undefined}`, `{null}`, and empty string expressions are not values.
+const TEMPLATE_SOCIAL_IMAGE_PATTERN =
+  /<meta(?=[^>]*(?:property|name)=["'](?:og:image|twitter:image)["'])(?=[^>]*content=(?:["'][^"']+["']|\{(?!\s*(?:undefined|null|"\s*"|'\s*'|`\s*`)\s*\})[^}]+\}))[^>]*>/i;
+const SOCIAL_IMAGE_META_KEYS = ["property", "name"] as const;
+const SOCIAL_IMAGE_META_NAMES = ["og:image", "twitter:image"] as const;
 
 const evaluateAppRouterSocialPreview = async (
   project: ProjectDiscovery
@@ -87,7 +89,7 @@ const evaluatePagesRouterSocialPreview = async (
       }
     }
 
-    const line = getTextLineNumber(file.content, HTML_SOCIAL_IMAGE_PATTERN);
+    const line = getTextLineNumber(file.content, TEMPLATE_SOCIAL_IMAGE_PATTERN);
 
     if (line !== undefined) {
       return pass(
@@ -110,7 +112,7 @@ const evaluateAstroSocialPreview = async (
   const astroFiles = await getAstroSourceFiles(project);
 
   for (const file of astroFiles) {
-    const line = getTextLineNumber(file.content, ASTRO_SOCIAL_IMAGE_PATTERN);
+    const line = getTextLineNumber(file.content, TEMPLATE_SOCIAL_IMAGE_PATTERN);
 
     if (line !== undefined) {
       return pass(
@@ -130,17 +132,18 @@ const evaluateAstroSocialPreview = async (
 const evaluateTanstackStartSocialPreview = async (
   project: ProjectDiscovery
 ): Promise<AuditRuleResult> => {
-  const files = await getProjectSourceFiles(project);
+  for (const file of await getTanstackMetaFiles(project)) {
+    const imageEntry = findContentEntry(
+      file.entries,
+      SOCIAL_IMAGE_META_KEYS,
+      SOCIAL_IMAGE_META_NAMES
+    );
 
-  for (const file of files) {
-    if (
-      TANSTACK_SOCIAL_IMAGE_PATTERN.test(file.content) &&
-      TANSTACK_SOCIAL_CONTENT_PATTERN.test(file.content)
-    ) {
+    if (imageEntry) {
       return pass(
         "Social preview image metadata found in head() meta entries.",
-        file.path,
-        getTextLineNumber(file.content, TANSTACK_SOCIAL_IMAGE_PATTERN)
+        file.filePath,
+        imageEntry.line
       );
     }
   }
@@ -157,7 +160,7 @@ const evaluateInertiaSocialPreview = async (
   const files = await getProjectSourceFiles(project);
 
   for (const file of files) {
-    const line = getTextLineNumber(file.content, HTML_SOCIAL_IMAGE_PATTERN);
+    const line = getTextLineNumber(file.content, TEMPLATE_SOCIAL_IMAGE_PATTERN);
 
     if (line !== undefined) {
       return pass(
