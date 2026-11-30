@@ -91,6 +91,20 @@ export const Route = createRootRoute({
 });
 `;
 
+const DYNAMIC_HEAD_ROUTE = `import { createFileRoute } from "@tanstack/react-router";
+
+export const Route = createFileRoute("/posts/$slug")({
+  loader: ({ params }) => getPost(params.slug),
+  head: ({ loaderData }) => ({
+    meta: [
+      { title: loaderData.title },
+      { name: "description", content: loaderData.excerpt },
+      { property: "og:image", content: loaderData.image },
+    ],
+  }),
+});
+`;
+
 const getFindingStatus = async (
   rootDir: string,
   rules: Parameters<typeof runAudit>[1]["rules"],
@@ -128,6 +142,164 @@ describe("tanstack start rule branches", () => {
         rootDir,
         [metadataTitleDescriptionCompleteRule],
         "metadata-title-description-complete"
+      )
+    ).toBe("pass");
+  });
+
+  it("accepts dynamic head() values as present metadata", async () => {
+    const rootDir = await createFixture();
+    await writeStartPackage(rootDir);
+    await writeFixtureFile(rootDir, "src/routes/__root.tsx", BARE_ROOT_ROUTE);
+    await writeFixtureFile(
+      rootDir,
+      "src/routes/posts.$slug.tsx",
+      DYNAMIC_HEAD_ROUTE
+    );
+
+    expect(
+      await getFindingStatus(
+        rootDir,
+        [metadataTitleDescriptionCompleteRule],
+        "metadata-title-description-complete"
+      )
+    ).toBe("pass");
+    expect(
+      await getFindingStatus(
+        rootDir,
+        [socialPreviewPresentRule],
+        "social-preview-present"
+      )
+    ).toBe("pass");
+
+    // Type annotations and empty values are not metadata values.
+    await writeFixtureFile(
+      rootDir,
+      "src/routes/posts.$slug.tsx",
+      `import { createFileRoute } from "@tanstack/react-router";
+
+interface Post { title: string; content: string }
+
+export const Route = createFileRoute("/posts/$slug")({
+  head: () => ({
+    meta: [
+      { title: undefined },
+      { name: "description", content: "" },
+      { property: "og:image", content: null },
+    ],
+  }),
+});
+`
+    );
+
+    expect(
+      await getFindingStatus(
+        rootDir,
+        [metadataTitleDescriptionCompleteRule],
+        "metadata-title-description-complete"
+      )
+    ).toBe("fail");
+    expect(
+      await getFindingStatus(
+        rootDir,
+        [socialPreviewPresentRule],
+        "social-preview-present"
+      )
+    ).toBe("fail");
+  });
+
+  it("ignores title and content keys outside head() meta entries", async () => {
+    const rootDir = await createFixture();
+    await writeStartPackage(rootDir);
+    await writeFixtureFile(rootDir, "src/routes/__root.tsx", BARE_ROOT_ROUTE);
+
+    // Empty head() values next to a schema that declares a title key.
+    await writeFixtureFile(
+      rootDir,
+      "src/routes/posts.$slug.tsx",
+      `import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
+
+const postSchema = z.object({ title: z.string() });
+
+export const Route = createFileRoute("/posts/$slug")({
+  head: () => ({
+    meta: [
+      { title: "" },
+      { name: "description", content: "" },
+      { name: "viewport", content: "width=device-width, initial-scale=1" },
+    ],
+  }),
+});
+`
+    );
+
+    expect(
+      await getFindingStatus(
+        rootDir,
+        [metadataTitleDescriptionCompleteRule],
+        "metadata-title-description-complete"
+      )
+    ).toBe("fail");
+
+    // Valueless head() entries next to loader data with title/content keys.
+    await writeFixtureFile(
+      rootDir,
+      "src/routes/posts.$slug.tsx",
+      `import { createFileRoute } from "@tanstack/react-router";
+
+export const Route = createFileRoute("/posts/$slug")({
+  loader: async ({ params }) => {
+    const post = await getPost(params.slug);
+    return { title: post.title, content: post.body };
+  },
+  head: () => ({
+    meta: [{ name: "description" }, { property: "og:image" }],
+  }),
+});
+`
+    );
+
+    expect(
+      await getFindingStatus(
+        rootDir,
+        [metadataTitleDescriptionCompleteRule],
+        "metadata-title-description-complete"
+      )
+    ).toBe("fail");
+    expect(
+      await getFindingStatus(
+        rootDir,
+        [socialPreviewPresentRule],
+        "social-preview-present"
+      )
+    ).toBe("fail");
+  });
+
+  it("finds social image entries returned by a seo() helper", async () => {
+    const rootDir = await createFixture();
+    await writeStartPackage(rootDir);
+    await writeFixtureFile(rootDir, "src/routes/__root.tsx", BARE_ROOT_ROUTE);
+    await writeFixtureFile(
+      rootDir,
+      "src/utils/seo.ts",
+      `export const seo = ({ title, description, image }) => [
+  { title },
+  { name: "description", content: description },
+  ...(image
+    ? [
+        { name: "twitter:image", content: image },
+        { name: "og:image", content: image },
+      ]
+    : []),
+];
+`
+    );
+
+    expect(
+      await getFindingStatus(
+        rootDir,
+        [socialPreviewPresentRule],
+        "social-preview-present"
       )
     ).toBe("pass");
   });
