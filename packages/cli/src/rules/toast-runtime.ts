@@ -3,10 +3,13 @@ import {
   forEachChild,
   isIdentifier,
   isImportDeclaration,
+  isJsxAttribute,
   isJsxOpeningElement,
   isJsxSelfClosingElement,
+  isJsxSpreadAttribute,
   isNamedImports,
   isNamespaceImport,
+  isObjectLiteralExpression,
   isStringLiteral,
   type Node,
   type SourceFile as TypeScriptSourceFile,
@@ -318,26 +321,142 @@ const findRuntimeThroughLocalImports = (
   return null;
 };
 
-const readShells = async (project: ProjectDiscovery): Promise<SourceFile[]> =>
-  (await findRootShells(project)).flatMap((shell) => shell.files);
-
-interface ToastShellContext {
+interface LocalImportContext {
   filesByPath: Map<string, ParsedProjectFile>;
-  hasDependency: boolean;
   project: ProjectDiscovery;
   resolver: ProjectModuleResolver;
 }
 
-const analyzeToastShell = (
+/**
+ * JSX passed as data rather than rendered in the component's own element
+ * tree: attribute values such as `<Route element={<Settings />} />` and
+ * object-literal properties such as `{ path: "/", element: <Home /> }` in a
+ * route config. Route elements only render on their route, so they are not
+ * part of the shell.
+ */
+const isDetachedJsxContainer = (node: Node): boolean =>
+  isJsxAttribute(node) ||
+  isJsxSpreadAttribute(node) ||
+  isObjectLiteralExpression(node);
+
+const getElementTreeBindings = (
+  sourceFile: TypeScriptSourceFile
+): Set<string> => {
+  const bindings = new Set<string>();
+
+  walkNodes(sourceFile, (node) => {
+    if (isDetachedJsxContainer(node)) {
+      return false;
+    }
+
+    if (isJsxOpeningElement(node) || isJsxSelfClosingElement(node)) {
+      const rootName = node.tagName.getText(sourceFile).split(".")[0];
+
+      if (rootName) {
+        bindings.add(rootName);
+      }
+    }
+
+    return true;
+  });
+
+  return bindings;
+};
+
+const getRenderedLocalFiles = (
+  currentFile: ParsedProjectFile,
+  context: LocalImportContext
+): ParsedProjectFile[] => {
+  const renderedBindings = getElementTreeBindings(currentFile.sourceFile);
+  const localFiles: ParsedProjectFile[] = [];
+
+  for (const reference of getImportReferences(currentFile.sourceFile)) {
+    if (
+      !reference.bindings.some((binding) =>
+        renderedBindings.has(binding.localName)
+      )
+    ) {
+      continue;
+    }
+
+    const localFile = resolveLocalImport(
+      reference.moduleName,
+      currentFile.file.path,
+      context.project,
+      context.resolver,
+      context.filesByPath
+    );
+
+    if (localFile) {
+      localFiles.push(localFile);
+    }
+  }
+
+  return localFiles;
+};
+
+/**
+ * Visits `root`, then the local modules behind the components it renders,
+ * breadth-first for up to MAX_LOCAL_IMPORT_DEPTH hops, so a shell that
+ * mounts `<Providers>` is credited with what the wrapper renders. Returns the
+ * first non-null visitor result; the shallowest match wins.
+ */
+const findThroughRenderedLocalComponents = <T>(
+  root: ParsedProjectFile,
+  context: LocalImportContext,
+  visit: (file: ParsedProjectFile) => T | null
+): T | null => {
+  const visitedFiles = new Set<string>();
+  let frontier = [root];
+  let depth = 0;
+
+  while (frontier.length > 0) {
+    const nextFrontier: ParsedProjectFile[] = [];
+
+    for (const currentFile of frontier) {
+      const currentPath = path.resolve(currentFile.file.path);
+
+      if (visitedFiles.has(currentPath)) {
+        continue;
+      }
+
+      visitedFiles.add(currentPath);
+      const result = visit(currentFile);
+
+      if (result !== null) {
+        return result;
+      }
+
+      if (depth < MAX_LOCAL_IMPORT_DEPTH) {
+        nextFrontier.push(...getRenderedLocalFiles(currentFile, context));
+      }
+    }
+
+    frontier = nextFrontier;
+    depth += 1;
+  }
+
+  return null;
+};
+
+const readShells = async (project: ProjectDiscovery): Promise<SourceFile[]> =>
+  (await findRootShells(project)).flatMap((shell) => shell.files);
+
+interface ToastShellContext extends LocalImportContext {
+  hasDependency: boolean;
+}
+
+const analyzeToastFile = (
+  currentFile: ParsedProjectFile,
   shell: SourceFile,
   context: ToastShellContext
 ): ToastRuntimeAnalysis | null => {
   const { filesByPath, hasDependency, project, resolver } = context;
-  const parsedShell =
-    filesByPath.get(path.resolve(shell.path)) ?? parseSourceFile(shell);
-  const renderedBindings = getRenderedBindings(parsedShell.sourceFile);
+  const { sourceFile } = currentFile;
+  const filePath = currentFile.file.path;
+  const renderedBindings = getRenderedBindings(sourceFile);
 
-  for (const reference of getImportReferences(parsedShell.sourceFile)) {
+  for (const reference of getImportReferences(sourceFile)) {
     for (const binding of reference.bindings) {
       const mountLine = renderedBindings.get(binding.localName);
       const isToastMount =
@@ -350,17 +469,17 @@ const analyzeToastShell = (
 
       const mount = {
         componentName: binding.localName,
-        filePath: shell.path,
+        filePath,
         line: mountLine,
       };
-      const shellIdentifiers = getReferencedIdentifiers(parsedShell.sourceFile);
+      const fileIdentifiers = getReferencedIdentifiers(sourceFile);
 
-      if (isRuntimeImport(reference, shellIdentifiers, project)) {
+      if (isRuntimeImport(reference, fileIdentifiers, project)) {
         return {
           hasDependency,
           mount,
           runtime: {
-            filePath: shell.path,
+            filePath,
             line: reference.line,
             moduleName: reference.moduleName,
           },
@@ -370,7 +489,7 @@ const analyzeToastShell = (
 
       const localFile = resolveLocalImport(
         reference.moduleName,
-        shell.path,
+        filePath,
         project,
         resolver,
         filesByPath
@@ -396,6 +515,22 @@ const analyzeToastShell = (
   }
 
   return null;
+};
+
+/**
+ * Finds a toast mount rendered by the shell itself or by a local wrapper it
+ * mounts, such as a `<Providers>` component that renders `<Toaster />`.
+ */
+const analyzeToastShell = (
+  shell: SourceFile,
+  context: ToastShellContext
+): ToastRuntimeAnalysis | null => {
+  const parsedShell =
+    context.filesByPath.get(path.resolve(shell.path)) ?? parseSourceFile(shell);
+
+  return findThroughRenderedLocalComponents(parsedShell, context, (file) =>
+    analyzeToastFile(file, shell, context)
+  );
 };
 
 const analyzeAstroToastMount = async (
@@ -567,5 +702,9 @@ const analyzeToastRuntime = (
   return analysis;
 };
 
-export type { ToastRuntimeAnalysis };
-export { analyzeToastRuntime };
+export type { LocalImportContext, ParsedProjectFile, ToastRuntimeAnalysis };
+export {
+  analyzeToastRuntime,
+  findThroughRenderedLocalComponents,
+  parseSourceFile,
+};
