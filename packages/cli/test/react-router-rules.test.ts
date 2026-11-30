@@ -387,6 +387,30 @@ export default function Home() {
     ).toBe("pass");
   });
 
+  it("treats a re-exported default view as a UI route, not a resource route", async () => {
+    const rootDir = await createFixture();
+    await writeReactRouterProject(rootDir);
+    await writeFixtureFile(rootDir, "app/root.tsx", ROOT_BARE);
+    await writeFixtureFile(
+      rootDir,
+      "app/routes/home.ts",
+      'export async function loader() { return { items: [] }; }\nexport { default } from "./home-view";\n'
+    );
+    await writeFixtureFile(
+      rootDir,
+      "app/routes/home-view.tsx",
+      "export default function HomeView() { return <main>Home</main>; }\n"
+    );
+
+    expect(
+      await getFindingStatus(
+        rootDir,
+        [routeLoadingBoundaryPresentRule],
+        "route-loading-boundary-present"
+      )
+    ).toBe("fail");
+  });
+
   it("accepts useNavigation pending UI as loading coverage", async () => {
     const rootDir = await createFixture();
     await writeReactRouterProject(rootDir);

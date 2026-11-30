@@ -82,7 +82,7 @@ interface ChildModuleContext {
 const MAX_CHILD_COMPONENT_FILES = 32;
 const SCRIPT_FILE_PATTERN = /\.[cm]?[jt]sx?$/;
 const DEFAULT_EXPORT_PATTERN =
-  /\bexport\s+default\b|\bexport\s*\{[^}]*\bas\s+default\b/;
+  /\bexport\s+default\b|\bexport\s*\{[^}]*\bdefault\b/;
 
 const SUSPENSE_FALLBACK_PATTERN = /<Suspense\b[^>]*\bfallback=/;
 const REQUEST_API_IMPORTS = new Set([
