@@ -10,6 +10,7 @@ import {
 const APP_ROW_PATTERN = /^ {2}apps\//;
 const QUALIFIED_TITLE_PATTERN = /\((apps\/web|apps\/admin)\)$/;
 const APP_EVIDENCE_PATH_PATTERN = /^apps\/(admin|web)\//;
+const OVERSIZED_SOURCE_BYTES = 2 * 1024 * 1024 + 1;
 
 const getProject = (
   report: Awaited<ReturnType<typeof scanWorkspace>>,
@@ -199,6 +200,56 @@ describe("workspace scanning", () => {
         (skip) => skip.packageDir === "packages/utils"
       )
     ).toBe(true);
+  });
+
+  it("carries a package's partial coverage and warnings into the pooled report", async () => {
+    const rootDir = await createWorkspaceFixture({
+      packages: [
+        { path: "apps/web", preset: "next" },
+        {
+          files: { "src/huge.tsx": "x".repeat(OVERSIZED_SOURCE_BYTES) },
+          path: "apps/admin",
+          preset: "vite",
+        },
+      ],
+    });
+
+    const report = await scanWorkspace(rootDir);
+    const complete = await scanWorkspace(
+      await createWorkspaceFixture({
+        packages: [{ path: "apps/web", preset: "next" }],
+      })
+    );
+
+    expect(report.coverage.source).toBe("partial");
+    expect(report.warnings).toContain(
+      "apps/admin: Skipped 1 source file(s) larger than 2 MiB."
+    );
+    expect(
+      report.warnings.some((warning) => warning.startsWith("apps/web: "))
+    ).toBe(false);
+    expect(complete.coverage.source).toBe("complete");
+    expect(complete.warnings).toEqual([]);
+  });
+
+  it("labels warnings from a root package as (root)", async () => {
+    const rootDir = await createWorkspaceFixture({
+      packages: [
+        {
+          files: { "app/huge.tsx": "x".repeat(OVERSIZED_SOURCE_BYTES) },
+          path: ".",
+          preset: "next",
+        },
+        { path: "packages/ui", preset: "library" },
+      ],
+    });
+
+    const report = await scanWorkspace(rootDir);
+
+    expect(report.coverage.source).toBe("partial");
+    expect(report.warnings).toContain(
+      "(root): Skipped 1 source file(s) larger than 2 MiB."
+    );
   });
 
   it("produces an identical report when run twice", async () => {
