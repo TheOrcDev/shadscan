@@ -57,6 +57,11 @@ stable releases published under `latest`.
   exclusive branches of one conditional such as
   `isSignedIn ? <h1>Dashboard</h1> : <h1>Welcome</h1>` or `if`/`else`
   branches. Headings that can render together are still compared.
+- [`status-messages-announced`](https://github.com/TheOrcDev/shadscan/issues/90)
+  no longer treats every `isLoading ? … : …` or `isPending ? … : …` ternary as
+  a status message. A loading ternary now counts only when the branch rendered
+  while loading carries text — a string, template, translated string, JSX
+  text, or a message-shaped value — so skeletons and spinners no longer fail.
 
 ### Security
 
