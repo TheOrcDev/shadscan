@@ -13,6 +13,7 @@ import {
   walkNodes,
 } from "../ast";
 import type { AuditRule } from "../audit";
+import { createNamePatternCache } from "./name-pattern-cache";
 import { fail, notApplicable, pass } from "./rule-result";
 import { getTextLineNumber } from "./source-files";
 
@@ -47,11 +48,16 @@ const SVG_COLLECTION_CONTAINERS = new Set([
 const escapeRegex = (value: string): string =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+const getStaticLocalCollectionPattern = createNamePatternCache(
+  (name) =>
+    new RegExp(
+      `\\b(?:const|let|var)\\s+${escapeRegex(name)}(?:\\s*:[^=;]+)?\\s*=\\s*(?:\\[|Array\\.from\\s*\\()`,
+      "i"
+    )
+);
+
 const isStaticLocalCollection = (content: string, name: string): boolean =>
-  new RegExp(
-    `\\b(?:const|let|var)\\s+${escapeRegex(name)}(?:\\s*:[^=;]+)?\\s*=\\s*(?:\\[|Array\\.from\\s*\\()`,
-    "i"
-  ).test(content);
+  getStaticLocalCollectionPattern(name).test(content);
 
 const isUiSourceFile = (path: string, content: string): boolean =>
   JSX_SOURCE_PATH_PATTERN.test(path) ||
