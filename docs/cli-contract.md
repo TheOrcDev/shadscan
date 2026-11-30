@@ -119,6 +119,11 @@ shadscan --check-ui <url> [--route <path> ...]
 - Findings do not fail the process unless the caller supplies `--fail-under`.
 - `--fail-under` fails a workspace scan when any scanned workspace package,
   library or application, had partial source coverage.
+- `--fail-under` accepts a plain decimal integer from `0` to `100`, ignoring
+  surrounding whitespace. Empty, signed, fractional, exponent, hexadecimal, and
+  leading-zero values are rejected as invalid arguments with exit status `1`
+  rather than read as a threshold, so an unset variable cannot disable the
+  gate.
 - Launching an agent never clears an existing score-threshold failure.
 - In rendered UI mode, `0` currently means every requested page fit both fixed
   viewports. Detected overflow is a critical failure and exits `1`. Invalid
