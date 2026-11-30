@@ -366,7 +366,8 @@ describe("processQueuedScan", () => {
         retryable: true,
       }),
       true,
-      5
+      5,
+      expect.objectContaining({ attempts: 1, dispatchGeneration: 0 })
     );
   });
 });
