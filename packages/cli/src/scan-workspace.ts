@@ -95,7 +95,10 @@ const aggregateCoverage = (
     ? "partial"
     : "complete",
   warnings: scanned.flatMap(({ project, report }) =>
-    report.warnings.map((warning) => `${project.packageDir}: ${warning}`)
+    report.warnings.map(
+      (warning) =>
+        `${project.packageDir === "." ? "(root)" : project.packageDir}: ${warning}`
+    )
   ),
 });
 

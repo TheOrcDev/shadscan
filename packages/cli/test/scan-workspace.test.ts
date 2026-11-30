@@ -232,6 +232,26 @@ describe("workspace scanning", () => {
     expect(complete.warnings).toEqual([]);
   });
 
+  it("labels warnings from a root package as (root)", async () => {
+    const rootDir = await createWorkspaceFixture({
+      packages: [
+        {
+          files: { "app/huge.tsx": "x".repeat(OVERSIZED_SOURCE_BYTES) },
+          path: ".",
+          preset: "next",
+        },
+        { path: "packages/ui", preset: "library" },
+      ],
+    });
+
+    const report = await scanWorkspace(rootDir);
+
+    expect(report.coverage.source).toBe("partial");
+    expect(report.warnings).toContain(
+      "(root): Skipped 1 source file(s) larger than 2 MiB."
+    );
+  });
+
   it("produces an identical report when run twice", async () => {
     const rootDir = await createWorkspaceFixture({
       packages: [

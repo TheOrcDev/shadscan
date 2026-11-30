@@ -68,7 +68,8 @@ shadscan --check-ui <url> [--route <path> ...]
 - `--format json` and `--json` write one versioned JSON report to stdout.
 - A workspace report's `coverage.source` is `partial` when any audited
   package's coverage is partial. Its `warnings` concatenate every package's
-  warnings, each prefixed with `<packageDir>: `.
+  warnings, each prefixed with `<packageDir>: ` (`(root): ` for a package at
+  the workspace root).
 - `--format prompt` and `--prompt` write one deterministic agent handoff to
   stdout.
 - Rendered UI mode supports human output, `--format human`, `--format json`,
@@ -111,6 +112,8 @@ shadscan --check-ui <url> [--route <path> ...]
 - `1`: project discovery, audit, setup, or launched-agent execution failed, or
   `--fail-under` was not satisfied.
 - Findings do not fail the process unless the caller supplies `--fail-under`.
+- `--fail-under` fails a workspace scan when any scanned workspace package,
+  library or application, had partial source coverage.
 - Launching an agent never clears an existing score-threshold failure.
 - In rendered UI mode, `0` currently means every requested page fit both fixed
   viewports. Detected overflow is a critical failure and exits `1`. Invalid
