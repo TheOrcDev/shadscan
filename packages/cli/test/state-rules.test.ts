@@ -305,6 +305,29 @@ describe("state rules", () => {
     }
   });
 
+  it("still requires empty states for collections in sidebar and tab content regions", async () => {
+    const scenarios = [
+      'export function Orders() { const { data: orders } = useQuery({ queryKey: ["orders"] }); return <SidebarProvider><AppSidebar /><SidebarInset><main><ul>{orders?.map((order) => <li key={order.id}>{order.id}</li>)}</ul></main></SidebarInset></SidebarProvider>; }',
+      "export function Users({ users }) { return <SidebarProvider><SidebarInset><ul>{users.map((user) => <li key={user.id}>{user.name}</li>)}</ul></SidebarInset></SidebarProvider>; }",
+      'export function Board() { const { data: tasks } = useQuery({ queryKey: ["tasks"] }); return <Tabs><TabsList><TabsTrigger value="open">Open</TabsTrigger></TabsList><TabsContent value="open">{tasks?.map((task) => <TaskCard key={task.id} task={task} />)}</TabsContent></Tabs>; }',
+      'export function Team({ users }) { return <Tabs><TabsContent value="members"><ul>{users.map((user) => <li key={user.id}>{user.name}</li>)}</ul></TabsContent></Tabs>; }',
+    ];
+
+    for (const scenario of scenarios) {
+      const fixture = await createRuleFixture();
+
+      try {
+        await fixture.write("src/page.tsx", scenario);
+        expect(
+          (await runRule(fixture.rootDir, emptyStatePresentRule)).status,
+          scenario
+        ).toBe("fail");
+      } finally {
+        await fixture.cleanup();
+      }
+    }
+  });
+
   it("ignores collection transforms outside UI source files", async () => {
     const fixture = await createRuleFixture();
 

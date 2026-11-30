@@ -69,9 +69,11 @@ stable releases published under `latest`.
   `const { data: user } = useQuery(...)` no longer fail; `useInfiniteQuery`
   still counts as a list. Rendered `.map` detection now also recognizes
   `items`, `posts`, `tasks`, `products`, `todos`, `orders`, and similar
-  collection names, the empty-state check accepts the same names, and lists
-  mapped inside navigation, menu, select, tabs, or accordion containers are
-  no longer treated as data collections.
+  collection names, and the empty-state check accepts the same names. Named
+  lists mapped inside link or option containers (`nav`, sidebar menus,
+  dropdown and command menus, selects, tab lists, breadcrumbs) are no longer
+  treated as data collections; lists in content regions such as `<main>`,
+  `SidebarInset`, or `TabsContent`, and mapped query data, still count.
 
 ### Security
 

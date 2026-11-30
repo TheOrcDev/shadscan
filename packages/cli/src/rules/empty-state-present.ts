@@ -69,7 +69,10 @@ const COLLECTION_NAMES = new Set(COLLECTION_NAME_LIST);
  * option sets, not data collections that need an empty state.
  */
 const NAVIGATION_CONTAINER_PATTERN =
-  /^(?:nav|select|Accordion\w*|Breadcrumb\w*|Carousel\w*|Command\w*|ContextMenu\w*|DropdownMenu\w*|Menubar\w*|NavigationMenu\w*|Pagination\w*|RadioGroup\w*|Select\w*|Sidebar\w*|Tabs\w*|ToggleGroup\w*)$/;
+  /^(?:nav|select|Accordion|AccordionItem|Breadcrumb\w*|Command\w*|ContextMenu\w*|DropdownMenu\w*|Menubar\w*|NavigationMenu\w*|Pagination\w*|RadioGroup\w*|Select\w*|SidebarGroup\w*|SidebarMenu\w*|TabsList|ToggleGroup\w*)$/;
+/** Content and layout regions: a list rendered inside one is page content. */
+const CONTENT_BOUNDARY_PATTERN =
+  /^(?:main|AccordionContent|CarouselContent|SidebarInset|SidebarProvider|TabsContent)$/;
 const QUERY_HOOK_NAMES = new Set(["useInfiniteQuery", "useQuery"]);
 const COLLECTION_METHOD_NAMES = new Set(["filter", "flatMap", "map"]);
 const SVG_COLLECTION_CONTAINERS = new Set([
@@ -111,14 +114,31 @@ interface QueryDataBinding {
   viaDataProperty: boolean;
 }
 
-const isInsideNavigationContainer = (ancestors: Node[]): boolean =>
-  ancestors.some(
-    (ancestor) =>
-      isJsxElement(ancestor) &&
-      NAVIGATION_CONTAINER_PATTERN.test(
-        getJsxTagName(ancestor.openingElement) ?? ""
-      )
-  );
+/**
+ * Walks innermost-out so the nearest region wins: a list inside `<main>` or
+ * `<TabsContent>` is content even when an outer shell is a nav or menu.
+ */
+const isInsideNavigationContainer = (ancestors: Node[]): boolean => {
+  for (let index = ancestors.length - 1; index >= 0; index -= 1) {
+    const ancestor = ancestors[index];
+
+    if (!(ancestor && isJsxElement(ancestor))) {
+      continue;
+    }
+
+    const tagName = getJsxTagName(ancestor.openingElement) ?? "";
+
+    if (CONTENT_BOUNDARY_PATTERN.test(tagName)) {
+      return false;
+    }
+
+    if (NAVIGATION_CONTAINER_PATTERN.test(tagName)) {
+      return true;
+    }
+  }
+
+  return false;
+};
 
 const getRenderedCollectionMap = (
   file: ParsedSourceFile
@@ -255,7 +275,6 @@ const getQueryDataDepth = (
  */
 const isCollectionShapedQueryUse = (
   node: Node,
-  ancestors: Node[],
   bindings: QueryDataBinding[]
 ): boolean => {
   if (!isPropertyAccessExpression(node)) {
@@ -276,8 +295,7 @@ const isCollectionShapedQueryUse = (
   return (
     COLLECTION_METHOD_NAMES.has(node.name.text) &&
     isCallExpression(node.parent) &&
-    node.parent.expression === node &&
-    !isInsideNavigationContainer(ancestors)
+    node.parent.expression === node
   );
 };
 
@@ -318,8 +336,8 @@ const getQueryCollectionEvidence = (
 
   let hasCollectionUse = false;
 
-  walkNodes(file.sourceFile, (node, ancestors) => {
-    hasCollectionUse ||= isCollectionShapedQueryUse(node, ancestors, bindings);
+  walkNodes(file.sourceFile, (node) => {
+    hasCollectionUse ||= isCollectionShapedQueryUse(node, bindings);
   });
 
   return hasCollectionUse ? { line: firstQueryLine } : null;
