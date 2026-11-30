@@ -84,6 +84,9 @@ stable releases published under `latest`.
   empty value, such as an unset CI variable, previously parsed as `0` and
   silently disabled the score gate; it and spellings like `1e2`, `0x50`, `080`,
   or `80.0` now fail as invalid arguments.
+- `--list-projects --format json` now prints the same JSON workspace listing
+  as `--list-projects --json`. It previously ignored `--format` and printed
+  the human listing, so piping it to a JSON parser failed.
 
 ### Security
 

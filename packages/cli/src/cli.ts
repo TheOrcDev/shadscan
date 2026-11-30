@@ -668,12 +668,12 @@ const runUiCheckAction = async (
  */
 const runListProjectsAction = async (
   projectPath: string,
-  options: CliOptions
+  outputFormat: OutputFormat
 ): Promise<void> => {
   const resolvedProjectPath = await resolveProjectPath(projectPath);
   const workspace = await discoverWorkspace(resolvedProjectPath);
 
-  if (options.json) {
+  if (outputFormat === "json") {
     process.stdout.write(`${JSON.stringify(workspace, null, 2)}\n`);
     return;
   }
@@ -794,7 +794,7 @@ const runScanAction = async (
   }
 
   if (options.listProjects) {
-    await runListProjectsAction(projectPath, options);
+    await runListProjectsAction(projectPath, outputFormat);
     return;
   }
 
