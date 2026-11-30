@@ -66,6 +66,9 @@ shadscan --check-ui <url> [--route <path> ...]
   a deterministic ASCII bar with color disabled by default. `NO_COLOR` always
   wins, while `FORCE_COLOR` can explicitly color the ASCII fallback.
 - `--format json` and `--json` write one versioned JSON report to stdout.
+- A workspace report's `coverage.source` is `partial` when any audited
+  package's coverage is partial. Its `warnings` concatenate every package's
+  warnings, each prefixed with `<packageDir>: `.
 - `--format prompt` and `--prompt` write one deterministic agent handoff to
   stdout.
 - Rendered UI mode supports human output, `--format human`, `--format json`,

@@ -81,6 +81,25 @@ const toWorkspaceReportProject = (
 });
 
 /**
+ * Source budgets and unsafe-path skips are recorded per package while its
+ * rules run, so the pooled report must carry them forward: a workspace in
+ * which any package was only partly read is itself only partly covered.
+ * Warnings are prefixed with their package so duplicates stay attributable.
+ */
+const aggregateCoverage = (
+  scanned: ScannedProject[]
+): Pick<ProjectDiscovery, "sourceCoverage" | "warnings"> => ({
+  sourceCoverage: scanned.some(
+    (entry) => entry.report.coverage.source === "partial"
+  )
+    ? "partial"
+    : "complete",
+  warnings: scanned.flatMap(({ project, report }) =>
+    report.warnings.map((warning) => `${project.packageDir}: ${warning}`)
+  ),
+});
+
+/**
  * The pooled report needs a project for the fields describing the run as a
  * whole. It carries the workspace root so evidence paths — already
  * workspace-relative by this point — survive normalization unchanged.
@@ -88,9 +107,11 @@ const toWorkspaceReportProject = (
 const createWorkspaceRootProject = (
   rootDir: string,
   representative: ProjectDiscovery,
-  adapter: PooledAdapter
+  adapter: PooledAdapter,
+  scanned: ScannedProject[]
 ): ProjectDiscovery => ({
   ...representative,
+  ...aggregateCoverage(scanned),
   framework: {
     ...representative.framework,
     adapter: adapter as ProjectDiscovery["framework"]["adapter"],
@@ -193,7 +214,8 @@ const scanWorkspace = async (
     project: createWorkspaceRootProject(
       workspace.rootDir,
       representative,
-      getPooledAdapter(applications)
+      getPooledAdapter(applications),
+      scanned
     ),
     rulesetVersion: BUNDLED_RULESET_VERSION,
     source: options.source,
