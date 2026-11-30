@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { headers } from "next/headers";
 import { PortableSubdirectorySchema } from "@/lib/shadscan-api/contracts";
+import { getClientAddress } from "@/lib/shadscan-web/client-address";
 import { WebScanErrorStateSchema } from "@/lib/shadscan-web/contracts";
 import { toWebScanFailure } from "@/lib/shadscan-web/errors";
 import { writeWebScanLog } from "@/lib/shadscan-web/log";
@@ -12,32 +13,7 @@ import {
   type WebScanState,
 } from "@/lib/shadscan-web/types";
 
-interface HeaderReader {
-  get(name: string): string | null;
-}
-
-const FORWARDED_HEADER_NAMES = [
-  "x-vercel-forwarded-for",
-  "x-forwarded-for",
-  "x-real-ip",
-] as const;
-const FORWARDED_ADDRESS_SEPARATOR = ",";
-const MAX_CLIENT_ADDRESS_LENGTH = 128;
 const MAX_PROJECT_PATH_LENGTH = 512;
-
-const getClientAddress = (requestHeaders: HeaderReader): string => {
-  for (const headerName of FORWARDED_HEADER_NAMES) {
-    const address = requestHeaders
-      .get(headerName)
-      ?.split(FORWARDED_ADDRESS_SEPARATOR, 1)[0]
-      ?.trim();
-    if (address) {
-      return address.slice(0, MAX_CLIENT_ADDRESS_LENGTH);
-    }
-  }
-
-  return "unknown";
-};
 
 const getBoundedRepositoryInput = (value: FormDataEntryValue | null): string =>
   typeof value === "string" ? value.slice(0, MAX_REPOSITORY_INPUT_LENGTH) : "";

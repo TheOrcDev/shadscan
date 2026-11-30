@@ -123,6 +123,13 @@ Neon stores only its SHA-256 hash.
   application deadline, and a five-minute visibility lease that the SDK
   extends while work is active. The public polling route is non-cacheable and
   accepts the bearer token only through the `Authorization` header.
+- Status polls are rate limited before Neon is read: 150 per bearer token and
+  600 per client per 10 minutes. Throttled polls return status 429 with
+  `Retry-After`; an unavailable limiter fails closed with status 503. The
+  limiter stores a separate digest of the token, never the token or its access
+  hash. The browser polls with capped exponential backoff from 1.5 to 10
+  seconds, honors `Retry-After`, and stops after 10 minutes with a retryable
+  `SCAN_TIMEOUT` error.
 - Source parsing and rule evaluation run in a disposable, resource-limited
   worker with no deployment secrets in its environment. Request aborts
   terminate the worker before temporary source cleanup; worker crashes become
