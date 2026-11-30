@@ -4,6 +4,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  realpath,
   rm,
   stat,
   symlink,
@@ -66,7 +67,10 @@ const createFixture = async ({
   coreHooksPath?: string | null;
   nestedProject?: boolean;
 } = {}): Promise<Fixture> => {
-  const gitRoot = await mkdtemp(path.join(tmpdir(), "shadscan-pre-commit-"));
+  // Git reports physical paths, and macOS's tmpdir is itself a symlink.
+  const gitRoot = await realpath(
+    await mkdtemp(path.join(tmpdir(), "shadscan-pre-commit-"))
+  );
   temporaryDirectories.push(gitRoot);
   const projectRoot = nestedProject
     ? path.join(gitRoot, "apps", "web")
@@ -473,6 +477,58 @@ describe("pre-commit installation plans", () => {
       applyPreCommitInstallPlan(plan, { confirmed: true })
     ).resolves.toEqual({ alreadyApplied: true, changedPaths: [] });
   });
+
+  it.runIf(process.platform !== "win32")(
+    "plans a native hook for a project reached through a symlinked path",
+    async () => {
+      const fixture = await createFixture({ nestedProject: true });
+      const linkParent = await mkdtemp(
+        path.join(tmpdir(), "shadscan-linked-project-")
+      );
+      temporaryDirectories.push(linkParent);
+      const linkedRepository = path.join(linkParent, "repository");
+      await symlink(fixture.gitRoot, linkedRepository, "dir");
+      const linkedProjectRoot = path.join(linkedRepository, "apps", "web");
+
+      await expect(
+        detectPreCommitProtection({
+          projectRoot: linkedProjectRoot,
+          runGit: fixture.runGit,
+        })
+      ).resolves.toMatchObject({
+        gitRoot: fixture.gitRoot,
+        projectRoot: fixture.projectRoot,
+        status: "absent",
+      });
+
+      const plan = await createPreCommitInstallPlan({
+        packageManager: "pnpm",
+        projectRoot: linkedProjectRoot,
+        runGit: fixture.runGit,
+        score: 92,
+        version: "0.1.0",
+      });
+
+      expect(plan).toMatchObject({
+        command:
+          "pnpm dlx @shadscan/cli@0.1.0 ./apps/web --fail-under 92 --no-roast --no-interactive",
+        mode: "automatic",
+        projectRoot: fixture.projectRoot,
+      });
+      await expect(
+        applyPreCommitInstallPlan(plan, { confirmed: true })
+      ).resolves.toEqual({
+        alreadyApplied: false,
+        changedPaths: [path.join(fixture.hooksPath, "pre-commit")],
+      });
+      await expect(
+        detectPreCommitProtection({
+          projectRoot: linkedProjectRoot,
+          runGit: fixture.runGit,
+        })
+      ).resolves.toMatchObject({ floor: 92, status: "protected-active" });
+    }
+  );
 
   it("appends to a simple active native hook and preserves its mode", async () => {
     const fixture = await createFixture();
