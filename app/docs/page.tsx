@@ -536,7 +536,8 @@ export default function DocsPage() {
             <code>github-token</code>. Outputs: <code>score</code>,{" "}
             <code>grade</code>, and <code>report-path</code> for downstream
             steps. Pin an exact CLI <code>version</code> in CI — a moving
-            dist-tag is not a reproducible build input.
+            dist-tag is not a reproducible build input. Without one, the action
+            runs the exact CLI release its revision was published with.
           </p>
           <p>
             With <code>create-issue</code> enabled, the action needs the{" "}

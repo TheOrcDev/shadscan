@@ -16,10 +16,11 @@ inputs:
     default: "."
   version:
     description: >-
-      @shadscan/cli version or dist-tag to run. Pin an exact version for
-      reproducible CI.
+      @shadscan/cli version or dist-tag to run. Defaults to the exact CLI
+      release this action revision was published with; pin an exact version
+      for reproducible CI.
     required: false
-    default: next
+    default: 0.17.1
   category:
     description: >-
       Run only one audit category (foundation, interaction, states,
@@ -71,11 +72,17 @@ runs:
       run: |
         set -euo pipefail
         export REPORT="${RUNNER_TEMP}/shadscan-report.json"
+        CLI_DIR="${RUNNER_TEMP}/shadscan-cli"
+        # Install once so the issue step can reuse this exact CLI build.
+        npm install --prefix "$CLI_DIR" --no-save --no-package-lock \
+          --ignore-scripts --no-audit --no-fund --loglevel=error \
+          "@shadscan/cli@${INPUT_VERSION}"
+        echo "cli-dir=${CLI_DIR}" >> "$GITHUB_OUTPUT"
         ARGS=("$INPUT_PATH" --json --no-interactive)
         if [ -n "$INPUT_CATEGORY" ]; then
           ARGS+=(--category "$INPUT_CATEGORY")
         fi
-        npx --yes "@shadscan/cli@${INPUT_VERSION}" "${ARGS[@]}" > "$REPORT"
+        "${CLI_DIR}/node_modules/.bin/shadscan" "${ARGS[@]}" > "$REPORT"
         node -e '
           const fs = require("node:fs");
           const report = JSON.parse(fs.readFileSync(process.env.REPORT, "utf8"));
@@ -121,9 +128,9 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github-token }}
+        CLI_DIR: ${{ steps.audit.outputs.cli-dir }}
         INPUT_PATH: ${{ inputs.path }}
         INPUT_VERSION: ${{ inputs.version }}
-        INPUT_CATEGORY: ${{ inputs.category }}
         INPUT_ISSUE_LABEL: ${{ inputs.issue-label }}
         SCORE: ${{ steps.audit.outputs.score }}
         GRADE: ${{ steps.audit.outputs.grade }}
@@ -132,11 +139,17 @@ runs:
         set -euo pipefail
         export HANDOFF="${RUNNER_TEMP}/shadscan-handoff.md"
         export BODY="${RUNNER_TEMP}/shadscan-issue.md"
-        ARGS=("$INPUT_PATH" --prompt --no-interactive)
-        if [ -n "$INPUT_CATEGORY" ]; then
-          ARGS+=(--category "$INPUT_CATEGORY")
-        fi
-        npx --yes "@shadscan/cli@${INPUT_VERSION}" "${ARGS[@]}" > "$HANDOFF"
+        # Render the --prompt handoff from the audit step's JSON report with
+        # the same installed CLI instead of scanning the project again.
+        (
+          cd "$CLI_DIR"
+          node --input-type=module -e '
+            import { readFileSync, writeFileSync } from "node:fs";
+            import { renderAgentPrompt } from "@shadscan/cli";
+            const report = JSON.parse(readFileSync(process.env.REPORT, "utf8"));
+            writeFileSync(process.env.HANDOFF, renderAgentPrompt(report));
+          '
+        )
         node -e '
           const fs = require("node:fs");
           const handoff = fs.readFileSync(process.env.HANDOFF, "utf8");

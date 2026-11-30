@@ -230,10 +230,13 @@ jobs:
 
 Inputs: `path`, `version`, `category`, `fail-under`, `create-issue`,
 `issue-label`, and `github-token`. Outputs: `score`, `grade`, and
-`report-path` (the machine-readable JSON report). With `create-issue`, the
-action keeps a single open issue per label up to date instead of filing a new
-issue on every run, and the issue body embeds the same `--prompt` handoff you
-would generate locally — ready to paste into a coding agent.
+`report-path` (the machine-readable JSON report). Without `version`, the action
+runs the exact CLI release its revision was published with, never a moving
+dist-tag. With `create-issue`, the action keeps a single open issue per label
+up to date instead of filing a new issue on every run, and the issue body
+embeds the same `--prompt` handoff you would generate locally — ready to paste
+into a coding agent. The action installs the CLI and scans the project once;
+the handoff is rendered from that scan's JSON report.
 
 ## Agent Handoff
 
