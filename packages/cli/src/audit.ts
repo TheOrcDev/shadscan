@@ -1366,15 +1366,16 @@ const createAuditReport = ({
   return AuditReportSchema.parse(report);
 };
 
-const runAudit = async (
-  cwd: string,
-  options: RunAuditOptions
+/**
+ * Audits a project the caller has already discovered. Rules record source
+ * coverage and warnings on the discovery itself, so each discovery must be
+ * audited at most once.
+ */
+const auditDiscoveredProject = async (
+  project: ProjectDiscovery,
+  options: RunAuditOptions,
+  startedAt: number = performance.now()
 ): Promise<AuditReport> => {
-  const startedAt = performance.now();
-  options.signal?.throwIfAborted();
-  const project = await discoverProject(cwd, {
-    filesystemRoot: options.filesystemRoot,
-  });
   options.signal?.throwIfAborted();
   const context: AuditContext = {
     filesystemRoot: path.resolve(options.filesystemRoot ?? project.rootDir),
@@ -1409,6 +1410,19 @@ const runAudit = async (
   });
 };
 
+const runAudit = async (
+  cwd: string,
+  options: RunAuditOptions
+): Promise<AuditReport> => {
+  const startedAt = performance.now();
+  options.signal?.throwIfAborted();
+  const project = await discoverProject(cwd, {
+    filesystemRoot: options.filesystemRoot,
+  });
+
+  return auditDiscoveredProject(project, options, startedAt);
+};
+
 export type {
   ActionableDisposition,
   ActionablePriority,
@@ -1438,6 +1452,7 @@ export {
   AUDIT_CATEGORIES,
   AUDIT_REPORT_SCHEMA_VERSION,
   AuditReportSchema,
+  auditDiscoveredProject,
   CATEGORY_DETAILS,
   createAuditReport,
   ENGINE_VERSION,

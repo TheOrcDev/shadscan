@@ -1,7 +1,7 @@
 import { mkdir, symlink } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { discoverWorkspace } from "../src/workspace";
+import { discoverWorkspace, MAX_LIBRARY_PROJECTS } from "../src/workspace";
 import {
   cleanupWorkspaceFixtures,
   createWorkspaceFixture,
@@ -284,6 +284,35 @@ describe("workspace discovery", () => {
     const workspace = await discoverWorkspace(rootDir);
 
     expect(workspace.kind).toBe(expected);
+  });
+
+  it("caps library packages and counts the excess as truncated", async () => {
+    const libraryPaths = Array.from(
+      { length: MAX_LIBRARY_PROJECTS + 2 },
+      (_, index) => `packages/lib-${String(index).padStart(2, "0")}`
+    );
+    const rootDir = await createWorkspaceFixture({
+      packages: [
+        { path: "apps/web", preset: "next" },
+        ...libraryPaths.map((libraryPath) => ({
+          path: libraryPath,
+          preset: "library" as const,
+        })),
+      ],
+    });
+
+    const workspace = await discoverWorkspace(rootDir);
+    const libraries = workspace.projects.filter(
+      (project) => project.kind === "library"
+    );
+
+    expect(getProject(workspace.projects, "apps/web")?.kind).toBe(
+      "application"
+    );
+    expect(libraries.map((project) => project.packageDir)).toEqual(
+      libraryPaths.slice(0, MAX_LIBRARY_PROJECTS)
+    );
+    expect(workspace.truncated).toBe(2);
   });
 
   it("returns an identical result when run twice", async () => {
