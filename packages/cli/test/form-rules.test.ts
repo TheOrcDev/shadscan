@@ -141,6 +141,207 @@ describe("form rules", () => {
     }
   });
 
+  // Issue #79: shadcn FormControl injects aria-describedby into its child, and
+  // a sibling FieldError/FormMessage is likely (but unverified) error content.
+  it("understands the shadcn Field and FormControl error patterns", async () => {
+    const fixture = await createRuleFixture();
+    const expectStatus = async (source: string, status: string) => {
+      await fixture.write("src/contact.tsx", source);
+      expect(
+        (await runRule(fixture.rootDir, invalidFieldsAssociatedWithErrorsRule))
+          .status,
+        source
+      ).toBe(status);
+    };
+    const fieldImports = `
+      import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+      import { Input } from "@/components/ui/input";
+    `;
+    const formImports = `
+      import { FormControl, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+      import { Input } from "@/components/ui/input";
+    `;
+
+    try {
+      await expectStatus(
+        `${fieldImports}
+        export function Contact({ fieldState }) {
+          return (
+            <Field data-invalid={fieldState.invalid}>
+              <FieldLabel htmlFor="email">Email</FieldLabel>
+              <Input id="email" aria-invalid={fieldState.invalid} />
+              <FieldError errors={[fieldState.error]} />
+            </Field>
+          );
+        }`,
+        "advisory"
+      );
+
+      await expectStatus(
+        `${fieldImports}
+        export function Contact({ fieldState }) {
+          return (
+            <Field data-invalid={fieldState.invalid}>
+              <FieldLabel htmlFor="email">Email</FieldLabel>
+              <Input id="email" aria-invalid={fieldState.invalid} aria-describedby="email-error" />
+              <FieldError id="email-error" errors={[fieldState.error]} />
+            </Field>
+          );
+        }`,
+        "pass"
+      );
+
+      await expectStatus(
+        `${fieldImports}
+        export function Contact({ fieldState }) {
+          return (
+            <Field>
+              <Input id="email" aria-invalid={fieldState.invalid} aria-describedby="missing-error" />
+              <FieldError errors={[fieldState.error]} />
+            </Field>
+          );
+        }`,
+        "fail"
+      );
+
+      await expectStatus(
+        `${fieldImports}
+        export function Contact({ fieldState }) {
+          return (
+            <Field>
+              <FieldLabel htmlFor="email">Email</FieldLabel>
+              <Input id="email" aria-invalid={fieldState.invalid} />
+            </Field>
+          );
+        }`,
+        "fail"
+      );
+
+      await expectStatus(
+        `${fieldImports}
+        export function Contact({ fieldState, nameState }) {
+          return (
+            <Field>
+              <Input id="email" aria-invalid={fieldState.invalid} />
+              <Field>
+                <Input id="name" aria-invalid={nameState.invalid} aria-describedby="name-error" />
+                <FieldError id="name-error" errors={[nameState.error]} />
+              </Field>
+            </Field>
+          );
+        }`,
+        "fail"
+      );
+
+      await expectStatus(
+        `${formImports}
+        export function Contact({ fieldState, field }) {
+          return (
+            <FormItem>
+              <FormLabel>Email</FormLabel>
+              <FormControl>
+                <Input aria-invalid={!!fieldState.error} {...field} />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          );
+        }`,
+        "pass"
+      );
+
+      // The Slot's aria-describedby only resolves when a FormMessage renders.
+      await expectStatus(
+        `${formImports}
+        export function Contact({ fieldState, field }) {
+          return (
+            <FormItem>
+              <FormLabel>Email</FormLabel>
+              <FormControl>
+                <Input aria-invalid={!!fieldState.error} {...field} />
+              </FormControl>
+            </FormItem>
+          );
+        }`,
+        "fail"
+      );
+
+      await expectStatus(
+        `${formImports}
+        export function Contact({ fieldState }) {
+          return (
+            <FormControl>
+              <Input aria-invalid={!!fieldState.error} />
+            </FormControl>
+          );
+        }`,
+        "fail"
+      );
+
+      // A control rendered from a render prop is not the Slot's direct child.
+      await expectStatus(
+        `${formImports}
+        import { Controller } from "react-hook-form";
+        export function Contact({ fieldState }) {
+          return (
+            <FormItem>
+              <FormControl>
+                <Controller render={() => <Input aria-invalid={!!fieldState.error} />} />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          );
+        }`,
+        "advisory"
+      );
+
+      await expectStatus(
+        `${formImports}
+        export function Contact({ fieldState }) {
+          return (
+            <FormItem>
+              <FormControl>
+                <div>
+                  <Input aria-invalid={!!fieldState.error} />
+                </div>
+              </FormControl>
+            </FormItem>
+          );
+        }`,
+        "fail"
+      );
+
+      await expectStatus(
+        `${formImports}
+        export function Contact({ fieldState }) {
+          return (
+            <FormItem>
+              <Input aria-invalid={!!fieldState.error} />
+              <FormMessage />
+            </FormItem>
+          );
+        }`,
+        "advisory"
+      );
+
+      // Only the project's shadcn primitives are trusted; a same-named local
+      // wrapper is not (see #46).
+      await expectStatus(
+        `
+        import { FormControl } from "@/components/my-form";
+        export function Contact({ fieldState }) {
+          return (
+            <FormControl>
+              <input aria-invalid={!!fieldState.error} />
+            </FormControl>
+          );
+        }`,
+        "fail"
+      );
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
   it("requires grouped controls to have a legend or group name", async () => {
     const fixture = await createRuleFixture();
 
