@@ -19,7 +19,7 @@ const toastProviderMountedRule: AuditRule = {
 
     if (!analysis.hasDependency) {
       return fail(
-        "A toast-like component is mounted without a recognized toast runtime dependency.",
+        "No recognized toast runtime dependency was found, so no toast provider can be mounted from the app shell.",
         "Install a toast runtime such as Base UI Toast, Sonner, or Radix Toast and mount its provider from the app shell.",
         { filePath: analysis.shell.path }
       );

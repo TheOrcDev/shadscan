@@ -1,4 +1,6 @@
+import path from "node:path";
 import type { AuditRule } from "../audit";
+import { getMountedComponentFilePaths } from "./mounted-component-files";
 import { fail, notApplicable, pass } from "./rule-result";
 import { getProjectSourceFiles, getTextLineNumber } from "./source-files";
 
@@ -17,7 +19,7 @@ const responsiveShellPresentRule: AuditRule = {
     "Looks for responsive breakpoint behavior in the application's top-level shell.",
   id: "responsive-shell-present",
   maxScore: 0,
-  run: async ({ project }) => {
+  run: async ({ filesystemRoot, project }) => {
     const files = await getProjectSourceFiles(project);
     const shellFile = files.find(
       (file) =>
@@ -31,8 +33,22 @@ const responsiveShellPresentRule: AuditRule = {
       );
     }
 
-    const responsiveFile = files.find((file) =>
-      RESPONSIVE_PATTERN.test(file.content)
+    // Responsive evidence only counts when it lives in the shell itself or in
+    // a component the framework shell mounts, so an unrelated page that
+    // happens to use `md:` cannot satisfy the check.
+    const mountedFiles = await getMountedComponentFilePaths(
+      project,
+      filesystemRoot
+    );
+    const responsiveFile = [
+      shellFile,
+      ...files.filter((file) => file !== shellFile),
+    ].find(
+      (file) =>
+        (file === shellFile ||
+          SHELL_PATH_PATTERN.test(file.path) ||
+          mountedFiles.has(path.resolve(file.path))) &&
+        RESPONSIVE_PATTERN.test(file.content)
     );
 
     if (responsiveFile) {

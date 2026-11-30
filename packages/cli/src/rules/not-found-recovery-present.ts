@@ -15,13 +15,13 @@ import {
   ScriptKind,
   ScriptTarget,
 } from "typescript";
-import type { AuditRule } from "../audit";
+import type { AuditRule, AuditRuleResult } from "../audit";
 import type { ProjectDiscovery } from "../discovery";
 import {
   type ConfinedTypeScriptHost,
   createConfinedTypeScriptHost,
 } from "../typescript-host";
-import { fail, notApplicable, pass } from "./rule-result";
+import { advisory, fail, notApplicable, pass } from "./rule-result";
 import { findFiles, getTextLineNumber } from "./source-files";
 
 const RECOVERY_CONTROL_PATTERN =
@@ -135,20 +135,32 @@ const resolveProjectModule = (
   return isProjectFile ? resolvedFile : null;
 };
 
+interface RenderedTreeTraversal {
+  limitReached: boolean;
+  visited: Set<string>;
+}
+
 const hasRecoveryInRenderedTree = async ({
   compilerOptions,
   filePath,
   host,
   projectRoot,
-  visited,
+  traversal,
 }: {
   compilerOptions: CompilerOptions;
   filePath: string;
   host: ConfinedTypeScriptHost;
   projectRoot: string;
-  visited: Set<string>;
+  traversal: RenderedTreeTraversal;
 }): Promise<boolean> => {
-  if (visited.has(filePath) || visited.size >= MAX_RENDERED_COMPONENT_FILES) {
+  const { visited } = traversal;
+
+  if (visited.has(filePath)) {
+    return false;
+  }
+
+  if (visited.size >= MAX_RENDERED_COMPONENT_FILES) {
+    traversal.limitReached = true;
     return false;
   }
 
@@ -176,7 +188,7 @@ const hasRecoveryInRenderedTree = async ({
         filePath: resolvedFile,
         host,
         projectRoot,
-        visited,
+        traversal,
       }))
     ) {
       return true;
@@ -228,9 +240,14 @@ const notFoundRecoveryPresentRule: AuditRule = {
 
     const host = createConfinedTypeScriptHost(filesystemRoot);
     const compilerOptions = getCompilerOptions(project, host);
+    let uncertainResult: AuditRuleResult | null = null;
 
     for (const filePath of notFoundFiles) {
       const content = await readFile(filePath, "utf8");
+      const traversal: RenderedTreeTraversal = {
+        limitReached: false,
+        visited: new Set<string>(),
+      };
 
       if (
         await hasRecoveryInRenderedTree({
@@ -238,9 +255,19 @@ const notFoundRecoveryPresentRule: AuditRule = {
           filePath,
           host,
           projectRoot: project.rootDir,
-          visited: new Set<string>(),
+          traversal,
         })
       ) {
+        continue;
+      }
+
+      if (traversal.limitReached) {
+        uncertainResult ??= advisory(
+          `Not-found UI recovery could not be verified within the ${MAX_RENDERED_COMPONENT_FILES}-file rendered component limit.`,
+          "Confirm the not-found state renders a link home, a back action, or a search control.",
+          filePath,
+          getTextLineNumber(content, NOT_FOUND_COMPONENT_PATTERN)
+        );
         continue;
       }
 
@@ -254,8 +281,9 @@ const notFoundRecoveryPresentRule: AuditRule = {
       );
     }
 
-    return pass(
-      `All ${notFoundFiles.length} not-found surfaces offer recovery.`
+    return (
+      uncertainResult ??
+      pass(`All ${notFoundFiles.length} not-found surfaces offer recovery.`)
     );
   },
   severity: "warning",

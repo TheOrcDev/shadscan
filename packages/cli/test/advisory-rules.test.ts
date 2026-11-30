@@ -190,6 +190,50 @@ describe("browser-sensitive advisory rules", () => {
     }
   });
 
+  it("only accepts responsive evidence from the shell or its mounted components", async () => {
+    const fixture = await createRuleFixture({
+      next: "16.2.6",
+      react: "19.2.4",
+    });
+
+    try {
+      await fixture.write(
+        "tsconfig.json",
+        JSON.stringify({
+          compilerOptions: { baseUrl: ".", paths: { "@/*": ["./*"] } },
+        })
+      );
+      await fixture.write(
+        "app/layout.tsx",
+        'import { SiteHeader } from "@/components/site-header"; export default function RootLayout({ children }) { return <html><body><SiteHeader /><main>{children}</main></body></html>; }'
+      );
+      await fixture.write(
+        "components/site-header.tsx",
+        'export function SiteHeader() { return <div className="flex">Brand</div>; }'
+      );
+      await fixture.write(
+        "app/pricing/pricing-grid.tsx",
+        'export function PricingGrid() { return <section className="grid md:grid-cols-3">Plans</section>; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, responsiveShellPresentRule)).status
+      ).toBe("advisory");
+
+      await fixture.write(
+        "components/site-header.tsx",
+        'export function SiteHeader() { return <div className="flex md:hidden">Brand</div>; }'
+      );
+      const finding = await runRule(
+        fixture.rootDir,
+        responsiveShellPresentRule
+      );
+      expect(finding.status).toBe("pass");
+      expect(finding.evidence[0]?.filePath).toContain("site-header.tsx");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
   it("advises when destructive actions have no confirmation or undo", async () => {
     const fixture = await createRuleFixture();
 
@@ -592,6 +636,38 @@ describe("browser-sensitive advisory rules", () => {
         (await runRule(fixture.rootDir, mobileOverflowAbsentRule)).evidence[0]
           ?.message
       ).toContain("overflow-prone");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  it("evaluates fixed widths inside CSS min(), max(), and clamp()", async () => {
+    const fixture = await createRuleFixture();
+    const writeWidth = (width: string) =>
+      fixture.write(
+        "src/dashboard.tsx",
+        `export function Dashboard() { return <div style={{ width: "${width}" }}>Content</div>; }`
+      );
+    const isFlagged = async () =>
+      (
+        await runRule(fixture.rootDir, mobileOverflowAbsentRule)
+      ).evidence[0]?.message.includes("overflow-prone");
+
+    try {
+      await writeWidth("min(100%, 640px)");
+      expect(await isFlagged()).toBe(false);
+
+      await writeWidth("clamp(240px, 50%, 960px)");
+      expect(await isFlagged()).toBe(false);
+
+      await writeWidth("min(800px, 900px)");
+      expect(await isFlagged()).toBe(true);
+
+      await writeWidth("max(100%, 640px)");
+      expect(await isFlagged()).toBe(true);
+
+      await writeWidth("clamp(480px, 50%, 960px)");
+      expect(await isFlagged()).toBe(true);
     } finally {
       await fixture.cleanup();
     }
