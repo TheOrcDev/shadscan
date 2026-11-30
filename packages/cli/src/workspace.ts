@@ -1,3 +1,4 @@
+import { realpath } from "node:fs/promises";
 import path from "node:path";
 import { glob } from "tinyglobby";
 import { compareCodeUnits } from "./deterministic-order";
@@ -190,11 +191,17 @@ const classifyProject = async (
   };
 };
 
+/**
+ * Symlinked directories are never walked: a link to a directory outside the
+ * repository would otherwise be audited and reported under an in-repo path,
+ * and a link back up the tree would be walked in a cycle.
+ */
 const findPackageDirs = async (rootDir: string): Promise<string[]> => {
   const manifests = await glob("**/package.json", {
     absolute: true,
     cwd: rootDir,
     dot: false,
+    followSymbolicLinks: false,
     ignore: PACKAGE_IGNORES,
     onlyFiles: true,
   });
@@ -208,6 +215,27 @@ const findPackageDirs = async (rootDir: string): Promise<string[]> => {
     compareCodeUnits(toPackageDir(rootDir, left), toPackageDir(rootDir, right))
   );
 };
+
+const isWithinRoot = (rootDir: string, candidatePath: string): boolean => {
+  const relativePath = path.relative(rootDir, candidatePath);
+
+  return (
+    relativePath !== ".." &&
+    !relativePath.startsWith(`..${path.sep}`) &&
+    !path.isAbsolute(relativePath)
+  );
+};
+
+const canonicalize = async (filePath: string): Promise<string | null> => {
+  try {
+    return await realpath(filePath);
+  } catch {
+    return null;
+  }
+};
+
+const OUTSIDE_BOUNDARY_REASON =
+  "The package resolves outside the scan boundary.";
 
 const getSkipReason = (error: unknown): string => {
   if (error instanceof ProjectDiscoveryError) {
@@ -233,9 +261,21 @@ const discoverWorkspace = async (
   const packageDirs = await findPackageDirs(resolvedRoot);
   const projects: WorkspaceProject[] = [];
   const skipped: WorkspaceSkip[] = [];
+  const boundary = path.resolve(filesystemRoot ?? resolvedRoot);
+  const canonicalBoundary = (await canonicalize(boundary)) ?? boundary;
 
   for (const projectDir of packageDirs) {
     const packageDir = toPackageDir(resolvedRoot, projectDir);
+    /**
+     * Lexical containment is not enough: a symlinked scan root or ancestor
+     * makes every later `realpath` check canonicalize to the link's target,
+     * so the package itself must resolve inside the boundary.
+     */
+    const canonicalDir = await canonicalize(projectDir);
+    if (!(canonicalDir && isWithinRoot(canonicalBoundary, canonicalDir))) {
+      skipped.push({ packageDir, reason: OUTSIDE_BOUNDARY_REASON });
+      continue;
+    }
 
     try {
       const project = await discoverProject(projectDir, {
