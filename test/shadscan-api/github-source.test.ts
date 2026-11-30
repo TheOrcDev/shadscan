@@ -1,4 +1,4 @@
-import { readFile, stat } from "node:fs/promises";
+import { lstat, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GitHubScanRequestSchema } from "../../lib/shadscan-api/contracts";
@@ -14,6 +14,7 @@ import {
   getRetainedGitHubTreeEntries,
 } from "../../lib/shadscan-api/github-tree";
 import { cleanupMaterializationDirectory } from "../../lib/shadscan-api/materialized-project";
+import { createTarGzip } from "./test-archive";
 
 const COMMIT_SHA = "0123456789abcdef0123456789abcdef01234567";
 const TREE_SHA_1 = "1123456789abcdef0123456789abcdef01234567";
@@ -346,5 +347,106 @@ describe("GitHub source acquisition", () => {
     } finally {
       await cleanupMaterializationDirectory(source.cleanupDirectory);
     }
+  });
+
+  it("materializes an archive-mode project beside out-of-project symlinks", async () => {
+    const archiveRoot = "acme-widget-0123456";
+    const archive = await createTarGzip([
+      {
+        contents: "# Agents\n",
+        header: { name: `${archiveRoot}/CLAUDE.md`, type: "file" },
+      },
+      {
+        header: {
+          linkname: "CLAUDE.md",
+          name: `${archiveRoot}/AGENTS.md`,
+          type: "symlink",
+        },
+      },
+      {
+        header: {
+          linkname: "../../outside.tsx",
+          name: `${archiveRoot}/docs/src/App.tsx`,
+          type: "symlink",
+        },
+      },
+      {
+        contents: '{"name":"web"}\n',
+        header: { name: `${archiveRoot}/apps/web/package.json`, type: "file" },
+      },
+      {
+        contents: "export const App = () => null;\n",
+        header: { name: `${archiveRoot}/apps/web/src/App.tsx`, type: "file" },
+      },
+    ]);
+    const fetchImplementation = vi.fn<typeof fetch>((input) => {
+      const url = getFetchUrl(input);
+      if (url.endsWith(`/repos/acme/widget/tarball/${COMMIT_SHA}`)) {
+        return Promise.resolve(new Response(Uint8Array.from(archive)));
+      }
+      throw new Error(`Unexpected GitHub request: ${url}`);
+    });
+    const request = GitHubScanRequestSchema.parse({
+      source: {
+        kind: "github",
+        repository: "acme/widget",
+        revision: "HEAD",
+        subdirectory: "apps/web",
+      },
+    });
+
+    const source = await materializeResolvedGitHubSource(
+      request,
+      { commitSha: COMMIT_SHA, repository: "acme/widget" },
+      fetchImplementation,
+      undefined,
+      { sourceMode: "archive" }
+    );
+
+    try {
+      expect(
+        await readFile(path.join(source.projectRoot, "src/App.tsx"), "utf8")
+      ).toBe("export const App = () => null;\n");
+      await expect(
+        lstat(path.join(source.sourceRoot, "AGENTS.md"))
+      ).rejects.toMatchObject({ code: "ENOENT" });
+      await expect(
+        lstat(path.join(source.sourceRoot, "docs/src/App.tsx"))
+      ).rejects.toMatchObject({ code: "ENOENT" });
+    } finally {
+      await cleanupMaterializationDirectory(source.cleanupDirectory);
+    }
+  });
+
+  it("rejects an archive-mode symlink inside the selected project", async () => {
+    const archive = await createTarGzip([
+      {
+        contents: '{"name":"web"}\n',
+        header: { name: "acme-widget-0123456/package.json", type: "file" },
+      },
+      {
+        header: {
+          linkname: "../../outside.tsx",
+          name: "acme-widget-0123456/src/App.tsx",
+          type: "symlink",
+        },
+      },
+    ]);
+    const fetchImplementation = vi.fn<typeof fetch>(() =>
+      Promise.resolve(new Response(Uint8Array.from(archive)))
+    );
+    const request = GitHubScanRequestSchema.parse({
+      source: { kind: "github", repository: "acme/widget" },
+    });
+
+    await expect(
+      materializeResolvedGitHubSource(
+        request,
+        { commitSha: COMMIT_SHA, repository: "acme/widget" },
+        fetchImplementation,
+        undefined,
+        { sourceMode: "archive" }
+      )
+    ).rejects.toMatchObject({ code: "UNSUPPORTED_ARCHIVE_ENTRY" });
   });
 });
