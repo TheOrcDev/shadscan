@@ -106,6 +106,129 @@ describe("foundation rules", () => {
     }
   });
 
+  it("follows solution-style tsconfig references to their path mappings", async () => {
+    const fixture = await createRuleFixture();
+
+    try {
+      await fixture.write(
+        "components.json",
+        JSON.stringify({
+          aliases: { components: "@/components", utils: "@/lib/utils" },
+        })
+      );
+      await fixture.write(
+        "tsconfig.json",
+        JSON.stringify({
+          files: [],
+          references: [
+            { path: "./tsconfig.node.json" },
+            { path: "./tsconfig.app.json" },
+          ],
+        })
+      );
+      await fixture.write(
+        "tsconfig.node.json",
+        JSON.stringify({ include: ["vite.config.ts"] })
+      );
+      await fixture.write(
+        "tsconfig.app.json",
+        JSON.stringify({
+          compilerOptions: { paths: { "@/*": ["./src/*"] } },
+          include: ["src"],
+        })
+      );
+      await fixture.write(
+        "src/components/Button.tsx",
+        "export function Button() { return <button />; }"
+      );
+      await fixture.write(
+        "src/lib/utils.ts",
+        "export const cn = (...values: string[]) => values.join(' ');"
+      );
+
+      const finding = await runRule(
+        fixture.rootDir,
+        componentsAliasesResolveRule
+      );
+
+      expect(finding.status).toBe("pass");
+      expect(finding.evidence[0]?.filePath).toBe("tsconfig.app.json");
+
+      await fixture.write(
+        "tsconfig.app.json",
+        JSON.stringify({ include: ["src"] })
+      );
+
+      expect(
+        (await runRule(fixture.rootDir, componentsAliasesResolveRule)).status
+      ).toBe("fail");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  it("prefers root path mappings and confines referenced configs", async () => {
+    const fixture = await createRuleFixture();
+    const outsideRoot = await mkdtemp(
+      path.join(tmpdir(), "shadscan-alias-reference-outside-")
+    );
+
+    try {
+      await fixture.write(
+        "components.json",
+        JSON.stringify({ aliases: { components: "@/components" } })
+      );
+      await fixture.write(
+        "components/Button.tsx",
+        "export function Button() { return <button />; }"
+      );
+      await writeFile(
+        path.join(outsideRoot, "tsconfig.json"),
+        JSON.stringify({
+          compilerOptions: { paths: { "@/*": [`${fixture.rootDir}/*`] } },
+        })
+      );
+      await fixture.write(
+        "tsconfig.json",
+        JSON.stringify({
+          files: [],
+          references: [{ path: outsideRoot }],
+        })
+      );
+
+      expect(
+        (await runRule(fixture.rootDir, componentsAliasesResolveRule)).status
+      ).toBe("fail");
+
+      await fixture.write(
+        "tsconfig.app.json",
+        JSON.stringify({
+          compilerOptions: { paths: { "@/*": ["./missing/*"] } },
+        })
+      );
+      await fixture.write(
+        "tsconfig.json",
+        JSON.stringify({
+          compilerOptions: { paths: { "@/*": ["./*"] } },
+          references: [{ path: "./tsconfig.app.json" }],
+        })
+      );
+
+      const finding = await runRule(
+        fixture.rootDir,
+        componentsAliasesResolveRule
+      );
+
+      expect(finding.status).toBe("pass");
+      expect(finding.evidence[0]?.filePath).toBe("tsconfig.json");
+    } finally {
+      await Promise.all([
+        fixture.cleanup(),
+        rm(outsideRoot, { force: true, recursive: true }),
+      ]);
+    }
+  });
+
   it("accepts unused shadcn aliases covered by an existing wildcard root", async () => {
     const fixture = await createRuleFixture();
 

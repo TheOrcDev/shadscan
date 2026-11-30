@@ -1,12 +1,10 @@
 import path from "node:path";
-import {
-  type CompilerOptions,
-  getParsedCommandLineOfConfigFile,
-} from "typescript";
+import type { CompilerOptions } from "typescript";
 import type { AuditRule } from "../audit";
 import {
   type ConfinedTypeScriptHost,
   createConfinedTypeScriptHost,
+  parseConfigFollowingReferences,
 } from "../typescript-host";
 import { fail, notApplicable, pass } from "./rule-result";
 
@@ -40,14 +38,15 @@ const getPathMappings = (
   configPath: string;
   mappings: Record<string, string[]>;
 } | null => {
-  const configPath = tsconfigPath ?? path.join(rootDir, "jsconfig.json");
+  const rootConfigPath = tsconfigPath ?? path.join(rootDir, "jsconfig.json");
 
-  if (!host.fileExists(configPath)) {
+  if (!host.fileExists(rootConfigPath)) {
     return null;
   }
 
-  const parsedConfig = getParsedCommandLineOfConfigFile(configPath, {}, host);
-  const options = parsedConfig?.options as
+  const parsedConfig = parseConfigFollowingReferences(rootConfigPath, host);
+  const configPath = parsedConfig?.configPath ?? rootConfigPath;
+  const options = parsedConfig?.parsed.options as
     | CompilerOptionsWithPathsBase
     | undefined;
   const configuredBasePath =

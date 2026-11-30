@@ -1,5 +1,11 @@
 import path from "node:path";
-import { type ParseConfigFileHost, sys } from "typescript";
+import {
+  getParsedCommandLineOfConfigFile,
+  type ParseConfigFileHost,
+  type ParsedCommandLine,
+  resolveProjectReferencePath,
+  sys,
+} from "typescript";
 
 interface ConfinedTypeScriptHost extends ParseConfigFileHost {
   isPathAllowed: (candidatePath: string) => boolean;
@@ -66,5 +72,54 @@ const createConfinedTypeScriptHost = (
   };
 };
 
-export type { ConfinedTypeScriptHost };
-export { createConfinedTypeScriptHost };
+interface ParsedConfigFile {
+  configPath: string;
+  parsed: ParsedCommandLine;
+}
+
+/**
+ * Parses a tsconfig/jsconfig through the confined host. A solution-style
+ * root config (`"files": []` plus `references`) usually declares no
+ * `paths` itself; TypeScript and bundlers then apply the mappings from the
+ * referenced project configs. When the root config has no `paths`, the
+ * first directly referenced config that defines them is used instead, in
+ * declaration order. Referenced configs outside the scan boundary are
+ * ignored like any other confined read.
+ */
+const parseConfigFollowingReferences = (
+  configPath: string,
+  host: ConfinedTypeScriptHost
+): ParsedConfigFile | null => {
+  const parsed = getParsedCommandLineOfConfigFile(configPath, {}, host);
+
+  if (!parsed) {
+    return null;
+  }
+
+  if (parsed.options.paths) {
+    return { configPath, parsed };
+  }
+
+  for (const reference of parsed.projectReferences ?? []) {
+    const referencePath = path.resolve(resolveProjectReferencePath(reference));
+
+    if (!host.fileExists(referencePath)) {
+      continue;
+    }
+
+    const referenced = getParsedCommandLineOfConfigFile(
+      referencePath,
+      {},
+      host
+    );
+
+    if (referenced?.options.paths) {
+      return { configPath: referencePath, parsed: referenced };
+    }
+  }
+
+  return { configPath, parsed };
+};
+
+export type { ConfinedTypeScriptHost, ParsedConfigFile };
+export { createConfinedTypeScriptHost, parseConfigFollowingReferences };
