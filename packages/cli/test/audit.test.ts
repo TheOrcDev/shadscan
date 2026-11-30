@@ -11,6 +11,8 @@ import {
   runAudit,
 } from "../src/audit";
 import type { ProjectDiscovery } from "../src/discovery";
+import { navLandmarksHaveNamesRule } from "../src/rules/nav-landmarks-have-names";
+import { createRuleFixture } from "./rule-fixture";
 
 const tempDirs: string[] = [];
 
@@ -123,6 +125,116 @@ describe("runAudit", () => {
     });
 
     expect(timerAdvanced).toBe(true);
+  });
+
+  it("isolates a throwing rule into a degraded, unscored finding", async () => {
+    const rootDir = await createReactFixture();
+
+    const report = await runAudit(rootDir, {
+      rules: [
+        createRule({
+          id: "throwing-rule",
+          maxScore: 10,
+          run: () => {
+            throw new RangeError(
+              `Maximum call stack size exceeded in ${rootDir}/src/huge.tsx`
+            );
+          },
+        }),
+        createRule({ id: "async-throwing-rule", run: () => Promise.reject(1) }),
+        createRule({ id: "passing-rule" }),
+      ],
+    });
+
+    expect(() => AuditReportSchema.parse(report)).not.toThrow();
+    expect(report.findings.map((finding) => finding.id)).toEqual([
+      "throwing-rule",
+      "async-throwing-rule",
+      "passing-rule",
+    ]);
+    expect(report.findings[0]).toMatchObject({
+      confidence: "low",
+      impactsScore: false,
+      maxScore: 0,
+      score: 0,
+      status: "not-applicable",
+    });
+    expect(report.findings[2]?.status).toBe("pass");
+    expect(report.score).toBe(100);
+    expect(report.coverage.source).toBe("partial");
+    expect(report.warnings).toEqual([
+      "components.json was not found; shadcn detection confidence is low.",
+      "Rule throwing-rule could not complete (RangeError); its result is excluded from the score.",
+      "Rule async-throwing-rule could not complete (Error); its result is excluded from the score.",
+    ]);
+    expect(JSON.stringify(report)).not.toContain(rootDir);
+  });
+
+  it("does not degrade coverage-sensitive rules that run after a failed rule", async () => {
+    const fixture = await createRuleFixture();
+    tempDirs.push(fixture.rootDir);
+    await fixture.write(
+      "src/App.tsx",
+      'export function App() { return <><nav aria-label="Primary">Primary</nav><nav aria-label="Account">Account</nav></>; }'
+    );
+
+    const report = await runAudit(fixture.rootDir, {
+      rules: [
+        createRule({
+          id: "throwing-rule",
+          run: () => {
+            throw new TypeError("Unexpected node shape");
+          },
+        }),
+        navLandmarksHaveNamesRule,
+      ],
+    });
+    const navFinding = report.findings.find(
+      (finding) => finding.id === navLandmarksHaveNamesRule.id
+    );
+
+    expect(navFinding).toMatchObject({
+      impactsScore: true,
+      status: "pass",
+    });
+    expect(navFinding?.score).toBe(navFinding?.maxScore);
+    expect(navFinding?.maxScore).toBeGreaterThan(0);
+    expect(report.coverage.source).toBe("partial");
+    expect(report.warnings).toContain(
+      "Rule throwing-rule could not complete (TypeError); its result is excluded from the score."
+    );
+  });
+
+  it("still propagates cancellation raised inside a rule", async () => {
+    const rootDir = await createReactFixture();
+    const controller = new AbortController();
+    const deadlineError = new Error("Hosted deadline reached");
+    const abortError = new DOMException("Aborted", "AbortError");
+
+    await expect(
+      runAudit(rootDir, {
+        rules: [
+          createRule({
+            run: () => {
+              controller.abort(deadlineError);
+              throw new Error("Rule observed the abort");
+            },
+          }),
+        ],
+        signal: controller.signal,
+      })
+    ).rejects.toBe(deadlineError);
+    await expect(
+      runAudit(rootDir, {
+        rules: [
+          createRule({
+            run: () => {
+              throw abortError;
+            },
+          }),
+        ],
+      })
+    ).rejects.toBe(abortError);
   });
 
   it("validates the JSON report contract", async () => {
