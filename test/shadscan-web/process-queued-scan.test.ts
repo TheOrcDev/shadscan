@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { HostedScanError } from "../../lib/shadscan-api/errors";
+import { GITHUB_SOURCE_TIMEOUT_MS } from "../../lib/shadscan-api/github-source";
 import {
   type ProcessQueuedScanDependencies,
   processQueuedScan,
@@ -176,5 +177,111 @@ describe("processQueuedScan", () => {
       processQueuedScan({ jobId: JOB_ID }, dependencies)
     ).resolves.toBe("discarded");
     expect(dependencies.claimJob).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "acme",
+    "acme/widget/extra",
+    "acme/../widget",
+    "../acme/widget",
+    "acme/widget?ref=main",
+    "acme/widget#fragment",
+    "-acme/widget",
+    "acme/wid get",
+  ])(
+    "discards a queue message with a non owner/repository name: %s",
+    async (repository) => {
+      const dependencies = createDependencies();
+
+      await expect(
+        processQueuedScan({ ...MESSAGE, repository }, dependencies)
+      ).resolves.toBe("discarded");
+      expect(dependencies.claimJob).not.toHaveBeenCalled();
+      expect(dependencies.resolveSource).not.toHaveBeenCalled();
+    }
+  );
+
+  it("passes the queue signal to GitHub phases only as a deadline", async () => {
+    const dependencies = createDependencies();
+
+    await expect(processQueuedScan(MESSAGE, dependencies)).resolves.toBe(
+      "completed"
+    );
+    expect(dependencies.resolveSource).toHaveBeenCalledWith(
+      "acme/widget",
+      COMMIT_SHA,
+      undefined,
+      expect.any(AbortSignal)
+    );
+    expect(dependencies.loadTree).toHaveBeenCalledWith(
+      "acme/widget",
+      COMMIT_SHA,
+      DEFAULT_WEB_SOURCE_LIMITS.maxRawEntries,
+      undefined,
+      expect.any(AbortSignal)
+    );
+    const materializeOptions = vi.mocked(dependencies.materializeSource)?.mock
+      .calls[0]?.[4];
+    expect(materializeOptions).toBeDefined();
+    expect(materializeOptions).not.toHaveProperty("sourceSignal");
+  });
+
+  it("times out one stalled GitHub call with its own source timer", async () => {
+    const originalTimeout = AbortSignal.timeout.bind(AbortSignal);
+    const githubTimers: AbortController[] = [];
+    const timeoutSpy = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockImplementation((milliseconds) => {
+        if (milliseconds !== GITHUB_SOURCE_TIMEOUT_MS) {
+          return originalTimeout(milliseconds);
+        }
+        const timer = new AbortController();
+        githubTimers.push(timer);
+        return timer.signal;
+      });
+    const queueController = new AbortController();
+    const dependencies = createDependencies();
+    dependencies.resolveSource = undefined;
+    dependencies.signal = queueController.signal;
+    // A GitHub call that never answers; only the per-call source timer, which
+    // the test fires immediately, can end it.
+    dependencies.fetchImplementation = vi.fn<typeof fetch>(
+      (_input, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          const requestSignal = init?.signal;
+          requestSignal?.addEventListener(
+            "abort",
+            () => reject(requestSignal.reason),
+            { once: true }
+          );
+          githubTimers
+            .at(-1)
+            ?.abort(new DOMException("GitHub timed out.", "TimeoutError"));
+        })
+    );
+
+    try {
+      await expect(processQueuedScan(MESSAGE, dependencies)).rejects.toSatisfy(
+        (error) =>
+          error instanceof QueuedScanRetryError &&
+          error.cause instanceof HostedScanError &&
+          error.cause.code === "GITHUB_TIMEOUT"
+      );
+    } finally {
+      timeoutSpy.mockRestore();
+    }
+    expect(githubTimers).toHaveLength(1);
+    expect(queueController.signal.aborted).toBe(false);
+    expect(dependencies.fetchImplementation).toHaveBeenCalledOnce();
+    expect(dependencies.loadTree).not.toHaveBeenCalled();
+    expect(dependencies.recordFailure).toHaveBeenCalledWith(
+      JOB_ID,
+      expect.objectContaining({
+        code: "UPSTREAM_UNAVAILABLE",
+        retryable: true,
+      }),
+      true,
+      5
+    );
   });
 });

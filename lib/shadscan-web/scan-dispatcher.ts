@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { HostedScanResponse } from "../shadscan-api/contracts";
 import {
+  GitHubSourceSchema,
   HostedScanCategorySchema,
   PortableSubdirectorySchema,
 } from "../shadscan-api/contracts";
@@ -30,7 +31,9 @@ const ImmutableGitHubScanInputSchema = z
     commitSha: z.string().regex(/^[a-f0-9]{40}$/),
     jobId: z.string().uuid(),
     projectPath: PortableSubdirectorySchema,
-    repository: z.string().min(3).max(140),
+    // Reuse the synchronous owner/repository validator because the value is
+    // interpolated into GitHub API URLs.
+    repository: GitHubSourceSchema.shape.repository,
     schemaVersion: z.literal(ASYNC_SCAN_MESSAGE_SCHEMA_VERSION),
   })
   .strict();
