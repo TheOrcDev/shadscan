@@ -92,6 +92,11 @@ stable releases published under `latest`.
 - `--list-projects --format json` now prints the same JSON workspace listing
   as `--list-projects --json`. It previously ignored `--format` and printed
   the human listing, so piping it to a JSON parser failed.
+- `shadscan setup --pre-commit` now canonicalizes the project path before
+  comparing it with the repository root that Git reports. A project reached
+  through a symlink, such as `/tmp/app` on macOS where `/tmp` is
+  `/private/tmp`, was misclassified as outside the worktree and only got a
+  manual plan.
 
 ### Security
 

@@ -256,6 +256,22 @@ const hasErrorCode = (error: unknown, expectedCode: string): boolean =>
   "code" in error &&
   error.code === expectedCode;
 
+/**
+ * Git reports physical paths, so `git rev-parse --show-toplevel` from a
+ * symlinked project directory (macOS's `/tmp` is `/private/tmp`) never
+ * matches a merely resolved path. Compare canonical paths instead; a path
+ * that cannot be resolved yet keeps its lexical form.
+ */
+const resolvePhysicalPath = async (value: string): Promise<string> => {
+  const resolvedPath = path.resolve(value);
+
+  try {
+    return await realpath(resolvedPath);
+  } catch {
+    return resolvedPath;
+  }
+};
+
 const isWithin = (root: string, candidate: string): boolean => {
   const relativePath = path.relative(root, candidate);
 
@@ -1092,7 +1108,7 @@ const resolveEffectiveHooksPath = async (
 const detectPreCommitProtection = async (
   options: DetectPreCommitProtectionOptions
 ): Promise<PreCommitProtection> => {
-  const projectRoot = path.resolve(options.projectRoot);
+  const projectRoot = await resolvePhysicalPath(options.projectRoot);
   const runGit = options.runGit ?? defaultGitCommandRunner;
   const gitRootResult = await runGit(
     ["rev-parse", "--show-toplevel"],
@@ -1116,7 +1132,9 @@ const detectPreCommitProtection = async (
     };
   }
 
-  const gitRoot = path.resolve(trimCommandOutput(gitRootResult.stdout));
+  const gitRoot = await resolvePhysicalPath(
+    trimCommandOutput(gitRootResult.stdout)
+  );
 
   if (!(gitRoot && isWithin(gitRoot, projectRoot))) {
     return {
@@ -1486,7 +1504,7 @@ const createManualPlan = ({
   manualSteps: steps,
   mode: "manual",
   packageManager: options.packageManager,
-  projectRoot: path.resolve(options.projectRoot),
+  projectRoot: detection.projectRoot,
   reason,
   runGit: options.runGit ?? defaultGitCommandRunner,
   score: options.score,
@@ -1498,7 +1516,7 @@ const createPreCommitInstallPlan = async (
 ): Promise<PreCommitInstallPlan> => {
   assertValidScore(options.score);
   assertExactVersion(options.version);
-  const projectRoot = path.resolve(options.projectRoot);
+  const projectRoot = await resolvePhysicalPath(options.projectRoot);
   const detection =
     options.detection ?? (await detectPreCommitProtection(options));
 
