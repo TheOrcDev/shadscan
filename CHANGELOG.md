@@ -102,6 +102,19 @@ stable releases published under `latest`.
   through a symlink, such as `/tmp/app` on macOS where `/tmp` is
   `/private/tmp`, was misclassified as outside the worktree and only got a
   manual plan.
+- `suspense-fallback-useful` now checks namespaced boundaries such as
+  `<React.Suspense>`, and treats a fragment fallback that only wraps a dynamic
+  expression (`<>{skeleton}</>`) as unverifiable instead of empty.
+- `responsive-shell-present` only accepts breakpoint evidence from the app
+  shell or components it mounts, so an unrelated page using `md:` no longer
+  satisfies the check or becomes its evidence.
+- `mobile-overflow-absent` no longer flags fixed widths that cannot win inside
+  CSS `min()` or above a `clamp()` minimum, such as `min(100%, 640px)`.
+- `not-found-recovery-present` reports an advisory instead of failing when
+  the rendered component traversal hits its file limit before finding a
+  recovery control.
+- `toast-provider-mounted` no longer claims a toast-like component is mounted
+  when no toast runtime dependency is installed.
 
 ### Security
 
@@ -109,6 +122,7 @@ stable releases published under `latest`.
   [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5)
   (unbounded memory use validating oversized constrained collections,
   unpatched below 4.6.6).
+
 
 ## 0.17.1 - 2026-08-23
 

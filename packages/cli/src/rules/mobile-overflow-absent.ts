@@ -35,6 +35,7 @@ const CSS_DECLARATION_RISK_PATTERN =
   /(?:^|[;{])\s*((?:min-)?width\s*:\s*(?:100vw|(?:3[2-9]\d|[4-9]\d{2}|\d{4,})px)\b|overflow-x\s*:\s*visible\b)/im;
 const FIXED_WIDTH_VALUE_PATTERN =
   /\b100vw\b|\b(?:3[2-9]\d|[4-9]\d{2}|\d{4,})px\b/i;
+const CSS_WIDTH_FUNCTION_PATTERN = /^(clamp|max|min)\(/i;
 const GENERATED_UI_PATH_PATTERN = /[/\\]components[/\\]ui[/\\]/;
 const MIN_RISKY_NUMERIC_WIDTH = 320;
 const MIN_WIDTH_BREAKPOINT_VARIANT_PATTERN =
@@ -117,6 +118,76 @@ const getStaticStyleValue = (node: Node): number | string | null => {
   return isNumericLiteral(node) ? Number(node.text) : null;
 };
 
+/**
+ * Splits a CSS function's argument list on top-level commas, or returns null
+ * when the parenthesis opened at `openIndex` does not close at the very end
+ * of `value` (e.g. `min(a) + max(b)`).
+ */
+const getCssFunctionArguments = (
+  value: string,
+  openIndex: number
+): string[] | null => {
+  const args: string[] = [];
+  let depth = 0;
+  let argumentStart = openIndex + 1;
+
+  for (let index = openIndex; index < value.length; index += 1) {
+    const character = value[index];
+
+    if (character === "(") {
+      depth += 1;
+    } else if (character === ")") {
+      depth -= 1;
+
+      if (depth === 0) {
+        if (index !== value.length - 1) {
+          return null;
+        }
+
+        args.push(value.slice(argumentStart, index));
+        return args;
+      }
+    } else if (character === "," && depth === 1) {
+      args.push(value.slice(argumentStart, index));
+      argumentStart = index + 1;
+    }
+  }
+
+  return null;
+};
+
+/**
+ * A fixed width is only risky when it can actually win: `min()` resolves to
+ * its smallest argument, `max()` to its largest, and `clamp()` is risky when
+ * its minimum is, or when its preferred and maximum values both are.
+ */
+const isRiskyWidthString = (value: string): boolean => {
+  const trimmed = value.trim();
+  const functionName = CSS_WIDTH_FUNCTION_PATTERN.exec(trimmed)?.[1];
+  const args = functionName
+    ? getCssFunctionArguments(trimmed, functionName.length)
+    : null;
+
+  if (!(functionName && args)) {
+    return FIXED_WIDTH_VALUE_PATTERN.test(trimmed);
+  }
+
+  switch (functionName.toLowerCase()) {
+    case "min":
+      return args.every(isRiskyWidthString);
+    case "max":
+      return args.some(isRiskyWidthString);
+    default: {
+      // clamp(MIN, VAL, MAX) = max(MIN, min(VAL, MAX)).
+      const [minimum = "", preferred = "", maximum = ""] = args;
+      return (
+        isRiskyWidthString(minimum) ||
+        (isRiskyWidthString(preferred) && isRiskyWidthString(maximum))
+      );
+    }
+  }
+};
+
 const isRiskyStyleValue = (
   propertyName: string,
   value: number | string
@@ -133,7 +204,7 @@ const isRiskyStyleValue = (
 
   return typeof value === "number"
     ? value >= MIN_RISKY_NUMERIC_WIDTH
-    : FIXED_WIDTH_VALUE_PATTERN.test(value);
+    : isRiskyWidthString(value);
 };
 
 const getInlineStyleRiskNode = (node: JsxOpeningLikeElement): Node | null => {

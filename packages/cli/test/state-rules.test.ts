@@ -184,6 +184,46 @@ describe("state rules", () => {
     }
   });
 
+  it("checks namespaced Suspense and dynamic fragment fallbacks", async () => {
+    const fixture = await createRuleFixture();
+
+    try {
+      await fixture.write(
+        "src/App.tsx",
+        'import * as React from "react"; export function App() { return <React.Suspense fallback={null}><Dashboard /></React.Suspense>; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, suspenseFallbackUsefulRule)).status
+      ).toBe("fail");
+
+      await fixture.write(
+        "src/App.tsx",
+        "export function App({ skeleton }) { return <Suspense fallback={<>{skeleton}</>}><Dashboard /></Suspense>; }"
+      );
+      expect(
+        (await runRule(fixture.rootDir, suspenseFallbackUsefulRule)).status
+      ).toBe("advisory");
+
+      await fixture.write(
+        "src/App.tsx",
+        'export function App() { return <Suspense fallback={<>{"Loading"}</>}><Dashboard /></Suspense>; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, suspenseFallbackUsefulRule)).status
+      ).toBe("pass");
+
+      await fixture.write(
+        "src/App.tsx",
+        "export function App() { return <Suspense fallback={<>{null}</>}><Dashboard /></Suspense>; }"
+      );
+      expect(
+        (await runRule(fixture.rootDir, suspenseFallbackUsefulRule)).status
+      ).toBe("fail");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
   it("requires empty states for recognizable data collections", async () => {
     const fixture = await createRuleFixture();
 
@@ -556,6 +596,50 @@ describe("state rules", () => {
     }
   });
 
+  it("does not fail not-found recovery hidden beyond the render-tree limit", async () => {
+    const fixture = await createRuleFixture({
+      next: "16.2.6",
+      react: "19.2.4",
+    });
+    const chainLength = 40;
+
+    try {
+      await fixture.write(
+        "tsconfig.json",
+        JSON.stringify({
+          compilerOptions: {
+            baseUrl: ".",
+            paths: { "@/*": ["./*"] },
+          },
+        })
+      );
+      for (let index = 0; index < chainLength; index += 1) {
+        await fixture.write(
+          `components/step-${index}.tsx`,
+          `import Step${index + 1} from "@/components/step-${index + 1}"; export default function Step${index}() { return <div><Step${index + 1} /></div>; }`
+        );
+      }
+      await fixture.write(
+        `components/step-${chainLength}.tsx`,
+        `export default function Step${chainLength}() { return <Link href="/">Go home</Link>; }`
+      );
+      await fixture.write(
+        "app/not-found.tsx",
+        'import Step0 from "@/components/step-0"; export default function NotFound() { return <Step0 />; }'
+      );
+
+      const finding = await runRule(
+        fixture.rootDir,
+        notFoundRecoveryPresentRule
+      );
+      expect(finding.status).toBe("advisory");
+      expect(finding.evidence[0]?.message).toContain("could not be verified");
+      expect(finding.evidence[0]?.filePath).toContain("not-found.tsx");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
   it("checks recovery links in a Pages Router 404 page", async () => {
     const fixture = await createRuleFixture({
       next: "16.2.6",
@@ -656,6 +740,28 @@ describe("state rules", () => {
       expect(
         (await runRule(fixture.rootDir, toastProviderMountedRule)).status
       ).toBe("pass");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  it("does not claim a toast is mounted when no toast runtime is installed", async () => {
+    const fixture = await createRuleFixture({
+      next: "16.2.6",
+      react: "19.2.4",
+    });
+
+    try {
+      await fixture.write(
+        "app/layout.tsx",
+        "export default function Layout({ children }) { return <html><body>{children}</body></html>; }"
+      );
+      const finding = await runRule(fixture.rootDir, toastProviderMountedRule);
+      expect(finding.status).toBe("fail");
+      expect(finding.evidence[0]?.message).toContain(
+        "No recognized toast runtime dependency was found"
+      );
+      expect(finding.evidence[0]?.message).not.toContain("is mounted");
     } finally {
       await fixture.cleanup();
     }

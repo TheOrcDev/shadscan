@@ -41,34 +41,46 @@ const getFallbackAttribute = (
   return null;
 };
 
-const fragmentHasContent = (
+const SUSPENSE_TAG_PATTERN = /^(?:[A-Za-z_$][\w$]*\.)?Suspense$/;
+
+const combineFallbackStates = (
+  states: readonly EvidenceState[]
+): EvidenceState => {
+  if (states.includes("valid")) {
+    return "valid";
+  }
+
+  return states.includes("unknown") ? "unknown" : "invalid";
+};
+
+const getFragmentFallbackState = (
   fragment: import("typescript").JsxFragment
-): boolean =>
-  fragment.children.some((child) => {
-    if (isJsxText(child)) {
-      return child.getText().trim().length > 0;
-    }
+): EvidenceState =>
+  combineFallbackStates(
+    fragment.children.map((child): EvidenceState => {
+      if (isJsxText(child)) {
+        return child.getText().trim().length > 0 ? "valid" : "invalid";
+      }
 
-    return isJsxElement(child) || isJsxSelfClosingElement(child);
-  });
+      if (isJsxExpression(child)) {
+        return child.expression
+          ? getExpressionFallbackState(child.expression)
+          : "invalid";
+      }
 
-const getFallbackState = (attribute: JsxAttribute): EvidenceState => {
-  const initializer = attribute.initializer;
+      if (isJsxFragment(child)) {
+        return getFragmentFallbackState(child);
+      }
 
-  if (!initializer) {
-    return "invalid";
-  }
+      return isJsxElement(child) || isJsxSelfClosingElement(child)
+        ? "valid"
+        : "invalid";
+    })
+  );
 
-  if (isStringLiteral(initializer)) {
-    return initializer.text.trim().length > 0 ? "valid" : "invalid";
-  }
-
-  if (!(isJsxExpression(initializer) && initializer.expression)) {
-    return "invalid";
-  }
-
-  const expression = initializer.expression;
-
+const getExpressionFallbackState = (
+  expression: import("typescript").Expression
+): EvidenceState => {
   if (
     expression.kind === SyntaxKind.FalseKeyword ||
     expression.kind === SyntaxKind.NullKeyword ||
@@ -90,7 +102,7 @@ const getFallbackState = (attribute: JsxAttribute): EvidenceState => {
   }
 
   if (isJsxFragment(expression)) {
-    return fragmentHasContent(expression) ? "valid" : "invalid";
+    return getFragmentFallbackState(expression);
   }
 
   if (isJsxElement(expression) || isJsxSelfClosingElement(expression)) {
@@ -98,6 +110,24 @@ const getFallbackState = (attribute: JsxAttribute): EvidenceState => {
   }
 
   return "unknown";
+};
+
+const getFallbackState = (attribute: JsxAttribute): EvidenceState => {
+  const initializer = attribute.initializer;
+
+  if (!initializer) {
+    return "invalid";
+  }
+
+  if (isStringLiteral(initializer)) {
+    return initializer.text.trim().length > 0 ? "valid" : "invalid";
+  }
+
+  if (!(isJsxExpression(initializer) && initializer.expression)) {
+    return "invalid";
+  }
+
+  return getExpressionFallbackState(initializer.expression);
 };
 
 const suspenseFallbackUsefulRule: AuditRule = {
@@ -120,7 +150,7 @@ const suspenseFallbackUsefulRule: AuditRule = {
 
       const openingElement = getOpeningElement(node);
 
-      if (getJsxTagName(openingElement) !== "Suspense") {
+      if (!SUSPENSE_TAG_PATTERN.test(getJsxTagName(openingElement) ?? "")) {
         return;
       }
 
