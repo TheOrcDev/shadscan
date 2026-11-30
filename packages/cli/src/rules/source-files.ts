@@ -69,6 +69,9 @@ const PROJECT_IGNORES = [
 const MAX_PROJECT_FILES = SCAN_SOURCE_LIMITS.maxFiles;
 const MAX_SOURCE_FILE_BYTES = SCAN_SOURCE_LIMITS.maxFileBytes;
 const MAX_TOTAL_SOURCE_BYTES = SCAN_SOURCE_LIMITS.maxTotalBytes;
+// Bounded so large repositories do not exhaust file descriptors, while still
+// overlapping filesystem latency. Results are always consumed in input order.
+const FILE_IO_CONCURRENCY = 16;
 const sourceFileCache = new WeakMap<ProjectDiscovery, Promise<SourceFile[]>>();
 const styleFileCache = new WeakMap<ProjectDiscovery, Promise<SourceFile[]>>();
 
@@ -90,8 +93,42 @@ const isWithinRoot = (rootDir: string, candidatePath: string): boolean => {
   );
 };
 
+/**
+ * Maps `items` with at most `concurrency` callbacks in flight. The result
+ * array preserves input order, so callers stay deterministic regardless of
+ * which filesystem operation settles first.
+ */
+const mapWithConcurrency = async <T, R>(
+  items: readonly T[],
+  concurrency: number,
+  callback: (item: T) => Promise<R>
+): Promise<R[]> => {
+  const results: R[] = Array.from({ length: items.length });
+  let nextIndex = 0;
+  const worker = async (): Promise<void> => {
+    while (nextIndex < items.length) {
+      const index = nextIndex;
+      nextIndex += 1;
+      results[index] = await callback(items[index] as T);
+    }
+  };
+
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, items.length) }, worker)
+  );
+  return results;
+};
+
+const getCanonicalRoot = async (rootDir: string): Promise<string | null> => {
+  try {
+    return await realpath(rootDir);
+  } catch {
+    return null;
+  }
+};
+
 const resolveSafeFile = async (
-  rootDir: string,
+  canonicalRoot: string,
   filePath: string
 ): Promise<SafeFile | null> => {
   try {
@@ -101,10 +138,7 @@ const resolveSafeFile = async (
       return null;
     }
 
-    const [canonicalRoot, canonicalFile] = await Promise.all([
-      realpath(rootDir),
-      realpath(filePath),
-    ]);
+    const canonicalFile = await realpath(filePath);
 
     if (!isWithinRoot(canonicalRoot, canonicalFile)) {
       return null;
@@ -139,20 +173,43 @@ const findSafeFiles = async (
     ignore: PROJECT_IGNORES,
     onlyFiles: true,
   });
+  const sortedCandidates = candidates.sort(compareCodeUnits);
+  const canonicalRoot = await getCanonicalRoot(rootDir);
   const files: SafeFile[] = [];
   let skippedUnsafe = 0;
 
-  for (const candidate of candidates.sort(compareCodeUnits)) {
-    if (files.length === MAX_PROJECT_FILES) {
-      return { files, skippedUnsafe, truncated: true };
-    }
+  if (!canonicalRoot) {
+    return { files, skippedUnsafe: sortedCandidates.length, truncated: false };
+  }
 
-    const safeFile = await resolveSafeFile(rootDir, candidate);
+  // Validate candidates in fixed-size batches so the file cap is applied in
+  // sorted order exactly as a sequential walk would, without validating far
+  // past the cap.
+  for (
+    let batchStart = 0;
+    batchStart < sortedCandidates.length;
+    batchStart += FILE_IO_CONCURRENCY
+  ) {
+    const batch = sortedCandidates.slice(
+      batchStart,
+      batchStart + FILE_IO_CONCURRENCY
+    );
+    const safeFiles = await mapWithConcurrency(
+      batch,
+      FILE_IO_CONCURRENCY,
+      (candidate) => resolveSafeFile(canonicalRoot, candidate)
+    );
 
-    if (safeFile) {
-      files.push(safeFile);
-    } else {
-      skippedUnsafe += 1;
+    for (const safeFile of safeFiles) {
+      if (files.length === MAX_PROJECT_FILES) {
+        return { files, skippedUnsafe, truncated: true };
+      }
+
+      if (safeFile) {
+        files.push(safeFile);
+      } else {
+        skippedUnsafe += 1;
+      }
     }
   }
 
@@ -193,7 +250,7 @@ const loadSourceFiles = async (
   kind: "source" | "style"
 ): Promise<SourceFile[]> => {
   const search = await findSafeFiles(project.rootDir, patterns);
-  const sourceFiles: SourceFile[] = [];
+  const filesToRead: SafeFile[] = [];
   let skippedLarge = 0;
   let skippedForBudget = 0;
   let totalBytes = 0;
@@ -209,12 +266,18 @@ const loadSourceFiles = async (
       continue;
     }
 
-    sourceFiles.push({
-      content: await readFile(file.readPath, "utf8"),
-      path: file.path,
-    });
+    filesToRead.push(file);
     totalBytes += file.size;
   }
+
+  const sourceFiles = await mapWithConcurrency(
+    filesToRead,
+    FILE_IO_CONCURRENCY,
+    async (file): Promise<SourceFile> => ({
+      content: await readFile(file.readPath, "utf8"),
+      path: file.path,
+    })
+  );
 
   if (search.truncated) {
     appendWarning(
@@ -251,7 +314,10 @@ const readProjectSourceFile = async (
   project: ProjectDiscovery,
   filePath: string
 ): Promise<SourceFile | null> => {
-  const safeFile = await resolveSafeFile(project.rootDir, filePath);
+  const canonicalRoot = await getCanonicalRoot(project.rootDir);
+  const safeFile = canonicalRoot
+    ? await resolveSafeFile(canonicalRoot, filePath)
+    : null;
 
   if (!safeFile) {
     return null;
