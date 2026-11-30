@@ -55,10 +55,9 @@ pnpm cli:release:check -- --tag next --git-tag "v${CLI_VERSION}"
 ```
 
 For a stable release, replace `next` with `latest` and supply the matching
-stable Git tag. The release check rejects
-an unlicensed package, a mismatched stable/prerelease version, install-time
-scripts, workspace dependencies, incomplete package files, and malformed
-registry metadata.
+stable Git tag. The release check rejects an unlicensed package, a mismatched
+stable/prerelease version, install-time scripts, workspace dependencies,
+incomplete package files, and malformed registry metadata.
 
 The CI workflows build the CLI once, then use the internal `ci:*` script
 variants for every dependent gate. Keep the ordinary commands above for local
@@ -136,9 +135,9 @@ code never runs with publishing credentials:
 The workflow-level permission set is empty, so any job added later must
 declare its own permissions. Because the `npm` environment only guards the
 staging job, its required-reviewer prompt appears after every release gate
-has passed. npm provenance is unavailable
-while the source repository is private; it starts automatically only after the
-repository is public.
+has passed. The source repository is public, so `--provenance` gives each
+release staged this way an npm provenance attestation that links the package
+to the `publish.yml` run that staged it.
 
 ## Stable Release
 
