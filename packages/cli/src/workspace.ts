@@ -346,7 +346,8 @@ const discoverWorkspacePackages = async (
 
   const { kept, truncated } = applyProjectCaps(projects);
   const keptDirs = new Set(kept.map((project) => project.packageDir));
-  for (const packageDir of [...discoveries.keys()]) {
+  // Deleting the entry being visited is safe during Map iteration.
+  for (const packageDir of discoveries.keys()) {
     if (!keptDirs.has(packageDir)) {
       discoveries.delete(packageDir);
     }
