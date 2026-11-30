@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -792,5 +792,56 @@ describe("discoverProject", () => {
     expect(project.warnings).toContain(
       "components.json exists but could not be parsed."
     );
+  });
+
+  it("prefers app/globals.css over src stylesheets without components.json", async () => {
+    const rootDir = await createFixture();
+    await writePackageJson(rootDir, { dependencies: { react: "19.2.4" } });
+    await writeFixtureFile(rootDir, "src/a.css", "a {}\n");
+    await writeFixtureFile(rootDir, "src/globals.css", "b {}\n");
+    await writeFixtureFile(rootDir, "app/globals.css", "c {}\n");
+
+    const project = await discoverProject(rootDir);
+
+    expect(project.paths.tailwindCss).toBe(
+      path.join(rootDir, "app/globals.css")
+    );
+  });
+
+  it("selects the fallback stylesheet deterministically", async () => {
+    const rootDir = await createFixture();
+    await writePackageJson(rootDir, { dependencies: { react: "19.2.4" } });
+    // Created out of order so directory-read order cannot pick the winner.
+    await writeFixtureFile(rootDir, "src/zeta.css", "a {}\n");
+    await writeFixtureFile(rootDir, "src/components/ui/index.css", "b {}\n");
+    await writeFixtureFile(rootDir, "src/alpha.css", "c {}\n");
+    await writeFixtureFile(rootDir, "src/index.css", "d {}\n");
+
+    expect((await discoverProject(rootDir)).paths.tailwindCss).toBe(
+      path.join(rootDir, "src/index.css")
+    );
+
+    await rm(path.join(rootDir, "src/index.css"));
+    expect((await discoverProject(rootDir)).paths.tailwindCss).toBe(
+      path.join(rootDir, "src/components/ui/index.css")
+    );
+
+    await rm(path.join(rootDir, "src/components"), { recursive: true });
+    expect((await discoverProject(rootDir)).paths.tailwindCss).toBe(
+      path.join(rootDir, "src/alpha.css")
+    );
+  });
+
+  it("does not follow symbolic links when selecting a fallback stylesheet", async () => {
+    const rootDir = await createFixture();
+    const outsideDir = await createFixture();
+    await writePackageJson(rootDir, { dependencies: { react: "19.2.4" } });
+    await writeFixtureFile(rootDir, "src/zeta.css", "a {}\n");
+    await writeFixtureFile(outsideDir, "globals.css", "b {}\n");
+    await symlink(outsideDir, path.join(rootDir, "src", "linked"));
+
+    const project = await discoverProject(rootDir);
+
+    expect(project.paths.tailwindCss).toBe(path.join(rootDir, "src/zeta.css"));
   });
 });
