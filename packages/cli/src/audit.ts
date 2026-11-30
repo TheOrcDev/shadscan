@@ -240,6 +240,13 @@ interface AuditReport {
 interface RunAuditOptions {
   category?: AuditCategory;
   filesystemRoot?: string;
+  /**
+   * Shared preparation that every rule depends on, such as parsing the
+   * project's source. It runs once before any rule and outside per-rule
+   * isolation: when it fails, no rule could produce a meaningful result, so
+   * the scan fails instead of reporting every rule as degraded.
+   */
+  prepareProject?: (project: ProjectDiscovery) => Promise<unknown>;
   rules: AuditRule[];
   rulesetVersion?: string;
   signal?: AbortSignal;
@@ -1437,6 +1444,8 @@ const auditDiscoveredProject = async (
     filesystemRoot: path.resolve(options.filesystemRoot ?? project.rootDir),
     project,
   };
+  await options.prepareProject?.(project);
+  options.signal?.throwIfAborted();
   const findings: AuditFinding[] = [];
   const ruleFailures: string[] = [];
   let hasEvaluatedRule = false;

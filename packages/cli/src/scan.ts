@@ -1,3 +1,4 @@
+import { parseProjectSourceFiles } from "./ast";
 import type {
   AuditCategory,
   AuditReport,
@@ -20,6 +21,7 @@ const BUNDLED_RULESET_VERSION = "2026.08.46";
 const toRunAuditOptions = (options: ScanOptions): RunAuditOptions => ({
   category: options.category,
   filesystemRoot: options.filesystemRoot,
+  prepareProject: parseProjectSourceFiles,
   rules: defaultRules,
   rulesetVersion: BUNDLED_RULESET_VERSION,
   signal: options.signal,
