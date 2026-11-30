@@ -421,6 +421,73 @@ export const router = createRouter({
     ).toBe("pass");
   });
 
+  it("scopes route-level pendingComponent to its own route", async () => {
+    const rootDir = await createFixture();
+    await writeStartPackage(rootDir);
+    await writeFixtureFile(rootDir, "src/routes/__root.tsx", BARE_ROOT_ROUTE);
+    await writeFixtureFile(
+      rootDir,
+      "src/routes/index.tsx",
+      `import { createFileRoute } from "@tanstack/react-router";
+
+export const Route = createFileRoute("/")({
+  pendingComponent: () => <p aria-busy="true">Loading…</p>,
+  loader: () => fetch("/api/home").then((response) => response.json()),
+  component: () => <div>Home</div>,
+});
+`
+    );
+    await writeFixtureFile(
+      rootDir,
+      "src/routes/posts.tsx",
+      `import { createFileRoute } from "@tanstack/react-router";
+
+export const Route = createFileRoute("/posts")({
+  loader: () => fetch("/api/posts").then((response) => response.json()),
+  component: () => <div>Posts</div>,
+});
+`
+    );
+    // A `defaultPendingComponent` key outside the router file is not router
+    // configuration.
+    await writeFixtureFile(
+      rootDir,
+      "src/lib/pending-options.ts",
+      "export const pendingOptions = { defaultPendingComponent: null };\n"
+    );
+
+    const report = await runAudit(rootDir, {
+      rules: [routeLoadingBoundaryPresentRule],
+    });
+    const finding = report.findings.find(
+      (candidate) => candidate.id === "route-loading-boundary-present"
+    );
+    expect(finding?.status).toBe("fail");
+    expect(finding?.evidence[0]?.filePath).toBe("src/routes/posts.tsx");
+
+    await writeFixtureFile(
+      rootDir,
+      "src/router.tsx",
+      `import { createRouter as createTanStackRouter } from "@tanstack/react-router";
+import { routeTree } from "./routeTree.gen";
+
+const defaultPendingComponent = () => <p aria-busy="true">Loading…</p>;
+
+export function getRouter() {
+  return createTanStackRouter({ routeTree, defaultPendingComponent });
+}
+`
+    );
+
+    expect(
+      await getFindingStatus(
+        rootDir,
+        [routeLoadingBoundaryPresentRule],
+        "route-loading-boundary-present"
+      )
+    ).toBe("pass");
+  });
+
   it("treats loader-free route trees as not applicable for pending coverage", async () => {
     const rootDir = await createFixture();
     await writeStartPackage(rootDir);

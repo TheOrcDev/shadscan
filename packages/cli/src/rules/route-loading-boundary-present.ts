@@ -337,6 +337,10 @@ const hasNearestLoadingFile = async (
 const TANSTACK_LOADER_PATTERN = /\bloader\s*:/;
 const TANSTACK_PENDING_PATTERN =
   /\b(?:defaultPendingComponent|pendingComponent)\s*:/;
+// Only the router's `defaultPendingComponent` covers every route; a
+// route-level `pendingComponent` covers that route alone.
+const TANSTACK_CREATE_ROUTER_PATTERN = /\bcreateRouter\b/;
+const TANSTACK_DEFAULT_PENDING_PATTERN = /\bdefaultPendingComponent\s*[:,}]/;
 const SUSPENSE_MARKUP_PATTERN = /<Suspense\b/;
 
 const runTanstackStartCheck = async (
@@ -362,7 +366,10 @@ const runTanstackStartCheck = async (
 
   const sourceFiles = await getProjectSourceFiles(project);
   for (const file of sourceFiles) {
-    if (TANSTACK_PENDING_PATTERN.test(file.content)) {
+    if (
+      TANSTACK_CREATE_ROUTER_PATTERN.test(file.content) &&
+      TANSTACK_DEFAULT_PENDING_PATTERN.test(file.content)
+    ) {
       hasDefaultPending = true;
       break;
     }
