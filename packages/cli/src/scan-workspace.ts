@@ -1,4 +1,3 @@
-import path from "node:path";
 import {
   type AuditFinding,
   type AuditReport,
@@ -6,13 +5,13 @@ import {
   type WorkspaceReport,
   type WorkspaceReportProject,
 } from "./audit";
+import { type ProjectDiscovery, ProjectDiscoveryError } from "./discovery";
 import {
-  discoverProject,
-  type ProjectDiscovery,
-  ProjectDiscoveryError,
-} from "./discovery";
-import { BUNDLED_RULESET_VERSION, type ScanOptions, scanProject } from "./scan";
-import { discoverWorkspace, type WorkspaceProject } from "./workspace";
+  BUNDLED_RULESET_VERSION,
+  type ScanOptions,
+  scanDiscoveredProject,
+} from "./scan";
+import { discoverWorkspacePackages, type WorkspaceProject } from "./workspace";
 
 interface ScannedProject {
   project: WorkspaceProject;
@@ -102,6 +101,23 @@ const createWorkspaceRootProject = (
 });
 
 /**
+ * Prefer an application for the fields describing the run; a library-only
+ * workspace still deserves a report rather than an error. The discovery is
+ * reused rather than repeated, and snapshotted before any rule runs against
+ * it, because rules record coverage and warnings on the discovery they audit.
+ */
+const getRepresentative = (
+  projects: WorkspaceProject[],
+  discoveries: Map<string, ProjectDiscovery>
+): ProjectDiscovery | null => {
+  const project =
+    projects.find((entry) => entry.kind === "application") ?? projects[0];
+  const discovery = project ? discoveries.get(project.packageDir) : undefined;
+
+  return discovery ? structuredClone(discovery) : null;
+};
+
+/**
  * Audits every application in a workspace and pools their findings into one
  * score. Libraries are scanned and reported but excluded from the pool: a
  * React library scores zero on document-shell rules it should never satisfy.
@@ -111,24 +127,31 @@ const scanWorkspace = async (
   options: ScanOptions = {}
 ): Promise<AuditReport> => {
   const startedAt = performance.now();
-  const workspace = await discoverWorkspace(rootDir, options.filesystemRoot);
+  const { discoveries, workspace } = await discoverWorkspacePackages(
+    rootDir,
+    options.filesystemRoot
+  );
   const filesystemRoot = options.filesystemRoot ?? workspace.rootDir;
+  const representative = getRepresentative(workspace.projects, discoveries);
   const scanned: ScannedProject[] = [];
 
   for (const project of workspace.projects) {
     options.signal?.throwIfAborted();
-    const projectDir =
-      project.packageDir === "."
-        ? workspace.rootDir
-        : path.join(workspace.rootDir, project.packageDir);
+    const discovery = discoveries.get(project.packageDir);
+    if (!discovery) {
+      continue;
+    }
 
     scanned.push({
       project,
-      report: await scanProject(projectDir, { ...options, filesystemRoot }),
+      report: await scanDiscoveredProject(discovery, {
+        ...options,
+        filesystemRoot,
+      }),
     });
   }
 
-  if (scanned.length === 0) {
+  if (scanned.length === 0 || !representative) {
     throw new ProjectDiscoveryError(
       "No auditable React package was found in this workspace; run shadscan from a React application package.",
       "UNSUPPORTED_PROJECT"
@@ -151,21 +174,6 @@ const scanWorkspace = async (
       entry.project.packageDir,
       poolsIntoScore(entry)
     )
-  );
-
-  /**
-   * Prefer an application for the fields describing the run; a library-only
-   * workspace still deserves a report rather than an error.
-   */
-  const representativeDir =
-    applications[0]?.project.packageDir ??
-    scanned[0]?.project.packageDir ??
-    ".";
-  const representative = await discoverProject(
-    representativeDir === "."
-      ? workspace.rootDir
-      : path.join(workspace.rootDir, representativeDir),
-    { filesystemRoot }
   );
 
   const workspaceReport: WorkspaceReport = {

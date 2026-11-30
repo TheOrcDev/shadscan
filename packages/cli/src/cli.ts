@@ -694,7 +694,7 @@ const runListProjectsAction = async (
   if (workspace.truncated > 0) {
     lines.push(
       "",
-      `${workspace.truncated} application package(s) exceeded the scan cap and were not listed.`
+      `${workspace.truncated} package(s) exceeded the scan cap and were not listed.`
     );
   }
 

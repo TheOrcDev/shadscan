@@ -14,6 +14,9 @@ shadscan --check-ui <url> [--route <path> ...]
 - `path` selects the React project to scan and defaults to the current working
   directory.
 - Relative paths resolve from the invoking process's working directory.
+- A workspace scan audits at most 25 application packages and 25 library
+  packages, taken in workspace-relative path order. Packages beyond either cap
+  are not audited and are counted together in `workspace.truncated`.
 - Supported adapters are Next.js App Router, Next.js Pages Router, hybrid Next.js
   projects containing both router trees, Vite React, and generic React projects.
 - The default scan performs a read-only static source audit. It does not start

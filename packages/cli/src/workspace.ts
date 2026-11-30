@@ -6,6 +6,7 @@ import {
   discoverProject,
   type FrameworkAdapter,
   fileExists,
+  type ProjectDiscovery,
   ProjectDiscoveryError,
   readJson,
 } from "./discovery";
@@ -76,6 +77,14 @@ interface WorkspaceDiscovery {
  * dropped is reported; silent truncation reads as "we audited everything".
  */
 const MAX_APPLICATION_PROJECTS = 25;
+
+/**
+ * Libraries are audited in full too — their findings and grades are reported
+ * even when they do not pool into the score — so a design-system monorepo
+ * with hundreds of packages needs its own guard. Dropped libraries count
+ * toward the same `truncated` total.
+ */
+const MAX_LIBRARY_PROJECTS = 25;
 
 /**
  * Mirrors the scanner's own source ignores. Test scaffolding contains real
@@ -248,17 +257,53 @@ const getSkipReason = (error: unknown): string => {
 };
 
 /**
- * Enumerates every package in the tree that shadscan can audit. Packages that
- * cannot be discovered — no React, unreadable manifest — become `skipped`
- * entries so one bad package never fails a workspace run.
+ * Keeps packages in discovery order until their kind's cap is reached; every
+ * package dropped by either cap is counted in `truncated`.
  */
-const discoverWorkspace = async (
+const applyProjectCaps = (
+  projects: WorkspaceProject[]
+): { kept: WorkspaceProject[]; truncated: number } => {
+  const limits: Record<WorkspaceProjectKind, number> = {
+    application: MAX_APPLICATION_PROJECTS,
+    library: MAX_LIBRARY_PROJECTS,
+  };
+  const counts: Record<WorkspaceProjectKind, number> = {
+    application: 0,
+    library: 0,
+  };
+  const kept: WorkspaceProject[] = [];
+  let truncated = 0;
+
+  for (const project of projects) {
+    if (counts[project.kind] >= limits[project.kind]) {
+      truncated += 1;
+      continue;
+    }
+
+    counts[project.kind] += 1;
+    kept.push(project);
+  }
+
+  return { kept, truncated };
+};
+
+/**
+ * Discovery for the workspace scan, which also needs each kept package's
+ * `ProjectDiscovery` so it can audit it without discovering it again. The
+ * discoveries stay off `WorkspaceDiscovery` because that shape is printed
+ * verbatim by `--list-projects --json`.
+ */
+const discoverWorkspacePackages = async (
   rootDir: string,
   filesystemRoot?: string
-): Promise<WorkspaceDiscovery> => {
+): Promise<{
+  discoveries: Map<string, ProjectDiscovery>;
+  workspace: WorkspaceDiscovery;
+}> => {
   const resolvedRoot = path.resolve(rootDir);
   const kind = await detectWorkspaceKind(resolvedRoot);
   const packageDirs = await findPackageDirs(resolvedRoot);
+  const discoveries = new Map<string, ProjectDiscovery>();
   const projects: WorkspaceProject[] = [];
   const skipped: WorkspaceSkip[] = [];
   const boundary = path.resolve(filesystemRoot ?? resolvedRoot);
@@ -293,31 +338,42 @@ const discoverWorkspace = async (
         packageDir,
         packageName: project.packageName,
       });
+      discoveries.set(packageDir, project);
     } catch (error) {
       skipped.push({ packageDir, reason: getSkipReason(error) });
     }
   }
 
-  let truncated = 0;
-  const kept: WorkspaceProject[] = [];
-  let applicationCount = 0;
-  for (const project of projects) {
-    if (project.kind === "library") {
-      kept.push(project);
-      continue;
+  const { kept, truncated } = applyProjectCaps(projects);
+  const keptDirs = new Set(kept.map((project) => project.packageDir));
+  for (const packageDir of [...discoveries.keys()]) {
+    if (!keptDirs.has(packageDir)) {
+      discoveries.delete(packageDir);
     }
-
-    if (applicationCount >= MAX_APPLICATION_PROJECTS) {
-      truncated += 1;
-      continue;
-    }
-
-    applicationCount += 1;
-    kept.push(project);
   }
 
-  return { kind, projects: kept, rootDir: resolvedRoot, skipped, truncated };
+  return {
+    discoveries,
+    workspace: {
+      kind,
+      projects: kept,
+      rootDir: resolvedRoot,
+      skipped,
+      truncated,
+    },
+  };
 };
+
+/**
+ * Enumerates every package in the tree that shadscan can audit. Packages that
+ * cannot be discovered — no React, unreadable manifest — become `skipped`
+ * entries so one bad package never fails a workspace run.
+ */
+const discoverWorkspace = async (
+  rootDir: string,
+  filesystemRoot?: string
+): Promise<WorkspaceDiscovery> =>
+  (await discoverWorkspacePackages(rootDir, filesystemRoot)).workspace;
 
 export type {
   WorkspaceDiscovery,
@@ -326,4 +382,9 @@ export type {
   WorkspaceProjectKind,
   WorkspaceSkip,
 };
-export { discoverWorkspace, MAX_APPLICATION_PROJECTS };
+export {
+  discoverWorkspace,
+  discoverWorkspacePackages,
+  MAX_APPLICATION_PROJECTS,
+  MAX_LIBRARY_PROJECTS,
+};

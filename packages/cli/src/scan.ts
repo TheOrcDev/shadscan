@@ -1,5 +1,11 @@
-import type { AuditCategory, AuditReport, ScanSource } from "./audit";
-import { runAudit } from "./audit";
+import type {
+  AuditCategory,
+  AuditReport,
+  RunAuditOptions,
+  ScanSource,
+} from "./audit";
+import { auditDiscoveredProject, runAudit } from "./audit";
+import type { ProjectDiscovery } from "./discovery";
 import { defaultRules } from "./rules/default-rules";
 
 interface ScanOptions {
@@ -11,18 +17,29 @@ interface ScanOptions {
 
 const BUNDLED_RULESET_VERSION = "2026.08.46";
 
+const toRunAuditOptions = (options: ScanOptions): RunAuditOptions => ({
+  category: options.category,
+  filesystemRoot: options.filesystemRoot,
+  rules: defaultRules,
+  rulesetVersion: BUNDLED_RULESET_VERSION,
+  signal: options.signal,
+  source: options.source,
+});
+
 const scanProject = async (
   rootDir: string,
   options: ScanOptions = {}
+): Promise<AuditReport> => runAudit(rootDir, toRunAuditOptions(options));
+
+/**
+ * Scans a project the caller already discovered with the same
+ * `filesystemRoot`, such as a workspace package, without discovering it again.
+ */
+const scanDiscoveredProject = async (
+  project: ProjectDiscovery,
+  options: ScanOptions = {}
 ): Promise<AuditReport> =>
-  runAudit(rootDir, {
-    category: options.category,
-    filesystemRoot: options.filesystemRoot,
-    rules: defaultRules,
-    rulesetVersion: BUNDLED_RULESET_VERSION,
-    signal: options.signal,
-    source: options.source,
-  });
+  auditDiscoveredProject(project, toRunAuditOptions(options));
 
 export type { ScanOptions };
-export { BUNDLED_RULESET_VERSION, scanProject };
+export { BUNDLED_RULESET_VERSION, scanDiscoveredProject, scanProject };
