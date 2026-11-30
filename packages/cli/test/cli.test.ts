@@ -263,6 +263,7 @@ describe("CLI contract", () => {
     expect(help).not.toContain("--check-overflow");
     expect(help).toContain("Add a same-origin route to --check-ui");
     expect(help).toContain("--browser-executable <path>");
+    expect(help).toContain("--no-browser-sandbox");
     expect(help).toContain("--check-ui.");
     expect(help).toContain("--no-interactive");
     expect(help).toContain("Disable terminal progress and follow-up prompts.");
@@ -607,6 +608,7 @@ describe("CLI contract", () => {
       expect(runBrowserCheck).toHaveBeenCalledWith(
         expect.objectContaining({
           browserExecutable: "/tmp/chromium",
+          browserSandbox: true,
           origin: "http://127.0.0.1:3000",
           pages: [
             {
@@ -620,6 +622,32 @@ describe("CLI contract", () => {
           ],
           signal: expect.any(AbortSignal),
         })
+      );
+    }
+  );
+
+  it.each([
+    { args: ["--no-browser-sandbox"], environment: undefined },
+    { args: [], environment: "0" },
+  ])(
+    "lets $args or SHADSCAN_BROWSER_SANDBOX=$environment opt out of the browser sandbox",
+    async ({ args, environment }) => {
+      const previous = process.env.SHADSCAN_BROWSER_SANDBOX;
+      const runBrowserCheck = vi.fn(async () => createPassingUiCheckResult());
+      restoreEnvironment({ SHADSCAN_BROWSER_SANDBOX: environment });
+
+      try {
+        const output = await captureUiCheckStreams({
+          args: [...args, "--json"],
+          runBrowserCheck,
+        });
+        expect(output.failure).toBeUndefined();
+      } finally {
+        restoreEnvironment({ SHADSCAN_BROWSER_SANDBOX: previous });
+      }
+
+      expect(runBrowserCheck).toHaveBeenCalledWith(
+        expect.objectContaining({ browserSandbox: false })
       );
     }
   );
@@ -677,6 +705,9 @@ describe("CLI contract", () => {
     await expect(
       captureOutput(["--browser-executable", "/tmp/chromium"])
     ).rejects.toThrow("--browser-executable requires --check-ui.");
+    await expect(captureOutput(["--no-browser-sandbox"])).rejects.toThrow(
+      "--no-browser-sandbox requires --check-ui."
+    );
   });
 
   it("keeps the legacy alias compatible while rejecting static scan controls", async () => {

@@ -53,11 +53,21 @@ shadscan --check-ui <url> [--route <path> ...]
   dev, build, or start scripts for rendered UI mode.
   `--browser-executable <path>` may select a Chromium-family executable
   explicitly.
+- Rendered UI mode runs the target page's JavaScript, so Chromium always
+  launches with its OS-level sandbox enabled. Environments that cannot provide
+  the sandbox, such as some containers or processes running as root, may opt
+  out with `--no-browser-sandbox` or `SHADSCAN_BROWSER_SANDBOX=0`; only do so
+  for targets you trust. When Chromium fails to start because of the sandbox,
+  the check fails with `OVERFLOW_BROWSER_UNAVAILABLE` and names that opt-out.
+- Ctrl-C or `SIGTERM` interrupts rendered UI mode at any stage, including
+  while Chromium is still launching; a browser that finishes launching after
+  the interruption or the 60-second check deadline is closed immediately.
 - Rendered UI mode accepts human or JSON output, `--route`,
-  `--browser-executable`, `--no-interactive`, and `--no-roast`. It rejects a
-  non-default project path and source-audit-only score, category, prompt, agent,
-  project-selection, listing, and positive-roast options. `--route` and
-  `--browser-executable` are invalid without `--check-ui`.
+  `--browser-executable`, `--no-browser-sandbox`, `--no-interactive`, and
+  `--no-roast`. It rejects a non-default project path and source-audit-only
+  score, category, prompt, agent, project-selection, listing, and
+  positive-roast options. `--route`, `--browser-executable`, and
+  `--no-browser-sandbox` are invalid without `--check-ui`.
 
 ## Output
 

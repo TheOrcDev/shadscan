@@ -87,6 +87,7 @@ interface CliOptions {
   agent?: AgentId;
   apply?: boolean;
   browserExecutable?: string;
+  browserSandbox?: boolean;
   category?: AuditCategory;
   checkOverflow?: string;
   checkUi?: string;
@@ -574,6 +575,10 @@ const validateFocusedOptions = (options: CliOptions): void => {
   if (options.browserExecutable !== undefined) {
     throw new InvalidArgumentError("--browser-executable requires --check-ui.");
   }
+
+  if (options.browserSandbox === false) {
+    throw new InvalidArgumentError("--no-browser-sandbox requires --check-ui.");
+  }
 };
 
 const rejectFocusedOptionsForSubcommand = (command: Command): void => {
@@ -581,6 +586,7 @@ const rejectFocusedOptionsForSubcommand = (command: Command): void => {
   if (
     (rootOptions && getUiCheckTarget(rootOptions) !== undefined) ||
     rootOptions?.browserExecutable !== undefined ||
+    rootOptions?.browserSandbox === false ||
     (rootOptions?.route?.length ?? 0) > 0
   ) {
     throw new InvalidArgumentError(
@@ -601,15 +607,20 @@ const getOutputTerminalCapabilities = () =>
     isTTY: process.stdout.isTTY === true,
   });
 
+const isBrowserSandboxEnabled = (flag: boolean | undefined): boolean =>
+  flag !== false && process.env.SHADSCAN_BROWSER_SANDBOX !== "0";
+
 const runUiCheckAction = async (
   {
     browserExecutable,
+    browserSandbox = true,
     interactive,
     outputFormat,
     routes,
     target,
   }: {
     browserExecutable?: string;
+    browserSandbox?: boolean;
     interactive: boolean;
     outputFormat: OutputFormat;
     routes?: string[];
@@ -643,6 +654,7 @@ const runUiCheckAction = async (
 
         return await runBrowserCheck({
           browserExecutable,
+          browserSandbox,
           origin: resolvedTarget.origin,
           pages: resolvedTarget.pages,
           signal: abortController.signal,
@@ -801,6 +813,7 @@ const runScanAction = async (
     await runUiCheckAction(
       {
         browserExecutable: options.browserExecutable,
+        browserSandbox: isBrowserSandboxEnabled(options.browserSandbox),
         interactive: options.interactive,
         outputFormat,
         routes: options.route,
@@ -1037,6 +1050,10 @@ const createProgram = (runtime: UiCheckRuntime = {}): Command => {
     .option(
       "--browser-executable <path>",
       "Use a specific Chromium executable for --check-ui."
+    )
+    .option(
+      "--no-browser-sandbox",
+      "Launch Chromium without its sandbox for --check-ui."
     )
     .option("--no-roast", "Use neutral human output.")
     .option("--roast", "Force roast copy in CI and JSON output.")

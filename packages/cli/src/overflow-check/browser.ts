@@ -40,11 +40,18 @@ const HTML_CONTENT_TYPE_PATTERN =
 const CONTROL_CHARACTER_PATTERN = /\p{Cc}/gu;
 const BROWSER_INSTALL_COMMAND =
   "pnpm dlx playwright-core@1.61.1 install chromium";
+const SANDBOX_FAILURE_PATTERN =
+  /sandboxing failed|no usable sandbox|suid sandbox|without --no-sandbox|crbug\.com\/(?:357670|638180)/i;
 
 type OverflowBrowserPage = ResolvedOverflowPage;
 
 interface RunOverflowBrowserCheckOptions {
   browserExecutable?: string;
+  /**
+   * Launches Chromium with its OS-level sandbox. Defaults to `true`; disable
+   * only for containers that cannot provide the sandbox.
+   */
+  browserSandbox?: boolean;
   origin: string;
   pages: readonly OverflowBrowserPage[];
   signal?: AbortSignal;
@@ -94,6 +101,11 @@ interface BrowserLaunchAttempt {
   channel?: "chrome" | "msedge";
   executablePath?: string;
   name: string;
+}
+
+interface BrowserLaunchOptions {
+  browserExecutable: string | undefined;
+  browserSandbox: boolean;
 }
 
 interface MeasurementContext {
@@ -704,35 +716,59 @@ const createLaunchAttempts = (
   ];
 };
 
+const closeLateBrowser = async (launch: Promise<Browser>): Promise<void> => {
+  try {
+    const browser = await launch;
+    await browser.close();
+  } catch {
+    // The launch failed or the browser already exited; nothing to close.
+  }
+};
+
+const isSandboxFailure = (error: unknown): boolean =>
+  error instanceof Error && SANDBOX_FAILURE_PATTERN.test(error.message);
+
 const launchBrowser = async (
   chromium: BrowserType,
-  browserExecutable: string | undefined,
+  { browserExecutable, browserSandbox }: BrowserLaunchOptions,
   context: MeasurementContext
 ): Promise<LaunchedBrowser> => {
+  let sandboxFailed = false;
+
   for (const attempt of createLaunchAttempts(browserExecutable)) {
     throwIfInterrupted(context.signal);
     throwIfTimedOut(context.deadline, context.dependencies);
 
+    const launch = chromium.launch({
+      channel: attempt.channel,
+      chromiumSandbox: browserSandbox,
+      executablePath: attempt.executablePath,
+      headless: true,
+      timeout: Math.min(
+        NAVIGATION_TIMEOUT_MS,
+        remainingTime(context.deadline, context.dependencies)
+      ),
+    });
+
     try {
-      const browser = await chromium.launch({
-        channel: attempt.channel,
-        executablePath: attempt.executablePath,
-        headless: true,
-        timeout: Math.min(
-          NAVIGATION_TIMEOUT_MS,
-          remainingTime(context.deadline, context.dependencies)
-        ),
-      });
-      if (context.signal?.aborted) {
-        await browser.close().catch(() => undefined);
-        throwIfInterrupted(context.signal);
-      }
+      const browser = await runBeforeDeadline(launch, context);
       return { browser, name: attempt.name };
     } catch (error) {
       if (error instanceof OverflowCheckError) {
+        // Playwright cannot cancel an in-flight launch, so close the browser
+        // if it starts after the check was interrupted or timed out.
+        closeLateBrowser(launch).catch(() => undefined);
         throw error;
       }
+      sandboxFailed ||= browserSandbox && isSandboxFailure(error);
     }
+  }
+
+  if (sandboxFailed) {
+    throw createCheckError(
+      "OVERFLOW_BROWSER_UNAVAILABLE",
+      "Chromium could not start with its sandbox enabled. Configure the environment to support the Chromium sandbox, or opt out with --no-browser-sandbox or SHADSCAN_BROWSER_SANDBOX=0 only when the environment cannot provide one."
+    );
   }
 
   throw createCheckError(
@@ -811,6 +847,7 @@ const rebasePageToOrigin = (
 const runOverflowBrowserCheck = async (
   {
     browserExecutable,
+    browserSandbox = true,
     origin,
     pages,
     signal,
@@ -845,7 +882,7 @@ const runOverflowBrowserCheck = async (
 
   const launchedBrowser = await launchBrowser(
     playwright.chromium,
-    browserExecutable,
+    { browserExecutable, browserSandbox },
     context
   );
 

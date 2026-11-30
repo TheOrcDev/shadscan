@@ -189,7 +189,10 @@ pnpm dlx playwright-core@1.61.1 install chromium
 ```
 
 Rendered UI checks perform GET navigations and execute the target's page
-JavaScript in fresh isolated browser contexts. It reads no project source,
+JavaScript in fresh isolated browser contexts with the Chromium sandbox enabled.
+Containers that cannot provide the sandbox may opt out with
+`--no-browser-sandbox` or `SHADSCAN_BROWSER_SANDBOX=0`; only do so for targets
+you trust. It reads no project source,
 invokes no package scripts, and saves no page data. This focused mode is
 available only in the local CLI, not through MCP, the GitHub Action, hosted API,
 or web scanner.

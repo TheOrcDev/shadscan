@@ -60,6 +60,11 @@ const CLI_OPTIONS = [
   },
   {
     description:
+      "Launch Chromium without its sandbox, or set SHADSCAN_BROWSER_SANDBOX=0. Only for environments that cannot provide one.",
+    option: "--no-browser-sandbox",
+  },
+  {
+    description:
       "Choose human, json, or prompt output. Human output is the default.",
     option: "--format <format>",
   },

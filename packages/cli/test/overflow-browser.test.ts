@@ -38,10 +38,12 @@ const createBrowserFixture = ({
   crossOriginNavigation = false,
   failManagedLaunch = false,
   failMeasurement = false,
+  launchImplementation,
 }: {
   crossOriginNavigation?: boolean;
   failManagedLaunch?: boolean;
   failMeasurement?: boolean;
+  launchImplementation?: (browser: Browser) => Promise<Browser>;
 } = {}): BrowserFixture => {
   const closeBrowser = vi.fn(() => Promise.resolve(undefined));
   const closeContexts: ReturnType<typeof vi.fn>[] = [];
@@ -154,6 +156,9 @@ const createBrowserFixture = ({
       if (failManagedLaunch && !options.channel && !options.executablePath) {
         return Promise.reject(new Error("managed browser missing"));
       }
+      if (launchImplementation) {
+        return launchImplementation(browser);
+      }
       return Promise.resolve(browser);
     }
   );
@@ -224,6 +229,154 @@ describe("runOverflowBrowserCheck", () => {
       fixture.closeContexts.every((close) => close.mock.calls.length === 1)
     ).toBe(true);
     expect(fixture.closeBrowser).toHaveBeenCalledOnce();
+  });
+
+  it("launches Chromium with its sandbox enabled by default", async () => {
+    const fixture = createBrowserFixture();
+
+    await runOverflowBrowserCheck(
+      {
+        origin: TARGET_ORIGIN,
+        pages: [{ displayPath: "/", requestedUrl: `${TARGET_ORIGIN}/` }],
+      },
+      fixture.dependencies
+    );
+
+    expect(fixture.launch).toHaveBeenCalledWith(
+      expect.objectContaining({ chromiumSandbox: true })
+    );
+  });
+
+  it("disables the Chromium sandbox only on explicit opt-out", async () => {
+    const fixture = createBrowserFixture();
+
+    await runOverflowBrowserCheck(
+      {
+        browserSandbox: false,
+        origin: TARGET_ORIGIN,
+        pages: [{ displayPath: "/", requestedUrl: `${TARGET_ORIGIN}/` }],
+      },
+      fixture.dependencies
+    );
+
+    expect(fixture.launch).toHaveBeenCalledWith(
+      expect.objectContaining({ chromiumSandbox: false })
+    );
+  });
+
+  it("explains how to opt out when the Chromium sandbox cannot start", async () => {
+    const fixture = createBrowserFixture({
+      launchImplementation: () =>
+        Promise.reject(
+          new Error(
+            "browserType.launch: Target page, context or browser has been closed\nChromium sandboxing failed!"
+          )
+        ),
+    });
+
+    await expect(
+      runOverflowBrowserCheck(
+        {
+          origin: TARGET_ORIGIN,
+          pages: [{ displayPath: "/", requestedUrl: `${TARGET_ORIGIN}/` }],
+        },
+        fixture.dependencies
+      )
+    ).rejects.toMatchObject({
+      code: "OVERFLOW_BROWSER_UNAVAILABLE",
+      message: expect.stringContaining(
+        "--no-browser-sandbox or SHADSCAN_BROWSER_SANDBOX=0"
+      ),
+    });
+    expect(fixture.launch).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps the install hint for missing browsers", async () => {
+    const fixture = createBrowserFixture({
+      launchImplementation: () =>
+        Promise.reject(new Error("Executable doesn't exist")),
+    });
+
+    await expect(
+      runOverflowBrowserCheck(
+        {
+          origin: TARGET_ORIGIN,
+          pages: [{ displayPath: "/", requestedUrl: `${TARGET_ORIGIN}/` }],
+        },
+        fixture.dependencies
+      )
+    ).rejects.toMatchObject({
+      code: "OVERFLOW_BROWSER_UNAVAILABLE",
+      message: expect.stringContaining("No supported Chromium browser"),
+    });
+  });
+
+  it("stops waiting for a pending launch on abort and closes a late browser", async () => {
+    let resolveLaunch: (browser: Browser) => void = () => undefined;
+    let launchedBrowser: Browser | undefined;
+    const fixture = createBrowserFixture({
+      launchImplementation: (browser) => {
+        launchedBrowser = browser;
+        return new Promise((resolve) => {
+          resolveLaunch = resolve;
+        });
+      },
+    });
+    const abortController = new AbortController();
+
+    const check = runOverflowBrowserCheck(
+      {
+        origin: TARGET_ORIGIN,
+        pages: [{ displayPath: "/", requestedUrl: `${TARGET_ORIGIN}/` }],
+        signal: abortController.signal,
+      },
+      fixture.dependencies
+    );
+    await vi.waitFor(() => {
+      expect(fixture.launch).toHaveBeenCalledOnce();
+    });
+    abortController.abort();
+
+    await expect(check).rejects.toMatchObject({
+      code: "OVERFLOW_CHECK_FAILED",
+      message: "The horizontal overflow check was interrupted.",
+    });
+    expect(fixture.launch).toHaveBeenCalledOnce();
+    expect(fixture.closeBrowser).not.toHaveBeenCalled();
+
+    if (launchedBrowser) {
+      resolveLaunch(launchedBrowser);
+    }
+    await vi.waitFor(() => {
+      expect(fixture.closeBrowser).toHaveBeenCalledOnce();
+    });
+    expect(fixture.newContext).not.toHaveBeenCalled();
+  });
+
+  it("stops waiting for a pending launch at the check deadline", async () => {
+    vi.useFakeTimers();
+    try {
+      const fixture = createBrowserFixture({
+        launchImplementation: () => new Promise<Browser>(() => undefined),
+      });
+      const check = runOverflowBrowserCheck(
+        {
+          origin: TARGET_ORIGIN,
+          pages: [{ displayPath: "/", requestedUrl: `${TARGET_ORIGIN}/` }],
+          timeoutMs: 1000,
+        },
+        fixture.dependencies
+      );
+      const assertion = expect(check).rejects.toMatchObject({
+        code: "OVERFLOW_CHECK_TIMEOUT",
+      });
+
+      await vi.advanceTimersByTimeAsync(1000);
+      await assertion;
+      expect(fixture.launch).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("uses only the explicit executable when one is provided", async () => {
