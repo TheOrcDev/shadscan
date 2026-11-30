@@ -92,6 +92,21 @@ const isTriggerSatisfied = (text: string, names: string[]): boolean =>
   names.some((name) => hasDisabledFor(text, name)) &&
   names.some((name) => hasFeedbackFor(text, name));
 
+/** `props.isPending` for a plain identifier access chain, otherwise null. */
+const getPropertyAccessPath = (node: Node): string | null => {
+  if (isIdentifier(node)) {
+    return node.text;
+  }
+
+  if (isPropertyAccessExpression(node)) {
+    const objectPath = getPropertyAccessPath(node.expression);
+
+    return objectPath ? `${objectPath}.${node.name.text}` : null;
+  }
+
+  return null;
+};
+
 /** Identifiers an attribute value passes straight through, or null if computed. */
 const getReferencedNames = (node: Node, names: string[]): string[] | null => {
   if (isParenthesizedExpression(node)) {
@@ -105,6 +120,14 @@ const getReferencedNames = (node: Node, names: string[]): string[] | null => {
   // `isPending={mutation.isPending}` — the shape every query client
   // produces, and the one the issue reported.
   if (isPropertyAccessExpression(node)) {
+    // A non-destructured props parameter binds the value as a dotted path
+    // (`props.isPending`), so match the whole access chain as well.
+    const path = getPropertyAccessPath(node);
+
+    if (path && names.includes(path)) {
+      return [path];
+    }
+
     return names.includes(node.name.text) ? [node.name.text] : [];
   }
 
