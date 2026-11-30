@@ -159,13 +159,15 @@ const processQueuedScan = async (
 
     const signal = getQueueSignal(dependencies.signal);
     const sourceConfig = dependencies.sourceConfig ?? getWebSourceConfig();
+    // Pass the queue signal only as a deadline. Each GitHub phase then
+    // combines it with its own 12-second source timer, so one stalled GitHub
+    // call cannot consume the whole asynchronous budget.
     const resolveSource =
       dependencies.resolveSource ?? resolvePublicGitHubSource;
     const resolvedSource = await resolveSource(
       message.repository,
       message.commitSha,
       dependencies.fetchImplementation,
-      signal,
       signal
     );
     signal.throwIfAborted();
@@ -175,7 +177,6 @@ const processQueuedScan = async (
       message.commitSha,
       sourceConfig.limits.maxRawEntries,
       dependencies.fetchImplementation,
-      signal,
       signal
     );
     assertSelectedProjectExists(treeEntries, message.projectPath);
@@ -198,7 +199,6 @@ const processQueuedScan = async (
       {
         limits: sourceConfig.limits,
         sourceMode: sourceConfig.mode,
-        sourceSignal: signal,
         treeEntries,
       }
     );

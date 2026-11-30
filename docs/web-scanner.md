@@ -120,6 +120,12 @@ Neon stores only its SHA-256 hash.
 - The full server action has a 25-second deadline so it can return a stable
   `SCAN_TIMEOUT` error before the platform terminates it.
 - GitHub source work has a 12-second timeout inside that end-to-end budget.
+  Repository resolution, tree loading, and source acquisition each get their
+  own 12-second timer. This applies to queued scans too, where each timer is
+  combined with the 240-second queue deadline, so one stalled GitHub call
+  cannot consume the whole asynchronous budget.
+- Queue messages are validated before any work: `repository` must match the
+  same `owner/repository` pattern as synchronous requests.
 - GitHub archives stream through bounded compressed and expanded byte counters;
   the public defaults are 32 MiB compressed and 128 MiB expanded.
 - Extraction permits at most 10,000 raw archive entries and 8 MiB for one
