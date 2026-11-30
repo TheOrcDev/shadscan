@@ -2,11 +2,9 @@ import {
   type ImportClause,
   isImportDeclaration,
   isJsxElement,
-  isJsxExpression,
   isJsxFragment,
   isJsxSelfClosingElement,
   isJsxSpreadAttribute,
-  isJsxText,
   isNamedImports,
   isNamespaceImport,
   isStringLiteral,
@@ -18,6 +16,7 @@ import {
 import {
   type EvidenceState,
   getAccessibleTextState,
+  getAsChildSlottedElement,
   getJsxAttributeValue,
   getJsxTagName,
   getLineNumber,
@@ -195,10 +194,6 @@ const flattenFragments = (children: readonly JsxChild[]): JsxChild[] => {
   return flattened;
 };
 
-const isEmptyJsxChild = (child: JsxChild): boolean =>
-  (isJsxText(child) && child.getText().trim().length === 0) ||
-  (isJsxExpression(child) && !child.expression);
-
 const isVisuallyHidden = (node: JsxOpeningLikeElement): boolean => {
   const tagName = getJsxTagName(node)?.split(".").at(-1);
   if (tagName && VISUALLY_HIDDEN_COMPONENT_PATTERN.test(tagName)) {
@@ -252,21 +247,11 @@ const getVisibleTextState = (children: readonly JsxChild[]): EvidenceState => {
 };
 
 const getButtonChildren = (node: JsxElement): JsxChild[] => {
-  const children = flattenFragments(node.children);
-  const asChild = getJsxAttributeValue(node.openingElement, "asChild");
+  const slottedChild = getAsChildSlottedElement(node);
 
-  if (!(asChild.kind === "static" && asChild.value === true)) {
-    return children;
-  }
-
-  const renderedChildren = children.filter((child) => !isEmptyJsxChild(child));
-  const slottedChild = renderedChildren[0];
-
-  return renderedChildren.length === 1 &&
-    slottedChild &&
-    isJsxElement(slottedChild)
+  return slottedChild && isJsxElement(slottedChild)
     ? flattenFragments(slottedChild.children)
-    : children;
+    : flattenFragments(node.children);
 };
 
 const getIconCandidates = (

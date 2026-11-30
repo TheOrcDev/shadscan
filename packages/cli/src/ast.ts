@@ -21,6 +21,7 @@ import {
   type JsxChild,
   type JsxElement,
   type JsxOpeningLikeElement,
+  type JsxSelfClosingElement,
   type Node,
   ScriptKind,
   ScriptTarget,
@@ -817,6 +818,44 @@ const childLooksVisual = (child: JsxChild): boolean => {
 const hasVisualChild = (children: readonly JsxChild[]): boolean =>
   children.some((child) => childLooksVisual(child));
 
+const getRenderedSlotChildren = (children: readonly JsxChild[]): JsxChild[] =>
+  children.flatMap((child) => {
+    if (isJsxFragment(child)) {
+      return getRenderedSlotChildren(child.children);
+    }
+
+    const isEmpty =
+      (isJsxText(child) && child.getText().trim().length === 0) ||
+      (isJsxExpression(child) && !child.expression);
+
+    return isEmpty ? [] : [child];
+  });
+
+/**
+ * Returns the element that a static `asChild` slot (Radix `Slot`) merges its
+ * props into: the single rendered child of an element with `asChild` or
+ * `asChild={true}`. Returns null when `asChild` is absent or dynamic, or the
+ * children are not exactly one element.
+ */
+const getAsChildSlottedElement = (
+  node: JsxElement
+): JsxElement | JsxSelfClosingElement | null => {
+  const asChild = getJsxAttributeValue(node.openingElement, "asChild");
+
+  if (!(asChild.kind === "static" && asChild.value === true)) {
+    return null;
+  }
+
+  const renderedChildren = getRenderedSlotChildren(node.children);
+  const slottedChild = renderedChildren[0];
+
+  return renderedChildren.length === 1 &&
+    slottedChild &&
+    (isJsxElement(slottedChild) || isJsxSelfClosingElement(slottedChild))
+    ? slottedChild
+    : null;
+};
+
 const ancestorHasTagName = (ancestors: Node[], tagName: string): boolean =>
   ancestors.some(
     (ancestor) =>
@@ -838,6 +877,7 @@ export {
   ancestorHasTagName,
   findOwnedSourceScopes,
   getAccessibleTextState,
+  getAsChildSlottedElement,
   getJsxAttribute,
   getJsxAttributeIdentity,
   getJsxAttributeValue,
