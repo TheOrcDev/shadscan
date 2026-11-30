@@ -47,6 +47,11 @@ stable releases published under `latest`.
   `value` (or `alt` for `type="image"`). Submit and reset inputs without a
   `value` use the browser's default label, a dynamic `value` or `alt` is
   advisory, and an input button with no name still fails.
+- [`route-loading-boundary-present`](https://github.com/TheOrcDev/shadscan/issues/95)
+  no longer lets one TanStack route's `pendingComponent` cover every other
+  loader route. Only `defaultPendingComponent` passed to `createRouter` counts
+  as app-wide pending coverage; a route-level `pendingComponent` covers its own
+  route.
 
 ### Security
 
