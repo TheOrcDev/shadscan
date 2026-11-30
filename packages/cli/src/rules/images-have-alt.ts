@@ -3,6 +3,7 @@ import {
   getJsxAttributeValue,
   getJsxTagName,
   getLineNumber,
+  mayReceiveJsxAttributeFromSpread,
   parseProjectSourceFiles,
   visitJsxNodes,
 } from "../ast";
@@ -44,6 +45,16 @@ const imagesHaveAltRule: AuditRule = {
         uncertainResult ??= advisory(
           "Image uses dynamic alternative text that cannot be verified statically.",
           'Ensure it always resolves to meaningful text or "" for a decorative image.',
+          file.filePath,
+          getLineNumber(file, node)
+        );
+        return;
+      }
+
+      if (mayReceiveJsxAttributeFromSpread(node, "alt")) {
+        uncertainResult ??= advisory(
+          "Image may receive alternative text through spread props, which cannot be verified statically.",
+          'Ensure the spread always supplies meaningful alt text or alt="" for a decorative image, or set alt explicitly.',
           file.filePath,
           getLineNumber(file, node)
         );

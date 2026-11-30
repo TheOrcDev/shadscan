@@ -3,6 +3,7 @@ import {
   getJsxTagName,
   getLineNumber,
   getTextAttributeState,
+  mayReceiveJsxAttributeFromSpread,
   parseProjectSourceFiles,
   visitJsxNodes,
 } from "../ast";
@@ -36,6 +37,16 @@ const iframesHaveTitleRule: AuditRule = {
         uncertainResult ??= advisory(
           "Iframe uses a dynamic title that cannot be verified statically.",
           "Ensure the title always resolves to concise, meaningful text.",
+          file.filePath,
+          getLineNumber(file, node)
+        );
+        return;
+      }
+
+      if (mayReceiveJsxAttributeFromSpread(node, "title")) {
+        uncertainResult ??= advisory(
+          "Iframe may receive its title through spread props, which cannot be verified statically.",
+          "Ensure the spread always supplies a concise, meaningful title, or set title explicitly.",
           file.filePath,
           getLineNumber(file, node)
         );

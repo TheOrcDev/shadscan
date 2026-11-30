@@ -4,7 +4,6 @@ import {
   isJsxElement,
   isJsxFragment,
   isJsxSelfClosingElement,
-  isJsxSpreadAttribute,
   isNamedImports,
   isNamespaceImport,
   isStringLiteral,
@@ -20,6 +19,7 @@ import {
   getJsxAttributeValue,
   getJsxTagName,
   getLineNumber,
+  mayReceiveJsxAttributeFromSpread,
   type ParsedSourceFile,
   parseProjectSourceFiles,
   visitJsxNodes,
@@ -303,9 +303,6 @@ const getExpectedPosition = (
   return iconIndex > lastContentIndex ? "inline-end" : null;
 };
 
-const hasSpreadAttribute = (node: JsxOpeningLikeElement): boolean =>
-  node.attributes.properties.some((property) => isJsxSpreadAttribute(property));
-
 const evaluateIcon = ({
   expectedPosition,
   file,
@@ -328,7 +325,7 @@ const evaluateIcon = ({
   }
 
   if (dataIcon.kind === "absent") {
-    if (hasSpreadAttribute(icon.openingElement)) {
+    if (mayReceiveJsxAttributeFromSpread(icon.openingElement, "data-icon")) {
       return advisory(
         `${icon.tagName} may receive data-icon through spread props, which cannot be verified statically.`,
         `Ensure the spread always supplies data-icon="${expectedPosition}" for this Button icon.`,

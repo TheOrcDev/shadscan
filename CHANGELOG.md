@@ -22,6 +22,12 @@ stable releases published under `latest`.
   `<Button asChild size="icon"><Link aria-label="Settings">…</Link></Button>`
   passes. The `aria-label`, `aria-labelledby`, and `title` on the slotted child
   count, and a dynamic child label is advisory.
+- `images-have-alt`, `iframes-have-title`, and `links-have-accessible-names`
+  now report an advisory instead of a failure when an element has no explicit
+  `alt`, `title`, or accessible name but a spread such as `{...props}` could
+  supply it, so wrappers like `<img {...props} />` no longer hard-fail. These
+  rules and `button-icons-have-data-icon` share one spread helper. An explicit
+  attribute is still validated as written.
 
 ### Security
 

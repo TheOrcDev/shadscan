@@ -1,7 +1,6 @@
 import {
   isJsxElement,
   isJsxSelfClosingElement,
-  isJsxSpreadAttribute,
   type JsxChild,
   type JsxOpeningLikeElement,
 } from "typescript";
@@ -11,6 +10,8 @@ import {
   getJsxTagName,
   getLineNumber,
   getTextAttributeState,
+  hasJsxSpreadAttribute,
+  mayReceiveJsxAttributeFromSpread,
   parseProjectSourceFiles,
   visitJsxNodes,
 } from "../ast";
@@ -19,6 +20,7 @@ import { getStaticMappedTextState } from "../static-text";
 import { advisory, fail, pass } from "./rule-result";
 
 const LINK_TAGS = new Set(["Link", "a"]);
+const LINK_NAME_ATTRIBUTES = ["aria-label", "aria-labelledby", "title"];
 const GENERATED_UI_PATH_PATTERN = /[/\\]components[/\\]ui[/\\]/;
 
 const isGeneratedNativeLinkPassThrough = (
@@ -28,9 +30,7 @@ const isGeneratedNativeLinkPassThrough = (
 ): boolean =>
   tagName === "a" &&
   GENERATED_UI_PATH_PATTERN.test(filePath) &&
-  openingElement.attributes.properties.some((property) =>
-    isJsxSpreadAttribute(property)
-  );
+  hasJsxSpreadAttribute(openingElement);
 
 const getChildNameState = (child: JsxChild): EvidenceState => {
   if (isJsxSelfClosingElement(child)) {
@@ -128,6 +128,20 @@ const linksHaveAccessibleNamesRule: AuditRule = {
         uncertainResult ??= advisory(
           "Link uses a dynamic accessible name that cannot be verified statically.",
           "Ensure the dynamic content always resolves to meaningful link text.",
+          file.filePath,
+          getLineNumber(file, openingElement)
+        );
+        return;
+      }
+
+      if (
+        LINK_NAME_ATTRIBUTES.some((name) =>
+          mayReceiveJsxAttributeFromSpread(openingElement, name)
+        )
+      ) {
+        uncertainResult ??= advisory(
+          "Link may receive its accessible name through spread props, which cannot be verified statically.",
+          "Ensure the spread always supplies meaningful link text or an aria-label, or set the name explicitly.",
           file.filePath,
           getLineNumber(file, openingElement)
         );
