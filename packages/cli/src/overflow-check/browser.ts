@@ -40,18 +40,29 @@ const HTML_CONTENT_TYPE_PATTERN =
 const CONTROL_CHARACTER_PATTERN = /\p{Cc}/gu;
 const BROWSER_INSTALL_COMMAND =
   "pnpm dlx playwright-core@1.61.1 install chromium";
+// Messages Chromium and Playwright emit when the OS cannot provide the
+// sandbox (user-namespace, AppArmor, setuid-helper, or running-as-root
+// restrictions). Other launch failures never trigger the unsandboxed retry.
 const SANDBOX_FAILURE_PATTERN =
-  /sandboxing failed|no usable sandbox|suid sandbox|without --no-sandbox|crbug\.com\/(?:357670|638180)/i;
+  /chromium sandboxing failed|no usable sandbox|suid sandbox helper|running as root without --no-sandbox|failed to move to new namespace|crbug\.com\/(?:357670|638180)/i;
+const SANDBOX_FALLBACK_WARNING =
+  "Chromium could not start its sandbox in this environment, so --check-ui ran it without the sandbox. Enable the Chromium sandbox here, or pass --no-browser-sandbox or set SHADSCAN_BROWSER_SANDBOX=0 to silence this warning.";
 
 type OverflowBrowserPage = ResolvedOverflowPage;
 
+/**
+ * `auto` launches sandboxed and retries once without the sandbox only when
+ * the OS blocks it, `required` fails instead of retrying, and `disabled`
+ * launches unsandboxed directly.
+ */
+type BrowserSandboxMode = "auto" | "disabled" | "required";
+
 interface RunOverflowBrowserCheckOptions {
   browserExecutable?: string;
-  /**
-   * Launches Chromium with its OS-level sandbox. Defaults to `true`; disable
-   * only for containers that cannot provide the sandbox.
-   */
-  browserSandbox?: boolean;
+  /** Chromium sandbox policy. Defaults to `auto`. */
+  browserSandbox?: BrowserSandboxMode;
+  /** Receives non-fatal diagnostics, such as an unsandboxed fallback. */
+  onWarning?: (message: string) => void;
   origin: string;
   pages: readonly OverflowBrowserPage[];
   signal?: AbortSignal;
@@ -105,7 +116,8 @@ interface BrowserLaunchAttempt {
 
 interface BrowserLaunchOptions {
   browserExecutable: string | undefined;
-  browserSandbox: boolean;
+  browserSandbox: BrowserSandboxMode;
+  onWarning: (message: string) => void;
 }
 
 interface MeasurementContext {
@@ -728,46 +740,93 @@ const closeLateBrowser = async (launch: Promise<Browser>): Promise<void> => {
 const isSandboxFailure = (error: unknown): boolean =>
   error instanceof Error && SANDBOX_FAILURE_PATTERN.test(error.message);
 
+const launchAttempt = async (
+  chromium: BrowserType,
+  attempt: BrowserLaunchAttempt,
+  chromiumSandbox: boolean,
+  context: MeasurementContext
+): Promise<Browser> => {
+  throwIfInterrupted(context.signal);
+  throwIfTimedOut(context.deadline, context.dependencies);
+
+  const launch = chromium.launch({
+    channel: attempt.channel,
+    chromiumSandbox,
+    executablePath: attempt.executablePath,
+    headless: true,
+    timeout: Math.min(
+      NAVIGATION_TIMEOUT_MS,
+      remainingTime(context.deadline, context.dependencies)
+    ),
+  });
+
+  try {
+    return await runBeforeDeadline(launch, context);
+  } catch (error) {
+    if (error instanceof OverflowCheckError) {
+      // Playwright cannot cancel an in-flight launch, so close the browser
+      // if it starts after the check was interrupted or timed out.
+      closeLateBrowser(launch).catch(() => undefined);
+    }
+    throw error;
+  }
+};
+
 const launchBrowser = async (
   chromium: BrowserType,
-  { browserExecutable, browserSandbox }: BrowserLaunchOptions,
+  { browserExecutable, browserSandbox, onWarning }: BrowserLaunchOptions,
   context: MeasurementContext
 ): Promise<LaunchedBrowser> => {
-  let sandboxFailed = false;
+  let chromiumSandbox = browserSandbox !== "disabled";
+  let sandboxRequiredButBlocked = false;
 
   for (const attempt of createLaunchAttempts(browserExecutable)) {
-    throwIfInterrupted(context.signal);
-    throwIfTimedOut(context.deadline, context.dependencies);
-
-    const launch = chromium.launch({
-      channel: attempt.channel,
-      chromiumSandbox: browserSandbox,
-      executablePath: attempt.executablePath,
-      headless: true,
-      timeout: Math.min(
-        NAVIGATION_TIMEOUT_MS,
-        remainingTime(context.deadline, context.dependencies)
-      ),
-    });
-
     try {
-      const browser = await runBeforeDeadline(launch, context);
-      return { browser, name: attempt.name };
+      return {
+        browser: await launchAttempt(
+          chromium,
+          attempt,
+          chromiumSandbox,
+          context
+        ),
+        name: attempt.name,
+      };
     } catch (error) {
       if (error instanceof OverflowCheckError) {
-        // Playwright cannot cancel an in-flight launch, so close the browser
-        // if it starts after the check was interrupted or timed out.
-        closeLateBrowser(launch).catch(() => undefined);
         throw error;
       }
-      sandboxFailed ||= browserSandbox && isSandboxFailure(error);
+
+      if (!(chromiumSandbox && isSandboxFailure(error))) {
+        continue;
+      }
+
+      if (browserSandbox === "required") {
+        sandboxRequiredButBlocked = true;
+        continue;
+      }
+
+      // The OS blocks the sandbox for every Chromium build, so the retry and
+      // any later attempt launch unsandboxed, with a single warning.
+      chromiumSandbox = false;
+      onWarning(SANDBOX_FALLBACK_WARNING);
+    }
+
+    try {
+      return {
+        browser: await launchAttempt(chromium, attempt, false, context),
+        name: attempt.name,
+      };
+    } catch (error) {
+      if (error instanceof OverflowCheckError) {
+        throw error;
+      }
     }
   }
 
-  if (sandboxFailed) {
+  if (sandboxRequiredButBlocked) {
     throw createCheckError(
       "OVERFLOW_BROWSER_UNAVAILABLE",
-      "Chromium could not start with its sandbox enabled. Configure the environment to support the Chromium sandbox, or opt out with --no-browser-sandbox or SHADSCAN_BROWSER_SANDBOX=0 only when the environment cannot provide one."
+      "Chromium could not start with its sandbox, which SHADSCAN_BROWSER_SANDBOX=1 requires. Configure the environment to support the Chromium sandbox, or unset SHADSCAN_BROWSER_SANDBOX to allow an unsandboxed fallback."
     );
   }
 
@@ -847,7 +906,8 @@ const rebasePageToOrigin = (
 const runOverflowBrowserCheck = async (
   {
     browserExecutable,
-    browserSandbox = true,
+    browserSandbox = "auto",
+    onWarning = () => undefined,
     origin,
     pages,
     signal,
@@ -882,7 +942,7 @@ const runOverflowBrowserCheck = async (
 
   const launchedBrowser = await launchBrowser(
     playwright.chromium,
-    { browserExecutable, browserSandbox },
+    { browserExecutable, browserSandbox, onWarning },
     context
   );
 
@@ -945,6 +1005,7 @@ const runOverflowBrowserCheck = async (
 };
 
 export type {
+  BrowserSandboxMode,
   OverflowBrowserCheckResult,
   OverflowBrowserDependencies,
   OverflowBrowserMetadata,

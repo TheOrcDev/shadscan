@@ -31,6 +31,7 @@ import {
   wantsJsonOutput,
 } from "./output-format";
 import type {
+  BrowserSandboxMode,
   OverflowBrowserCheckResult,
   RunOverflowBrowserCheckOptions,
 } from "./overflow-check/browser";
@@ -607,20 +608,29 @@ const getOutputTerminalCapabilities = () =>
     isTTY: process.stdout.isTTY === true,
   });
 
-const isBrowserSandboxEnabled = (flag: boolean | undefined): boolean =>
-  flag !== false && process.env.SHADSCAN_BROWSER_SANDBOX !== "0";
+const resolveBrowserSandboxMode = (
+  flag: boolean | undefined
+): BrowserSandboxMode => {
+  const setting = process.env.SHADSCAN_BROWSER_SANDBOX;
+
+  if (flag === false || setting === "0") {
+    return "disabled";
+  }
+
+  return setting === "1" ? "required" : "auto";
+};
 
 const runUiCheckAction = async (
   {
     browserExecutable,
-    browserSandbox = true,
+    browserSandbox = "auto",
     interactive,
     outputFormat,
     routes,
     target,
   }: {
     browserExecutable?: string;
-    browserSandbox?: boolean;
+    browserSandbox?: BrowserSandboxMode;
     interactive: boolean;
     outputFormat: OutputFormat;
     routes?: string[];
@@ -637,6 +647,7 @@ const runUiCheckAction = async (
 
   const abortController = new AbortController();
   const abortCheck = (): void => abortController.abort();
+  const warnings: string[] = [];
   process.once("SIGINT", abortCheck);
   process.once("SIGTERM", abortCheck);
 
@@ -657,6 +668,9 @@ const runUiCheckAction = async (
           browserSandbox,
           origin: resolvedTarget.origin,
           pages: resolvedTarget.pages,
+          onWarning: (message) => {
+            warnings.push(message);
+          },
           signal: abortController.signal,
         });
       }
@@ -689,6 +703,10 @@ const runUiCheckAction = async (
   } finally {
     process.removeListener("SIGINT", abortCheck);
     process.removeListener("SIGTERM", abortCheck);
+    // Warnings go to stderr so JSON on stdout stays machine-readable.
+    for (const warning of warnings) {
+      process.stderr.write(`Warning: ${warning}\n`);
+    }
   }
 };
 
@@ -813,7 +831,7 @@ const runScanAction = async (
     await runUiCheckAction(
       {
         browserExecutable: options.browserExecutable,
-        browserSandbox: isBrowserSandboxEnabled(options.browserSandbox),
+        browserSandbox: resolveBrowserSandboxMode(options.browserSandbox),
         interactive: options.interactive,
         outputFormat,
         routes: options.route,

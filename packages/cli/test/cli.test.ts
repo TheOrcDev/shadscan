@@ -608,7 +608,7 @@ describe("CLI contract", () => {
       expect(runBrowserCheck).toHaveBeenCalledWith(
         expect.objectContaining({
           browserExecutable: "/tmp/chromium",
-          browserSandbox: true,
+          browserSandbox: "auto",
           origin: "http://127.0.0.1:3000",
           pages: [
             {
@@ -627,11 +627,18 @@ describe("CLI contract", () => {
   );
 
   it.each([
-    { args: ["--no-browser-sandbox"], environment: undefined },
-    { args: [], environment: "0" },
+    {
+      args: ["--no-browser-sandbox"],
+      environment: undefined,
+      mode: "disabled",
+    },
+    { args: [], environment: "0", mode: "disabled" },
+    { args: ["--no-browser-sandbox"], environment: "1", mode: "disabled" },
+    { args: [], environment: "1", mode: "required" },
+    { args: [], environment: "", mode: "auto" },
   ])(
-    "lets $args or SHADSCAN_BROWSER_SANDBOX=$environment opt out of the browser sandbox",
-    async ({ args, environment }) => {
+    "maps $args with SHADSCAN_BROWSER_SANDBOX=$environment to the $mode sandbox mode",
+    async ({ args, environment, mode }) => {
       const previous = process.env.SHADSCAN_BROWSER_SANDBOX;
       const runBrowserCheck = vi.fn(async () => createPassingUiCheckResult());
       restoreEnvironment({ SHADSCAN_BROWSER_SANDBOX: environment });
@@ -647,10 +654,28 @@ describe("CLI contract", () => {
       }
 
       expect(runBrowserCheck).toHaveBeenCalledWith(
-        expect.objectContaining({ browserSandbox: false })
+        expect.objectContaining({ browserSandbox: mode })
       );
     }
   );
+
+  it("writes a sandbox fallback warning to stderr and keeps JSON stdout clean", async () => {
+    const output = await captureUiCheckStreams({
+      args: ["--json"],
+      runBrowserCheck: ((options: {
+        onWarning?: (message: string) => void;
+      }) => {
+        options.onWarning?.("Chromium ran without its sandbox.");
+        return Promise.resolve(createPassingUiCheckResult());
+      }) as () => Promise<ReturnType<typeof createPassingUiCheckResult>>,
+      stderrIsTTY: false,
+    });
+
+    expect(output.failure).toBeUndefined();
+    expect(() => JSON.parse(output.stdout)).not.toThrow();
+    expect(output.stdout).not.toContain("sandbox");
+    expect(output.stderr).toBe("Warning: Chromium ran without its sandbox.\n");
+  });
 
   it.each([
     ["--check-ui", "--check-overflow"],

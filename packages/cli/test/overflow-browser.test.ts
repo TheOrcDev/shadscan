@@ -26,6 +26,17 @@ interface BrowserFixture {
   newContext: ReturnType<typeof vi.fn>;
 }
 
+interface LaunchOptions {
+  channel?: string;
+  chromiumSandbox?: boolean;
+  executablePath?: string;
+}
+
+const SANDBOX_BLOCKED_ERROR =
+  "browserType.launch: Target page, context or browser has been closed\nChromium sandboxing failed!";
+
+const ROOT_PAGE = [{ displayPath: "/", requestedUrl: `${TARGET_ORIGIN}/` }];
+
 interface MockRequestPausedEvent {
   frameId: string;
   redirectedRequestId?: string;
@@ -43,7 +54,10 @@ const createBrowserFixture = ({
   crossOriginNavigation?: boolean;
   failManagedLaunch?: boolean;
   failMeasurement?: boolean;
-  launchImplementation?: (browser: Browser) => Promise<Browser>;
+  launchImplementation?: (
+    browser: Browser,
+    options: LaunchOptions
+  ) => Promise<Browser>;
 } = {}): BrowserFixture => {
   const closeBrowser = vi.fn(() => Promise.resolve(undefined));
   const closeContexts: ReturnType<typeof vi.fn>[] = [];
@@ -151,17 +165,15 @@ const createBrowserFixture = ({
     newContext,
     version: () => "123.0.0.0",
   } as unknown as Browser;
-  const launch = vi.fn(
-    (options: { channel?: string; executablePath?: string }) => {
-      if (failManagedLaunch && !options.channel && !options.executablePath) {
-        return Promise.reject(new Error("managed browser missing"));
-      }
-      if (launchImplementation) {
-        return launchImplementation(browser);
-      }
-      return Promise.resolve(browser);
+  const launch = vi.fn((options: LaunchOptions) => {
+    if (failManagedLaunch && !options.channel && !options.executablePath) {
+      return Promise.reject(new Error("managed browser missing"));
     }
-  );
+    if (launchImplementation) {
+      return launchImplementation(browser, options);
+    }
+    return Promise.resolve(browser);
+  });
   const chromium = { launch } as unknown as BrowserType;
 
   return {
@@ -249,66 +261,159 @@ describe("runOverflowBrowserCheck", () => {
 
   it("disables the Chromium sandbox only on explicit opt-out", async () => {
     const fixture = createBrowserFixture();
+    const onWarning = vi.fn();
 
     await runOverflowBrowserCheck(
       {
-        browserSandbox: false,
+        browserSandbox: "disabled",
+        onWarning,
         origin: TARGET_ORIGIN,
         pages: [{ displayPath: "/", requestedUrl: `${TARGET_ORIGIN}/` }],
       },
       fixture.dependencies
     );
 
+    expect(fixture.launch).toHaveBeenCalledOnce();
     expect(fixture.launch).toHaveBeenCalledWith(
       expect.objectContaining({ chromiumSandbox: false })
     );
+    expect(onWarning).not.toHaveBeenCalled();
   });
 
-  it("explains how to opt out when the Chromium sandbox cannot start", async () => {
-    const fixture = createBrowserFixture({
-      launchImplementation: () =>
-        Promise.reject(
-          new Error(
-            "browserType.launch: Target page, context or browser has been closed\nChromium sandboxing failed!"
-          )
-        ),
-    });
+  it.each([
+    SANDBOX_BLOCKED_ERROR,
+    "No usable sandbox! If you are running on Ubuntu 23.10+ or another Linux distro that has disabled unprivileged user namespaces with AppArmor, see https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md",
+    "The SUID sandbox helper binary was found, but is not configured correctly.",
+    "Running as root without --no-sandbox is not supported. See https://crbug.com/638180.",
+  ])(
+    "retries once without the sandbox and warns when the OS blocks it: %s",
+    async (message) => {
+      const fixture = createBrowserFixture({
+        launchImplementation: (browser, options) =>
+          options.chromiumSandbox
+            ? Promise.reject(new Error(message))
+            : Promise.resolve(browser),
+      });
+      const onWarning = vi.fn();
 
-    await expect(
-      runOverflowBrowserCheck(
-        {
-          origin: TARGET_ORIGIN,
-          pages: [{ displayPath: "/", requestedUrl: `${TARGET_ORIGIN}/` }],
-        },
+      const result = await runOverflowBrowserCheck(
+        { onWarning, origin: TARGET_ORIGIN, pages: ROOT_PAGE },
         fixture.dependencies
-      )
-    ).rejects.toMatchObject({
-      code: "OVERFLOW_BROWSER_UNAVAILABLE",
-      message: expect.stringContaining(
-        "--no-browser-sandbox or SHADSCAN_BROWSER_SANDBOX=0"
-      ),
-    });
-    expect(fixture.launch).toHaveBeenCalledTimes(3);
-  });
+      );
 
-  it("keeps the install hint for missing browsers", async () => {
+      expect(result.browser.name).toBe("chromium");
+      expect(
+        fixture.launch.mock.calls.map(([options]) => options)
+      ).toMatchObject([
+        { channel: undefined, chromiumSandbox: true },
+        { channel: undefined, chromiumSandbox: false },
+      ]);
+      expect(onWarning).toHaveBeenCalledOnce();
+      expect(onWarning).toHaveBeenCalledWith(
+        expect.stringContaining(
+          "--no-browser-sandbox or set SHADSCAN_BROWSER_SANDBOX=0"
+        )
+      );
+    }
+  );
+
+  it("does not fall back without the sandbox for unrelated launch failures", async () => {
     const fixture = createBrowserFixture({
       launchImplementation: () =>
         Promise.reject(new Error("Executable doesn't exist")),
     });
+    const onWarning = vi.fn();
 
     await expect(
       runOverflowBrowserCheck(
-        {
-          origin: TARGET_ORIGIN,
-          pages: [{ displayPath: "/", requestedUrl: `${TARGET_ORIGIN}/` }],
-        },
+        { onWarning, origin: TARGET_ORIGIN, pages: ROOT_PAGE },
         fixture.dependencies
       )
     ).rejects.toMatchObject({
       code: "OVERFLOW_BROWSER_UNAVAILABLE",
       message: expect.stringContaining("No supported Chromium browser"),
     });
+    expect(fixture.launch).toHaveBeenCalledTimes(3);
+    expect(
+      fixture.launch.mock.calls.every(
+        ([options]) => options.chromiumSandbox === true
+      )
+    ).toBe(true);
+    expect(onWarning).not.toHaveBeenCalled();
+  });
+
+  it("fails instead of falling back when the sandbox is required", async () => {
+    const fixture = createBrowserFixture({
+      launchImplementation: () =>
+        Promise.reject(new Error(SANDBOX_BLOCKED_ERROR)),
+    });
+    const onWarning = vi.fn();
+
+    await expect(
+      runOverflowBrowserCheck(
+        {
+          browserSandbox: "required",
+          onWarning,
+          origin: TARGET_ORIGIN,
+          pages: ROOT_PAGE,
+        },
+        fixture.dependencies
+      )
+    ).rejects.toMatchObject({
+      code: "OVERFLOW_BROWSER_UNAVAILABLE",
+      message: expect.stringContaining("SHADSCAN_BROWSER_SANDBOX=1 requires"),
+    });
+    expect(fixture.launch).toHaveBeenCalledTimes(3);
+    expect(
+      fixture.launch.mock.calls.every(
+        ([options]) => options.chromiumSandbox === true
+      )
+    ).toBe(true);
+    expect(onWarning).not.toHaveBeenCalled();
+  });
+
+  it("keeps the unsandboxed retry interruptible and closes a late browser", async () => {
+    let resolveRetry: (browser: Browser) => void = () => undefined;
+    let launchedBrowser: Browser | undefined;
+    const fixture = createBrowserFixture({
+      launchImplementation: (browser, options) => {
+        if (options.chromiumSandbox) {
+          return Promise.reject(new Error(SANDBOX_BLOCKED_ERROR));
+        }
+        launchedBrowser = browser;
+        return new Promise((resolve) => {
+          resolveRetry = resolve;
+        });
+      },
+    });
+    const abortController = new AbortController();
+
+    const check = runOverflowBrowserCheck(
+      {
+        origin: TARGET_ORIGIN,
+        pages: ROOT_PAGE,
+        signal: abortController.signal,
+      },
+      fixture.dependencies
+    );
+    await vi.waitFor(() => {
+      expect(fixture.launch).toHaveBeenCalledTimes(2);
+    });
+    abortController.abort();
+
+    await expect(check).rejects.toMatchObject({
+      code: "OVERFLOW_CHECK_FAILED",
+      message: "The horizontal overflow check was interrupted.",
+    });
+    expect(fixture.launch).toHaveBeenCalledTimes(2);
+
+    if (launchedBrowser) {
+      resolveRetry(launchedBrowser);
+    }
+    await vi.waitFor(() => {
+      expect(fixture.closeBrowser).toHaveBeenCalledOnce();
+    });
+    expect(fixture.newContext).not.toHaveBeenCalled();
   });
 
   it("stops waiting for a pending launch on abort and closes a late browser", async () => {
