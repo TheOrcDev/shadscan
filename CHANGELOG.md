@@ -118,11 +118,14 @@ stable releases published under `latest`.
 - `social-preview-present` only accepts App Router metadata when the
   `openGraph` or `twitter` object declares `images` itself, so an `images` key
   from a later, unrelated object no longer satisfies the check.
-- `public-app-seo-files-present` only treats app-wide indexing opt-outs (robots
-  files, the root layout or document, and shared Astro layouts) as making
-  robots and sitemap files optional, so a single `noindex` page no longer
-  disables the check. Robots modules that return `disallow: "/"` are now
-  recognized as opting out.
+- `public-app-seo-files-present` only treats app-wide indexing opt-outs as
+  making robots and sitemap files optional, so a single `noindex` page no
+  longer disables the check. App-wide opt-outs are a `noindex` in the root
+  layout or document or a shared Astro layout, an `X-Robots-Tag: noindex`
+  header in `next.config.*` or a middleware/proxy file, and a robots rule that
+  disallows `/` for every crawler. Robots modules that return
+  `disallow: "/"` are now recognized, while rules that block only one crawler
+  (such as GPTBot) no longer count as opting out.
 - `no-starter-copy` matches starter-template strings case-sensitively, so
   prose such as "create next app" no longer fails the check.
 

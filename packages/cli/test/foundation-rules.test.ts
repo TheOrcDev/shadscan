@@ -928,6 +928,22 @@ describe("foundation rules", () => {
       expect(
         (await runRule(fixture.rootDir, socialPreviewPresentRule)).status
       ).toBe("pass");
+
+      await fixture.write(
+        "app/layout.tsx",
+        'export const metadata = { openGraph: { images: ["/share.png"] } as const }; export default function Layout() { return <html />; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, socialPreviewPresentRule)).status
+      ).toBe("pass");
+
+      await fixture.write(
+        "app/layout.tsx",
+        'export const metadata = { twitter: { images: ["/share.png"] } satisfies Twitter }; export default function Layout() { return <html />; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, socialPreviewPresentRule)).status
+      ).toBe("pass");
     } finally {
       await fixture.cleanup();
     }

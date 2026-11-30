@@ -1,9 +1,13 @@
 import path from "node:path";
 import {
+  type Expression,
   forEachChild,
+  isAsExpression,
   isIdentifier,
   isObjectLiteralExpression,
+  isParenthesizedExpression,
   isPropertyAssignment,
+  isSatisfiesExpression,
   isStringLiteral,
   type Node,
   type ObjectLiteralExpression,
@@ -51,6 +55,21 @@ const hasOwnImageProperty = (object: ObjectLiteralExpression): boolean =>
       SOCIAL_IMAGE_KEYS.has(getStaticPropertyName(property.name) ?? "")
   );
 
+/** Unwraps `(…)`, `… as const`, and `… satisfies T` around an expression. */
+const unwrapTypeWrappers = (expression: Expression): Expression => {
+  let current = expression;
+
+  while (
+    isAsExpression(current) ||
+    isParenthesizedExpression(current) ||
+    isSatisfiesExpression(current)
+  ) {
+    current = current.expression;
+  }
+
+  return current;
+};
+
 /**
  * Finds an `openGraph` or `twitter` object literal that declares `images`
  * itself, so an `images` key from a later, unrelated object cannot pair with
@@ -71,11 +90,16 @@ const findNextSocialImageMetadataLine = (
       return;
     }
 
-    if (
+    const socialObject =
       isPropertyAssignment(node) &&
-      SOCIAL_METADATA_KEYS.has(getStaticPropertyName(node.name) ?? "") &&
-      isObjectLiteralExpression(node.initializer) &&
-      hasOwnImageProperty(node.initializer)
+      SOCIAL_METADATA_KEYS.has(getStaticPropertyName(node.name) ?? "")
+        ? unwrapTypeWrappers(node.initializer)
+        : null;
+
+    if (
+      socialObject &&
+      isObjectLiteralExpression(socialObject) &&
+      hasOwnImageProperty(socialObject)
     ) {
       line = getLineNumber(file, node);
       return;
