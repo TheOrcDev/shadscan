@@ -15,6 +15,7 @@ export default defineConfig({
   ],
   reporter: [["list"], ["html", { open: "never" }]],
   testDir: "./test/e2e",
+  testIgnore: "**/*.built.spec.ts",
   testMatch: "**/*.spec.ts",
   timeout: 45_000,
   use: {

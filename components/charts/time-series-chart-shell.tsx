@@ -647,7 +647,12 @@ const TimeSeriesChartCore = memo(function TimeSeriesChartCore({
       value={referenceAreaRegistration}
     >
       <ChartProvider value={contextValue}>
-        <svg aria-hidden="true" height={height} width={width}>
+        <svg
+          aria-hidden="true"
+          height={height}
+          style={{ display: "block", maxWidth: "100%" }}
+          width={width}
+        >
           <defs>
             {defsChildren}
             {useClipReveal ? (
