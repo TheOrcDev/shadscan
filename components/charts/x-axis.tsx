@@ -8,8 +8,9 @@ import { shortDateFmt } from "./chart-formatters";
 import { DEFAULT_Y_DOMAIN_TWEEN_MS } from "./chart-phase";
 import { LINE_LOADING_PULSE_EASE } from "./line-loading-timing";
 import {
-  AXIS_LABEL_JUSTIFY_CONTENT,
+  AXIS_LABEL_TRANSFORM,
   type AxisLabelJustify,
+  axisLabelBoxStyle,
   axisLabelJustify,
 } from "./x-axis-labels";
 
@@ -70,29 +71,20 @@ function XAxisLabel({
   }
 
   return (
-    <div
-      className="absolute"
+    <span
+      className={cn("absolute whitespace-nowrap text-chart-label text-xs")}
       style={{
-        left: x,
+        ...axisLabelBoxStyle(x, justify),
         bottom: 12,
-        width: 0,
-        display: "flex",
-        justifyContent: AXIS_LABEL_JUSTIFY_CONTENT[justify],
+        opacity,
+        transform: AXIS_LABEL_TRANSFORM[justify],
         transition: animatePosition
-          ? `left ${X_AXIS_POSITION_TWEEN_MS}ms cubic-bezier(${LINE_LOADING_PULSE_EASE.join(", ")})`
-          : undefined,
+          ? `left ${X_AXIS_POSITION_TWEEN_MS}ms cubic-bezier(${LINE_LOADING_PULSE_EASE.join(", ")}), right ${X_AXIS_POSITION_TWEEN_MS}ms cubic-bezier(${LINE_LOADING_PULSE_EASE.join(", ")}), opacity 0.4s ease-in-out`
+          : "opacity 0.4s ease-in-out",
       }}
     >
-      <span
-        className={cn("whitespace-nowrap text-chart-label text-xs")}
-        style={{
-          opacity,
-          transition: "opacity 0.4s ease-in-out",
-        }}
-      >
-        {label}
-      </span>
-    </div>
+      {label}
+    </span>
   );
 }
 

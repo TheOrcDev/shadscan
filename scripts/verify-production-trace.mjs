@@ -321,6 +321,8 @@ const toProjectPath = (tracePath, tracedFile) => {
 
   if (
     relativePath.startsWith(".next/") ||
+    relativePath.startsWith(".pnpm-store/") ||
+    relativePath.includes("/.pnpm-store/") ||
     relativePath.includes("/node_modules/") ||
     relativePath.startsWith("node_modules/")
   ) {

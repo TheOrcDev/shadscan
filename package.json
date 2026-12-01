@@ -78,6 +78,7 @@
     "ci:build-site": "next build",
     "ci:test-api": "vitest run test/shadscan-api",
     "ci:test-e2e": "playwright test",
+    "ci:test-e2e:built": "playwright test --config playwright.built.config.ts",
     "ci:test-web": "vitest run test/shadscan-web",
     "ci:typecheck": "next typegen && tsc --noEmit",
     "cli:build": "pnpm --filter ./packages/cli build",
