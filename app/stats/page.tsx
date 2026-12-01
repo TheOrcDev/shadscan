@@ -71,7 +71,7 @@ export default async function StatsPage() {
   ]);
 
   return (
-    <main className="mx-auto w-full max-w-4xl px-4 py-12 sm:px-6">
+    <main className="mx-auto w-full min-w-0 max-w-4xl px-4 py-12 sm:px-6">
       <header className="flex flex-col gap-3">
         <h1 className="font-heading font-semibold text-3xl tracking-tight">
           Stats
@@ -92,7 +92,7 @@ export default async function StatsPage() {
       {stats === null ? (
         <StatsUnavailable />
       ) : (
-        <div className="flex flex-col gap-12">
+        <div className="flex min-w-0 flex-col gap-12">
           <section className="flex flex-col gap-4">
             <h2 className="sr-only">Summary</h2>
             <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -135,7 +135,7 @@ export default async function StatsPage() {
             </dl>
           </section>
 
-          <section className="flex flex-col gap-4">
+          <section className="flex min-w-0 flex-col gap-4">
             <div className="flex flex-col gap-1">
               <h2 className="font-heading font-semibold text-xl tracking-tight">
                 Downloads per day
@@ -147,9 +147,7 @@ export default async function StatsPage() {
               </p>
             </div>
             {stats.daily.length > 0 ? (
-              <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-                <DailyDownloadsChart data={stats.daily} />
-              </div>
+              <DailyDownloadsChart data={stats.daily} />
             ) : (
               <StatsUnavailable />
             )}
