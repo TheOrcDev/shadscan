@@ -46,6 +46,7 @@ const SCANNER_TRACE_EXCLUDES = [
   "./packages/cli/tsconfig.json",
   "./packages/cli/tsup.config.ts",
   "./.pnpm-store/**/*",
+  "./.vercel/**/*",
   "./pnpm-lock.yaml",
   "./pnpm-workspace.yaml",
   "./playwright.built.config.ts",

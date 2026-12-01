@@ -319,17 +319,21 @@ const toProjectPath = (tracePath, tracedFile) => {
     return null;
   }
 
-  if (
-    relativePath.startsWith(".next/") ||
-    relativePath.startsWith(".pnpm-store/") ||
-    relativePath.includes("/.pnpm-store/") ||
-    relativePath.includes("/node_modules/") ||
-    relativePath.startsWith("node_modules/")
-  ) {
+  const posixPath = relativePath.split(path.sep).join("/");
+  const firstSegment = posixPath.split("/")[0] ?? posixPath;
+
+  if (posixPath.includes("/node_modules/") || firstSegment === "node_modules") {
     return null;
   }
 
-  return relativePath.split(path.sep).join("/");
+  // The CLI's dynamic filesystem access traces the whole checkout. Hidden
+  // install/cache trees (.next, .vercel, .pnpm-store) are not application
+  // source. `.shadscan-runtime` is the bundled scanner and must stay.
+  if (firstSegment.startsWith(".") && firstSegment !== ".shadscan-runtime") {
+    return null;
+  }
+
+  return posixPath;
 };
 
 const hostedScannerRuntime = await readFile(SHADSCAN_CLI_RUNTIME_PATH, "utf8");
