@@ -6,6 +6,8 @@ stable releases published under `latest`.
 
 ## Unreleased
 
+## 0.18.0 - 2026-12-01
+
 ### Added
 
 - [`--staged`](https://github.com/TheOrcDev/shadscan/issues/103) scans the
@@ -352,6 +354,10 @@ stable releases published under `latest`.
   [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5)
   (unbounded memory use validating oversized constrained collections,
   unpatched below 4.6.6).
+- Upgrade the `cross-spawn` dependency to `7.1.2`, past
+  [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m)
+  (command injection on Windows when spawning batch files, unpatched below
+  7.1.0).
 
 ## 0.17.1 - 2026-08-23
 

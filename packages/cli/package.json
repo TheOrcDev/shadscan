@@ -1,6 +1,6 @@
 {
   "name": "@shadscan/cli",
-  "version": "0.17.1",
+  "version": "0.18.0",
   "description": "Audit React shadcn apps for missing UI fundamentals.",
   "license": "MIT",
   "type": "module",
@@ -61,7 +61,7 @@
     "fix": "ultracite fix"
   },
   "dependencies": {
-    "cross-spawn": "7.0.6",
+    "cross-spawn": "7.1.2",
     "jsonc-parser": "3.3.1",
     "picocolors": "1.1.1",
     "playwright-core": "1.62.1",

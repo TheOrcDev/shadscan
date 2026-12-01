@@ -5,6 +5,7 @@ overrides:
   "@vercel/cli-config>zod": 4.6.6
   "@vercel/queue>minimatch": 11.0.1
   brace-expansion: 5.0.12
+  cross-spawn: 7.1.2
   js-yaml@<4.3.1: 4.3.1
   nanoid: 3.3.18
   next>postcss: 8.5.26
