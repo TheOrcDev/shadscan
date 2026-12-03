@@ -6,6 +6,13 @@ stable releases published under `latest`.
 
 ## Unreleased
 
+### Fixed
+
+- `field-errors-rendered` no longer treats a generic `errors.*` collection in
+  a server helper, or an HTML string, as a form that forgot its error UI.
+  That evidence counts only inside a function that renders JSX. Form-hook
+  flow is unchanged. Ruleset `2026.12.48`.
+
 ## 0.18.0 - 2026-12-01
 
 ### Added
