@@ -675,4 +675,52 @@ describe("form rules", () => {
       await fixture.cleanup();
     }
   });
+
+  it("does not let a module-level error collection borrow unrelated JSX", async () => {
+    const fixture = await createRuleFixture();
+
+    try {
+      await fixture.write(
+        "lib/export.tsx",
+        `const errors = [];
+        errors.push("Export failed");
+        export function Unrelated() {
+          return <div />;
+        }`
+      );
+      expect(
+        (await runRule(fixture.rootDir, fieldErrorsRenderedRule)).status
+      ).toBe("not-applicable");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  it("reports useActionState forms rendered without JSX", async () => {
+    const fixture = await createRuleFixture();
+
+    try {
+      await fixture.write(
+        "src/contact.tsx",
+        `import { createElement, useActionState } from "react";
+        export function Contact() {
+          const [state, action] = useActionState(save, null);
+          const invalid = state.errors.email;
+          return createElement(
+            "form",
+            { action },
+            createElement("input", {
+              name: "email",
+              "aria-invalid": Boolean(invalid),
+            })
+          );
+        }`
+      );
+      expect(
+        (await runRule(fixture.rootDir, fieldErrorsRenderedRule)).status
+      ).toBe("fail");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
 });
