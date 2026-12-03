@@ -623,4 +623,104 @@ describe("form rules", () => {
       await fixture.cleanup();
     }
   });
+
+  it("does not classify server error collection or HTML strings as form UI", async () => {
+    const fixture = await createRuleFixture();
+
+    try {
+      await fixture.write(
+        "lib/export.tsx",
+        `export function exportDocument() {
+          const errors = [];
+          errors.push("An image failed");
+          const html = '<form><input name="email" /></form>';
+          return { html, errors };
+        }
+        export function Unrelated() {
+          return <form><input required /></form>;
+        }`
+      );
+      expect(
+        (await runRule(fixture.rootDir, fieldErrorsRenderedRule)).status
+      ).toBe("not-applicable");
+
+      await fixture.write(
+        "src/contact.tsx",
+        `export function Contact() {
+          const errors = validate();
+          const invalid = errors.email;
+          return <form><input name="email" aria-invalid={Boolean(invalid)} /></form>;
+        }`
+      );
+      expect(
+        (await runRule(fixture.rootDir, fieldErrorsRenderedRule)).status
+      ).toBe("fail");
+
+      await fixture.write(
+        "src/contact.tsx",
+        `export function Contact() {
+          const errors = validate();
+          return (
+            <form>
+              <input name="email" />
+              {errors.email && <FieldError>{errors.email}</FieldError>}
+            </form>
+          );
+        }`
+      );
+      expect(
+        (await runRule(fixture.rootDir, fieldErrorsRenderedRule)).status
+      ).toBe("pass");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  it("does not let a module-level error collection borrow unrelated JSX", async () => {
+    const fixture = await createRuleFixture();
+
+    try {
+      await fixture.write(
+        "lib/export.tsx",
+        `const errors = [];
+        errors.push("Export failed");
+        export function Unrelated() {
+          return <div />;
+        }`
+      );
+      expect(
+        (await runRule(fixture.rootDir, fieldErrorsRenderedRule)).status
+      ).toBe("not-applicable");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  it("reports useActionState forms rendered without JSX", async () => {
+    const fixture = await createRuleFixture();
+
+    try {
+      await fixture.write(
+        "src/contact.tsx",
+        `import { createElement, useActionState } from "react";
+        export function Contact() {
+          const [state, action] = useActionState(save, null);
+          const invalid = state.errors.email;
+          return createElement(
+            "form",
+            { action },
+            createElement("input", {
+              name: "email",
+              "aria-invalid": Boolean(invalid),
+            })
+          );
+        }`
+      );
+      expect(
+        (await runRule(fixture.rootDir, fieldErrorsRenderedRule)).status
+      ).toBe("fail");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
 });
