@@ -17,6 +17,7 @@ import {
 import { getParsedSourceFile } from "../ast";
 import type { ProjectDiscovery } from "../discovery";
 import { getAstroMountedBindings } from "./astro-mounts";
+import { getLocalReExports, getReachableExport } from "./local-re-exports";
 import {
   getProjectModuleResolver,
   type ProjectModuleResolver,
@@ -62,6 +63,7 @@ interface ParsedProjectFile {
 }
 
 const MAX_LOCAL_IMPORT_DEPTH = 3;
+const ALL_EXPORTED_NAMES = new Set(["*", "default"]);
 const SCRIPT_FILE_PATTERN = /\.[cm]?[jt]sx?$/;
 const TOAST_NAME_PATTERN = /(?:sonner|toast)/i;
 const TOAST_RUNTIMES = [
@@ -208,7 +210,7 @@ const resolveLocalImport = (
 
 const isRuntimeImport = (
   reference: ImportReference,
-  referencedIdentifiers: Set<string>,
+  referencedIdentifiers: ReadonlySet<string>,
   project: ProjectDiscovery
 ): boolean => {
   const runtime = TOAST_RUNTIMES.find(
@@ -249,46 +251,117 @@ const isRuntimeImport = (
   return false;
 };
 
-const findRuntimeThroughLocalImports = (
+const REEXPORTED_RUNTIME_NAMES: Readonly<Record<string, readonly string[]>> = {
+  "@base-ui/react/toast": ["Toast"],
+  "@radix-ui/react-toast": ["Provider", "ToastProvider", "Viewport"],
+  "radix-ui": ["Toast"],
+  "react-hot-toast": ["Toaster"],
+  sonner: ["Toaster"],
+};
+
+const runtimeFromReExport = (
+  reexport: { line: number; moduleName: string; names: ReadonlySet<string> },
+  project: ProjectDiscovery,
+  filePath: string
+): ToastRuntimeEvidence | null => {
+  const runtime = TOAST_RUNTIMES.find(
+    (candidate) => candidate.moduleName === reexport.moduleName
+  );
+  const accepted = REEXPORTED_RUNTIME_NAMES[reexport.moduleName];
+
+  if (!(runtime && accepted && project.dependencies[runtime.dependencyName])) {
+    return null;
+  }
+
+  const selected = reexport.names.has("*")
+    ? true
+    : accepted.some((name) => reexport.names.has(name));
+
+  if (!selected) {
+    return null;
+  }
+
+  return {
+    filePath,
+    line: reexport.line,
+    moduleName: reexport.moduleName,
+  };
+};
+
+const runtimeThroughReExports = (
   currentFile: ParsedProjectFile,
   project: ProjectDiscovery,
   resolver: ProjectModuleResolver,
   filesByPath: Map<string, ParsedProjectFile>,
-  visitedFiles: Set<string>,
-  depth: number
+  visitedFiles: Map<string, number>,
+  depth: number,
+  wantedNames: ReadonlySet<string>,
+  currentPath: string
 ): ToastRuntimeEvidence | null => {
-  const currentPath = path.resolve(currentFile.file.path);
+  for (const reexport of getLocalReExports(
+    currentFile.sourceFile,
+    wantedNames
+  )) {
+    const localFile = resolveLocalImport(
+      reexport.moduleName,
+      currentPath,
+      project,
+      resolver,
+      filesByPath
+    );
 
-  if (visitedFiles.has(currentPath)) {
-    return null;
-  }
+    if (!localFile) {
+      const runtime = runtimeFromReExport(
+        reexport,
+        project,
+        currentFile.file.path
+      );
 
-  visitedFiles.add(currentPath);
-  const imports = getImportReferences(currentFile.sourceFile);
-  const referencedIdentifiers = getReferencedIdentifiers(
-    currentFile.sourceFile
-  );
+      if (runtime) {
+        return runtime;
+      }
 
-  for (const reference of imports) {
-    if (isRuntimeImport(reference, referencedIdentifiers, project)) {
-      return {
-        filePath: currentFile.file.path,
-        line: reference.line,
-        moduleName: reference.moduleName,
-      };
+      continue;
+    }
+
+    const runtime = findRuntimeThroughLocalImports(
+      localFile,
+      project,
+      resolver,
+      filesByPath,
+      visitedFiles,
+      depth + 1,
+      reexport.names
+    );
+
+    if (runtime) {
+      return runtime;
     }
   }
 
-  if (depth >= MAX_LOCAL_IMPORT_DEPTH) {
-    return null;
-  }
+  return null;
+};
 
+const runtimeThroughUsedImports = (
+  currentFile: ParsedProjectFile,
+  project: ProjectDiscovery,
+  resolver: ProjectModuleResolver,
+  filesByPath: Map<string, ParsedProjectFile>,
+  visitedFiles: Map<string, number>,
+  depth: number,
+  imports: ImportReference[],
+  visibleNames: ReadonlySet<string>
+): ToastRuntimeEvidence | null => {
   for (const reference of imports) {
-    const importIsUsed = reference.bindings.some((binding) =>
-      referencedIdentifiers.has(binding.localName)
-    );
+    const names = new Set<string>();
 
-    if (!importIsUsed) {
+    for (const binding of reference.bindings) {
+      if (visibleNames.has(binding.localName)) {
+        names.add(binding.importedName);
+      }
+    }
+
+    if (names.size === 0) {
       continue;
     }
 
@@ -310,7 +383,8 @@ const findRuntimeThroughLocalImports = (
       resolver,
       filesByPath,
       visitedFiles,
-      depth + 1
+      depth + 1,
+      names
     );
 
     if (runtime) {
@@ -319,6 +393,69 @@ const findRuntimeThroughLocalImports = (
   }
 
   return null;
+};
+
+const findRuntimeThroughLocalImports = (
+  currentFile: ParsedProjectFile,
+  project: ProjectDiscovery,
+  resolver: ProjectModuleResolver,
+  filesByPath: Map<string, ParsedProjectFile>,
+  visitedFiles: Map<string, number>,
+  depth: number,
+  wantedNames: ReadonlySet<string> = ALL_EXPORTED_NAMES
+): ToastRuntimeEvidence | null => {
+  const currentPath = path.resolve(currentFile.file.path);
+  const visitKey = `${currentPath}:${[...wantedNames].sort().join(",")}`;
+  const previousDepth = visitedFiles.get(visitKey);
+
+  if (previousDepth !== undefined && previousDepth <= depth) {
+    return null;
+  }
+
+  visitedFiles.set(visitKey, depth);
+  const imports = getImportReferences(currentFile.sourceFile);
+  const referencedIdentifiers = getReferencedIdentifiers(
+    currentFile.sourceFile
+  );
+  const surface = getReachableExport(currentFile.sourceFile, wantedNames);
+  const visibleNames = surface ? surface.names : referencedIdentifiers;
+
+  for (const reference of imports) {
+    if (isRuntimeImport(reference, visibleNames, project)) {
+      return {
+        filePath: currentFile.file.path,
+        line: reference.line,
+        moduleName: reference.moduleName,
+      };
+    }
+  }
+
+  if (depth >= MAX_LOCAL_IMPORT_DEPTH) {
+    return null;
+  }
+
+  return (
+    runtimeThroughReExports(
+      currentFile,
+      project,
+      resolver,
+      filesByPath,
+      visitedFiles,
+      depth,
+      wantedNames,
+      currentPath
+    ) ??
+    runtimeThroughUsedImports(
+      currentFile,
+      project,
+      resolver,
+      filesByPath,
+      visitedFiles,
+      depth,
+      imports,
+      visibleNames
+    )
+  );
 };
 
 interface LocalImportContext {
@@ -504,8 +641,9 @@ const analyzeToastFile = (
         project,
         resolver,
         filesByPath,
-        new Set<string>(),
-        1
+        new Map<string, number>(),
+        1,
+        new Set([binding.importedName])
       );
 
       if (runtime) {

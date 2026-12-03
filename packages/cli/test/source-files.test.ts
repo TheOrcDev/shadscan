@@ -161,4 +161,121 @@ describe("project source index", () => {
     expect(sourceFiles).toEqual([]);
     expect(matchedFiles).toEqual([]);
   });
+
+  it("follows imports and re-exports outside conventional roots", async () => {
+    const fixture = await createRuleFixture();
+    cleanupPaths.push(fixture.rootDir);
+    await fixture.write(
+      "components/consumer.tsx",
+      'import { Control } from "../shared/index"; import type {\n Id\n} from "../shared/types"; export const Consumer = () => <Control />;\n'
+    );
+    await fixture.write(
+      "shared/index.ts",
+      'export { Control } from "./control";\n'
+    );
+    await fixture.write(
+      "shared/control.tsx",
+      'import "./index"; export const Control = () => <button />;\n'
+    );
+    await fixture.write(
+      "shared/types.ts",
+      "export type Id = string; export const Secret = () => <button />;\n"
+    );
+    await fixture.write(
+      "shared/unreferenced.tsx",
+      "export const Unused = () => <button />;\n"
+    );
+
+    const project = await discoverProject(fixture.rootDir);
+    const relativePaths = (await getProjectSourceFiles(project)).map((file) =>
+      path.relative(fixture.rootDir, file.path)
+    );
+
+    expect(relativePaths).toEqual([
+      "components/consumer.tsx",
+      "shared/control.tsx",
+      "shared/index.ts",
+    ]);
+  });
+
+  it("follows a tsconfig paths alias to a shared module", async () => {
+    const fixture = await createRuleFixture();
+    cleanupPaths.push(fixture.rootDir);
+    await fixture.write(
+      "tsconfig.json",
+      `${JSON.stringify({
+        compilerOptions: {
+          baseUrl: ".",
+          paths: { "@shared/*": ["shared/*"] },
+        },
+      })}\n`
+    );
+    await fixture.write(
+      "components/consumer.tsx",
+      'import { Control } from "@shared/control"; export const Consumer = () => <Control />;\n'
+    );
+    await fixture.write(
+      "shared/control.tsx",
+      "export const Control = () => <button />;\n"
+    );
+
+    const project = await discoverProject(fixture.rootDir);
+
+    expect(
+      (await getProjectSourceFiles(project)).map((file) =>
+        path.relative(fixture.rootDir, file.path)
+      )
+    ).toEqual(["components/consumer.tsx", "shared/control.tsx"]);
+  });
+
+  it("does not follow an import outside the project or an ignored module", async () => {
+    const fixture = await createRuleFixture();
+    const outsideRoot = await mkdtemp(path.join(tmpdir(), "shadscan-outside-"));
+    cleanupPaths.push(fixture.rootDir, outsideRoot);
+    await writeFile(
+      path.join(outsideRoot, "secret.tsx"),
+      "export const Secret = () => <button />;\n"
+    );
+    await fixture.write(
+      "components/consumer.tsx",
+      `import { Secret } from ${JSON.stringify(path.join(outsideRoot, "secret"))}; import "../shared/control.test"; import "../shared/generated/control"; export const Consumer = () => <Secret />;\n`
+    );
+    await fixture.write(
+      "shared/control.test.tsx",
+      "export const Test = () => <button />;\n"
+    );
+    await fixture.write(
+      "shared/generated/control.tsx",
+      "export const Generated = () => <button />;\n"
+    );
+
+    const project = await discoverProject(fixture.rootDir);
+
+    expect(
+      (await getProjectSourceFiles(project)).map((file) =>
+        path.relative(fixture.rootDir, file.path)
+      )
+    ).toEqual(["components/consumer.tsx"]);
+  });
+
+  it("follows a relative .js specifier to the TypeScript source", async () => {
+    const fixture = await createRuleFixture();
+    cleanupPaths.push(fixture.rootDir);
+    await fixture.write(
+      "components/consumer.tsx",
+      'import { Control } from "../shared/control.js"; export const Consumer = () => <Control />;\n'
+    );
+    await fixture.write(
+      "shared/control.tsx",
+      "export const Control = () => <button />;\n"
+    );
+
+    const project = await discoverProject(fixture.rootDir);
+
+    expect(
+      (await getProjectSourceFiles(project)).map((file) =>
+        path.relative(fixture.rootDir, file.path)
+      )
+    ).toEqual(["components/consumer.tsx", "shared/control.tsx"]);
+  });
 });
