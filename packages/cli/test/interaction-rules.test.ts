@@ -778,4 +778,58 @@ describe("interaction rules", () => {
       await fixture.cleanup();
     }
   });
+
+  it("does not mount a star export shadowed by an explicit name or a sibling component", async () => {
+    const fixture = await createRuleFixture({
+      next: "16.2.6",
+      react: "19.2.4",
+    });
+    const commandMenu =
+      'import { CommandDialog, CommandInput, CommandEmpty, CommandItem } from "./command"; export function Menu() { return <CommandDialog><CommandInput /><CommandEmpty>Empty</CommandEmpty><CommandItem>Item</CommandItem></CommandDialog>; }';
+
+    try {
+      await fixture.write(
+        "app/layout.tsx",
+        "export default function Layout({ children }) { return <html><body>{children}</body></html>; }"
+      );
+      await fixture.write("shared/command-menu.tsx", commandMenu);
+      await fixture.write(
+        "shared/empty.tsx",
+        "export function Empty() { return null; } export default function DefaultEmpty() { return null; }"
+      );
+      await fixture.write(
+        "shared/index.ts",
+        'export * from "./command-menu"; export { Empty as Menu } from "./empty"; export { default } from "./empty";'
+      );
+      await fixture.write(
+        "app/team/layout.tsx",
+        'import { Menu } from "../../shared"; export default function Layout({ children }) { return <><Menu />{children}</>; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, commandMenuPresentRule)).status
+      ).toBe("fail");
+
+      await fixture.write(
+        "app/team/layout.tsx",
+        'import Menu from "../../shared"; export default function Layout({ children }) { return <><Menu />{children}</>; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, commandMenuPresentRule)).status
+      ).toBe("fail");
+
+      await fixture.write(
+        "shared/widgets.tsx",
+        'import { Menu } from "./command-menu"; export function Empty() { return null; } export function Unused() { return <Menu />; }'
+      );
+      await fixture.write(
+        "app/team/layout.tsx",
+        'import { Empty } from "../../shared/widgets"; export default function Layout({ children }) { return <><Empty />{children}</>; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, commandMenuPresentRule)).status
+      ).toBe("fail");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
 });

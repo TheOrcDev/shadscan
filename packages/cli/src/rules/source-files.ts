@@ -99,9 +99,10 @@ const IGNORED_DIRECTORY_NAMES = new Set([
 ]);
 const IGNORED_FILE_PATTERN =
   /(?:^|\/)routeTree\.gen\.ts$|\.(?:spec|test)\.(?:js|jsx|ts|tsx)$|\.stories\.(?:js|jsx|ts|tsx)$|\.generated\.(?:js|jsx|ts|tsx)$/;
-const TYPE_ONLY_SPECIFIER_PATTERN =
-  /(?:import|export)\s+type\b[^;\n]*?\bfrom\s*["']([^"']+)["']/g;
 const SCRIPT_FILE_PATTERN = /\.[cm]?[jt]sx?$/;
+const TYPE_ONLY_SPECIFIER_PATTERN =
+  /(?:import|export)\s+type\b[\s\S]*?\bfrom\s*["']([^"']+)["']/g;
+const JAVASCRIPT_SPECIFIER_PATTERN = /\.(?:js|jsx)$/;
 const NODE_MODULES_SEGMENT = `${path.sep}node_modules${path.sep}`;
 const MAX_PROJECT_FILES = SCAN_SOURCE_LIMITS.maxFiles;
 const MAX_SOURCE_FILE_BYTES = SCAN_SOURCE_LIMITS.maxFileBytes;
@@ -504,11 +505,32 @@ const resolveReachableSpecifier = async (
   }
 
   if (moduleName.startsWith(".")) {
-    return findCandidateFile(
-      path.resolve(path.dirname(containingFile), moduleName),
+    const basePath = path.resolve(path.dirname(containingFile), moduleName);
+    const exact = await findCandidateFile(
+      basePath,
       project.rootDir,
       canonicalRoot
     );
+
+    if (exact) {
+      return exact;
+    }
+
+    // `import "./control.js"` is the TypeScript source `control.tsx` when
+    // the compiled file is not on disk. Suffix search only appends, so retry
+    // the stem.
+    if (JAVASCRIPT_SPECIFIER_PATTERN.test(moduleName)) {
+      return findCandidateFile(
+        path.resolve(
+          path.dirname(containingFile),
+          moduleName.replace(JAVASCRIPT_SPECIFIER_PATTERN, "")
+        ),
+        project.rootDir,
+        canonicalRoot
+      );
+    }
+
+    return null;
   }
 
   if (moduleName.startsWith("@/")) {

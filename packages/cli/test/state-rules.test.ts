@@ -1050,4 +1050,88 @@ describe("state rules", () => {
       await fixture.cleanup();
     }
   });
+
+  it("follows a package re-export and only the selected local import", async () => {
+    const fixture = await createRuleFixture({
+      next: "16.2.6",
+      react: "19.2.4",
+      sonner: "2.0.0",
+    });
+
+    try {
+      await fixture.write(
+        "app/layout.tsx",
+        'import { Toaster } from "../shared"; export default function Layout() { return <html><body><Toaster /></body></html>; }'
+      );
+      await fixture.write(
+        "shared/index.ts",
+        'export { Toaster } from "sonner";'
+      );
+      expect(
+        (await runRule(fixture.rootDir, toastProviderMountedRule)).status
+      ).toBe("pass");
+
+      await fixture.write(
+        "shared/runtime.tsx",
+        'import { Toaster } from "sonner"; export function RealToast() { return <Toaster />; }'
+      );
+      await fixture.write(
+        "shared/empty.tsx",
+        "export function Empty() { return null; }"
+      );
+      await fixture.write(
+        "shared/index.ts",
+        'export { RealToast } from "./runtime"; export { Empty } from "./empty";'
+      );
+      await fixture.write(
+        "components/toaster.tsx",
+        'import { Empty } from "../shared"; export function Toaster() { return <Empty />; }'
+      );
+      await fixture.write(
+        "app/layout.tsx",
+        'import { Toaster } from "../components/toaster"; export default function Layout() { return <html><body><Toaster /></body></html>; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, toastProviderMountedRule)).status
+      ).toBe("fail");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  it("revisits a toast re-export reached again at a shallower depth", async () => {
+    const fixture = await createRuleFixture({
+      next: "16.2.6",
+      react: "19.2.4",
+      sonner: "2.0.0",
+    });
+
+    try {
+      await fixture.write(
+        "app/layout.tsx",
+        'import { Toaster } from "../barrel"; export default function Layout() { return <html><body><Toaster /></body></html>; }'
+      );
+      await fixture.write(
+        "barrel/index.ts",
+        'export * from "./long"; export * from "./shared";'
+      );
+      await fixture.write(
+        "barrel/long.ts",
+        'export { Toaster } from "./shared";'
+      );
+      await fixture.write(
+        "barrel/shared.tsx",
+        'export { Toaster } from "./runtime";'
+      );
+      await fixture.write(
+        "barrel/runtime.tsx",
+        'import { Toaster as Sonner } from "sonner"; export function Toaster() { return <Sonner />; }'
+      );
+      expect(
+        (await runRule(fixture.rootDir, toastProviderMountedRule)).status
+      ).toBe("pass");
+    } finally {
+      await fixture.cleanup();
+    }
+  });
 });
