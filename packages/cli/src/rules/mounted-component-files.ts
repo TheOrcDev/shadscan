@@ -6,12 +6,13 @@ import {
   isNamedImports,
   isNamespaceImport,
   isStringLiteral,
+  type Node,
   type SourceFile as TypeScriptSourceFile,
 } from "typescript";
 import { getParsedSourceFile, walkNodes } from "../ast";
 import { compareCodeUnits } from "../deterministic-order";
 import type { ProjectDiscovery } from "../discovery";
-import { getLocalReExports } from "./local-re-exports";
+import { getLocalReExports, getReachableExport } from "./local-re-exports";
 import {
   getProjectModuleResolver,
   type ProjectModuleResolver,
@@ -37,7 +38,7 @@ interface ParsedProjectFile {
 
 const SCRIPT_FILE_PATTERN = /\.[cm]?[jt]sx?$/;
 const LAYOUT_FILE_PATTERN = /(?:^|[/\\])layout\.[jt]sx?$/;
-const ALL_EXPORTS = new Set(["*"]);
+const ALL_EXPORTS = new Set(["*", "default"]);
 const NEXT_LAYOUT_EXPORTS = new Set(["default"]);
 const mountedFilesCache = new WeakMap<
   ProjectDiscovery,
@@ -102,10 +103,12 @@ const getImportReferences = (
   return references;
 };
 
-const getRenderedBindings = (sourceFile: TypeScriptSourceFile): Set<string> => {
-  const renderedBindings = new Set<string>();
-
-  walkNodes(sourceFile, (node) => {
+const collectRenderedBindings = (
+  sourceFile: TypeScriptSourceFile,
+  root: Node,
+  renderedBindings: Set<string>
+): void => {
+  walkNodes(root, (node) => {
     if (!(isJsxOpeningElement(node) || isJsxSelfClosingElement(node))) {
       return;
     }
@@ -116,6 +119,23 @@ const getRenderedBindings = (sourceFile: TypeScriptSourceFile): Set<string> => {
       renderedBindings.add(rootName);
     }
   });
+};
+
+const getRenderedBindings = (
+  sourceFile: TypeScriptSourceFile,
+  wantedNames: ReadonlySet<string>
+): Set<string> => {
+  const renderedBindings = new Set<string>();
+  const surface = getReachableExport(sourceFile, wantedNames);
+
+  if (!surface) {
+    collectRenderedBindings(sourceFile, sourceFile, renderedBindings);
+    return renderedBindings;
+  }
+
+  for (const node of surface.nodes) {
+    collectRenderedBindings(sourceFile, node, renderedBindings);
+  }
 
   return renderedBindings;
 };
@@ -251,7 +271,10 @@ const enqueueMountFollowers = (
     }
   }
 
-  const renderedBindings = getRenderedBindings(currentFile.sourceFile);
+  const renderedBindings = getRenderedBindings(
+    currentFile.sourceFile,
+    current.names
+  );
 
   for (const reference of getImportReferences(currentFile.sourceFile)) {
     const names = new Set<string>();

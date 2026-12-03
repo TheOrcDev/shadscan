@@ -167,7 +167,7 @@ describe("project source index", () => {
     cleanupPaths.push(fixture.rootDir);
     await fixture.write(
       "components/consumer.tsx",
-      'import { Control } from "../shared/index"; import type { Id } from "../shared/types"; export const Consumer = () => <Control />;\n'
+      'import { Control } from "../shared/index"; import type {\n Id\n} from "../shared/types"; export const Consumer = () => <Control />;\n'
     );
     await fixture.write(
       "shared/index.ts",
@@ -256,5 +256,26 @@ describe("project source index", () => {
         path.relative(fixture.rootDir, file.path)
       )
     ).toEqual(["components/consumer.tsx"]);
+  });
+
+  it("follows a relative .js specifier to the TypeScript source", async () => {
+    const fixture = await createRuleFixture();
+    cleanupPaths.push(fixture.rootDir);
+    await fixture.write(
+      "components/consumer.tsx",
+      'import { Control } from "../shared/control.js"; export const Consumer = () => <Control />;\n'
+    );
+    await fixture.write(
+      "shared/control.tsx",
+      "export const Control = () => <button />;\n"
+    );
+
+    const project = await discoverProject(fixture.rootDir);
+
+    expect(
+      (await getProjectSourceFiles(project)).map((file) =>
+        path.relative(fixture.rootDir, file.path)
+      )
+    ).toEqual(["components/consumer.tsx", "shared/control.tsx"]);
   });
 });
