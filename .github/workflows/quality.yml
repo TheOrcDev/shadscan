@@ -62,6 +62,8 @@ jobs:
         run: pnpm ci:build-site
       - name: Verify production traces
         run: pnpm verify:trace
+      - name: Test stats overflow against the built site
+        run: pnpm ci:test-e2e:built
 
   packed-cli:
     name: Packed CLI (${{ matrix.os }}, Node ${{ matrix.node }})

@@ -7,6 +7,12 @@ import { useChart, useChartStable } from "./chart-context";
 import { shortDateFmt } from "./chart-formatters";
 import { DEFAULT_Y_DOMAIN_TWEEN_MS } from "./chart-phase";
 import { LINE_LOADING_PULSE_EASE } from "./line-loading-timing";
+import {
+  AXIS_LABEL_TRANSFORM,
+  type AxisLabelJustify,
+  axisLabelBoxStyle,
+  axisLabelJustify,
+} from "./x-axis-labels";
 
 const X_AXIS_POSITION_TWEEN_MS = DEFAULT_Y_DOMAIN_TWEEN_MS;
 
@@ -33,6 +39,7 @@ interface XAxisLabelProps {
   crosshairX: number | null;
   hoveredLabel: string | null;
   isHovering: boolean;
+  justify: AxisLabelJustify;
   label: string;
   tickerHalfWidth: number;
   x: number;
@@ -44,6 +51,7 @@ function XAxisLabel({
   crosshairX,
   hoveredLabel,
   isHovering,
+  justify,
   tickerHalfWidth,
   animatePosition,
 }: XAxisLabelProps) {
@@ -63,29 +71,20 @@ function XAxisLabel({
   }
 
   return (
-    <div
-      className="absolute"
+    <span
+      className={cn("absolute whitespace-nowrap text-chart-label text-xs")}
       style={{
-        left: x,
+        ...axisLabelBoxStyle(x, justify),
         bottom: 12,
-        width: 0,
-        display: "flex",
-        justifyContent: "center",
+        opacity,
+        transform: AXIS_LABEL_TRANSFORM[justify],
         transition: animatePosition
-          ? `left ${X_AXIS_POSITION_TWEEN_MS}ms cubic-bezier(${LINE_LOADING_PULSE_EASE.join(", ")})`
-          : undefined,
+          ? `left ${X_AXIS_POSITION_TWEEN_MS}ms cubic-bezier(${LINE_LOADING_PULSE_EASE.join(", ")}), right ${X_AXIS_POSITION_TWEEN_MS}ms cubic-bezier(${LINE_LOADING_PULSE_EASE.join(", ")}), opacity 0.4s ease-in-out`
+          : "opacity 0.4s ease-in-out",
       }}
     >
-      <span
-        className={cn("whitespace-nowrap text-chart-label text-xs")}
-        style={{
-          opacity,
-          transition: "opacity 0.4s ease-in-out",
-        }}
-      >
-        {label}
-      </span>
-    </div>
+      {label}
+    </span>
   );
 }
 
@@ -647,12 +646,13 @@ const XAxisInner = memo(function XAxisInner({
 
   return createPortal(
     <div className="pointer-events-none absolute inset-0">
-      {labelsToShow.map((item) => (
+      {labelsToShow.map((item, index) => (
         <XAxisLabel
           animatePosition={xDomain == null}
           crosshairX={crosshairX}
           hoveredLabel={hoveredLabel}
           isHovering={isHovering}
+          justify={axisLabelJustify(index, labelsToShow.length)}
           key={`${item.date.getTime()}-${item.x}`}
           label={item.label}
           tickerHalfWidth={tickerHalfWidth}

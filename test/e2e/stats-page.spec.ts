@@ -1,14 +1,12 @@
 import { expect } from "@playwright/test";
 import { test } from "next/experimental/testmode/playwright.js";
+import {
+  CHART_OVERFLOW_VIEWPORTS,
+  measureDownloadsChartOverflow,
+} from "./stats-overflow";
 
 const RULESET_DETAIL_PATTERN = /^ruleset \d{4}\./;
 const UNAVAILABLE_PATTERN = /temporarily unavailable/i;
-
-const VIEWPORTS = [
-  { height: 820, label: "mobile", width: 320 },
-  { height: 900, label: "tablet", width: 768 },
-  { height: 900, label: "desktop", width: 1440 },
-] as const;
 
 const REGISTRY_PAYLOAD = {
   "dist-tags": { latest: "0.8.0" },
@@ -99,7 +97,7 @@ test("degrades to a message when npm is unavailable", async ({
   await expect(page.getByText("Audit interrupted")).toHaveCount(0);
 });
 
-for (const viewport of VIEWPORTS) {
+for (const viewport of CHART_OVERFLOW_VIEWPORTS) {
   test(`fits the ${viewport.label} viewport without horizontal overflow`, async ({
     next,
     page,
@@ -114,13 +112,18 @@ for (const viewport of VIEWPORTS) {
     await expect(
       page.getByRole("heading", { level: 1, name: "Stats" })
     ).toBeVisible();
+    await expect(page.locator("main svg").first()).toBeVisible();
+    await expect(page.locator(".text-chart-label").first()).toBeVisible();
 
-    const overflow = await page.evaluate(
-      () =>
-        document.documentElement.scrollWidth -
-        document.documentElement.clientWidth
+    const overflow = await page.evaluate(measureDownloadsChartOverflow);
+
+    expect(overflow.overflowing, JSON.stringify(overflow.overflowing)).toEqual(
+      []
     );
-
-    expect(overflow).toBeLessThanOrEqual(0);
+    expect(
+      overflow.clippedLabels,
+      JSON.stringify(overflow.clippedLabels)
+    ).toEqual([]);
+    expect(overflow.labels.at(-1)?.length ?? 0).toBeGreaterThan(0);
   });
 }

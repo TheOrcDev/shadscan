@@ -227,36 +227,39 @@ export function AreaChart({
 
   return (
     <div
-      className={cn("relative w-full", className)}
+      className={cn("relative w-full min-w-0 overflow-x-clip", className)}
+      data-slot="chart"
       ref={containerRef}
       style={{ aspectRatio, touchAction: "none", ...style }}
     >
-      <ParentSize debounceTime={10}>
-        {({ width, height }) => (
-          <ChartInner
-            animationDuration={animationDuration}
-            animationEasing={animationEasing}
-            chartStatus={status}
-            containerRef={containerRef}
-            data={data}
-            enterTransition={enterTransition}
-            height={height}
-            loadingLabel={loadingLabel}
-            margin={margin}
-            onPhaseChange={handlePhaseChange}
-            revealSignature={revealSignature}
-            tweenYDomainOnXDomainChange={tweenYDomainOnXDomainChange}
-            width={width}
-            xDataKey={xDataKey}
-            xDomain={xDomain}
-            xDomainSlotCount={xDomainSlotCount}
-            yDomainTween={yDomainTween}
-            yDomainTweenDuration={yDomainTweenDuration}
-          >
-            {children}
-          </ChartInner>
-        )}
-      </ParentSize>
+      <div className="absolute inset-0 min-h-0 min-w-0">
+        <ParentSize className="h-full min-w-0 w-full" debounceTime={10}>
+          {({ width, height }) => (
+            <ChartInner
+              animationDuration={animationDuration}
+              animationEasing={animationEasing}
+              chartStatus={status}
+              containerRef={containerRef}
+              data={data}
+              enterTransition={enterTransition}
+              height={height}
+              loadingLabel={loadingLabel}
+              margin={margin}
+              onPhaseChange={handlePhaseChange}
+              revealSignature={revealSignature}
+              tweenYDomainOnXDomainChange={tweenYDomainOnXDomainChange}
+              width={width}
+              xDataKey={xDataKey}
+              xDomain={xDomain}
+              xDomainSlotCount={xDomainSlotCount}
+              yDomainTween={yDomainTween}
+              yDomainTweenDuration={yDomainTweenDuration}
+            >
+              {children}
+            </ChartInner>
+          )}
+        </ParentSize>
+      </div>
       {showLoadingLabel ? (
         <ChartLoadingLabel
           exiting={chartPhase !== "loading"}
