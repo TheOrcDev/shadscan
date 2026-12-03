@@ -20,7 +20,7 @@ inputs:
       release this action revision was published with; pin an exact version
       for reproducible CI.
     required: false
-    default: 0.17.1
+    default: 0.18.0
   category:
     description: >-
       Run only one audit category (foundation, interaction, states,
