@@ -17,6 +17,7 @@ import {
 import { getParsedSourceFile } from "../ast";
 import type { ProjectDiscovery } from "../discovery";
 import { getAstroMountedBindings } from "./astro-mounts";
+import { getLocalReExports } from "./local-re-exports";
 import {
   getProjectModuleResolver,
   type ProjectModuleResolver,
@@ -62,6 +63,7 @@ interface ParsedProjectFile {
 }
 
 const MAX_LOCAL_IMPORT_DEPTH = 3;
+const ALL_EXPORTED_NAMES = new Set(["*"]);
 const SCRIPT_FILE_PATTERN = /\.[cm]?[jt]sx?$/;
 const TOAST_NAME_PATTERN = /(?:sonner|toast)/i;
 const TOAST_RUNTIMES = [
@@ -255,15 +257,17 @@ const findRuntimeThroughLocalImports = (
   resolver: ProjectModuleResolver,
   filesByPath: Map<string, ParsedProjectFile>,
   visitedFiles: Set<string>,
-  depth: number
+  depth: number,
+  wantedNames: ReadonlySet<string> = ALL_EXPORTED_NAMES
 ): ToastRuntimeEvidence | null => {
   const currentPath = path.resolve(currentFile.file.path);
+  const visitKey = `${currentPath}:${[...wantedNames].sort().join(",")}`;
 
-  if (visitedFiles.has(currentPath)) {
+  if (visitedFiles.has(visitKey)) {
     return null;
   }
 
-  visitedFiles.add(currentPath);
+  visitedFiles.add(visitKey);
   const imports = getImportReferences(currentFile.sourceFile);
   const referencedIdentifiers = getReferencedIdentifiers(
     currentFile.sourceFile
@@ -281,6 +285,37 @@ const findRuntimeThroughLocalImports = (
 
   if (depth >= MAX_LOCAL_IMPORT_DEPTH) {
     return null;
+  }
+
+  for (const reexport of getLocalReExports(
+    currentFile.sourceFile,
+    wantedNames
+  )) {
+    const localFile = resolveLocalImport(
+      reexport.moduleName,
+      currentPath,
+      project,
+      resolver,
+      filesByPath
+    );
+
+    if (!localFile) {
+      continue;
+    }
+
+    const runtime = findRuntimeThroughLocalImports(
+      localFile,
+      project,
+      resolver,
+      filesByPath,
+      visitedFiles,
+      depth + 1,
+      reexport.names
+    );
+
+    if (runtime) {
+      return runtime;
+    }
   }
 
   for (const reference of imports) {
@@ -505,7 +540,8 @@ const analyzeToastFile = (
         resolver,
         filesByPath,
         new Set<string>(),
-        1
+        1,
+        new Set([binding.importedName])
       );
 
       if (runtime) {

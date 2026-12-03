@@ -45,6 +45,19 @@ stable releases published under `latest`.
   `shadcn-config-present` change above. Reports carry the new ruleset
   version; scores change only for UI SDK apps without `components.json`.
 
+### Fixed
+
+- Source discovery follows repository-local imports and re-exports that sit
+  outside the conventional `app/`, `src/`, and `components/` globs, so a
+  shared UI package is part of the audit. Ignored files, paths outside the
+  project, and import cycles stay excluded. Type-only imports are not
+  followed.
+- Mounted-component and toast checks follow the selected value export through
+  a barrel. An unrelated barrel export, or a Next.js `metadata` re-export,
+  does not mark its module mounted. Nested App Router layouts count as mount
+  roots, because Next renders every layout in the ancestor chain. Ruleset
+  `2026.12.48`.
+
 ## 0.18.0 - 2026-12-01
 
 ### Added
