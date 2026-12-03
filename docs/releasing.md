@@ -157,7 +157,9 @@ to the `publish.yml` run that staged it.
 8. Bump every exact pin that advertises a version to the new one. These go
    stale silently because nothing else references them: the CI example and
    GitHub Action `version:` input in `README.md`, the Action input in
-   `app/docs/page.tsx`, and the Consumer Guidance line below.
+   `app/docs/page.tsx`, the `version` input default in `action.yml`, and the
+   Consumer Guidance line below. `pnpm docs:pins:check` fails until every pin
+   matches `packages/cli/package.json`.
 
 ## Consumer Guidance
 

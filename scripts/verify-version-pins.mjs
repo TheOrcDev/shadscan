@@ -38,6 +38,18 @@ const PIN_SOURCES = [
   {
     patterns: [
       {
+        // Captures any default, so a dist-tag such as `next` fails the check
+        // instead of silently not matching.
+        label: "GitHub Action version input default",
+        pattern:
+          /^ {2}version:\n(?: {4,}.*\n)*? {4}default:\s*["']?([^"'\s]+)/gm,
+      },
+    ],
+    path: "action.yml",
+  },
+  {
+    patterns: [
+      {
         label: "Consumer Guidance CI example",
         pattern: /@shadscan\/cli@(\d+\.\d+\.\d+)/g,
       },

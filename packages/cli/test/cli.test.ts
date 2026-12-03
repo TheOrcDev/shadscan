@@ -23,6 +23,7 @@ import {
 } from "../src/cli";
 import { normalizeCliFailure } from "../src/cli-error";
 import { ProjectDiscoveryError } from "../src/discovery";
+import { renderAgentPrompt } from "../src/index";
 import { resolveOutputFormat, wantsJsonOutput } from "../src/output-format";
 import { OverflowCheckError } from "../src/overflow-check/error";
 import { createRuleFixture } from "./rule-fixture";
@@ -271,6 +272,27 @@ describe("CLI contract", () => {
     expect(program.commands.map((command) => command.name())).toContain(
       "setup"
     );
+  });
+
+  it("renders the --prompt handoff from a --json report through the public API", async () => {
+    // The GitHub Action scans once with --json and renders the issue handoff
+    // from that report, so both paths must stay byte-identical.
+    const fixture = await createRuleFixture();
+    const previousCi = process.env.CI;
+    process.env.CI = "true";
+
+    try {
+      const report = JSON.parse(
+        await captureOutput(["--json", "--no-interactive"], fixture.rootDir)
+      ) as Parameters<typeof renderAgentPrompt>[0];
+
+      expect(renderAgentPrompt(report)).toBe(
+        await captureOutput(["--prompt", "--no-interactive"], fixture.rootDir)
+      );
+    } finally {
+      restoreEnvironment({ CI: previousCi });
+      await fixture.cleanup();
+    }
   });
 
   it("supports prompt and JSON output aliases", async () => {
