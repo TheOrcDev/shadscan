@@ -5,15 +5,17 @@ import path from "node:path";
 import type { AgentInput } from "@copybook/cli";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  agentEnv,
-  createCostTracker,
+  createResultTracker,
   finalResultText,
   HUB_CLAUDE_MODEL,
   HUB_ENV,
   hubClaudeArgs,
+  isStreamJson,
+  parseResultEvent,
   runProcess,
 } from "../../copybook/verify/agents";
 import {
+  REPO_SHIM_LOG,
   SHIM_SCRIPT,
   SHIMMED_EXECUTORS,
   shadscanShims,
@@ -86,6 +88,7 @@ describe("eval shim: @shadscan/cli calls", () => {
     ["yarn dlx @shadscan/cli --json", ["--json"]],
     ["bunx --bun @shadscan/cli --json", ["--json"]],
     ["bun x @shadscan/cli --json", ["--json"]],
+    ["pnpx @shadscan/cli@0.18.0 --json", ["--json"]],
     [
       "npx --yes @shadscan/cli --check-ui http://localhost:3000 --route /a",
       ["--check-ui", "http://localhost:3000", "--route", "/a"],
@@ -119,6 +122,9 @@ describe("eval shim: @shadscan/cli calls", () => {
     "bun add @shadscan/cli",
     "npx",
     "curl @shadscan/cli",
+    "corepack pnpm dlx @shadscan/cli --json",
+    "corepack yarn dlx @shadscan/cli --json",
+    "pnpx create-next-app",
   ])("refuses %s", (command) => {
     expect(parse(command)).toBeNull();
   });
@@ -270,8 +276,17 @@ describe("eval sandbox shims", () => {
   it("routes every package-manager executor through the shim", () => {
     const shims = shadscanShims();
     expect(Object.keys(shims).sort()).toEqual([...SHIMMED_EXECUTORS].sort());
+    expect(SHIMMED_EXECUTORS).toEqual(
+      expect.arrayContaining(["pnpx", "corepack"])
+    );
     for (const shim of Object.values(shims)) {
       expect(shim).toEqual({ script: expect.stringContaining(SHIM_SCRIPT) });
+      // Pinned in the script, so an agent's own export can't redirect it.
+      expect(shim).toEqual({
+        script: expect.stringContaining(
+          `SHADSCAN_EVAL_SHIM_LOG='${REPO_SHIM_LOG}'`
+        ),
+      });
     }
   });
 });
@@ -281,7 +296,7 @@ describe("hub Claude Code adapter: stream handling", () => {
     JSON.stringify({ result: "done", total_cost_usd: cost, type: "result" });
 
   it("reads the cost from the full stream, across chunk boundaries", () => {
-    const tracker = createCostTracker();
+    const tracker = createResultTracker();
     const stream = `${"x".repeat(5_000_000)}\n${result(0.42)}\n`;
     for (let index = 0; index < stream.length; index += 4096) {
       tracker.push(stream.slice(index, index + 4096));
@@ -290,9 +305,36 @@ describe("hub Claude Code adapter: stream handling", () => {
   });
 
   it("reads a final result event without a trailing newline", () => {
-    const tracker = createCostTracker();
+    const tracker = createResultTracker();
     tracker.push(`${result(0.1)}\n${result(0.25)}`);
     expect(tracker.cost()).toBe(0.25);
+  });
+
+  it("ignores non-result events and costs that aren't finite and >= 0", () => {
+    expect(parseResultEvent('{"type":"assistant","total_cost_usd":1}')).toBe(
+      undefined
+    );
+    expect(
+      parseResultEvent('{"type":"result","total_cost_usd":-1,"result":"x"}')
+    ).toEqual({ result: "x" });
+    expect(
+      parseResultEvent('{"type":"result","total_cost_usd":"0.1"}')
+    ).toEqual({});
+    expect(parseResultEvent('{"type":"result"')).toBe(undefined);
+    const tracker = createResultTracker();
+    tracker.push(`${result(0.3)}\n{"type":"result","total_cost_usd":null}\n`);
+    expect(tracker.cost()).toBe(0.3);
+  });
+
+  it("keeps the last result line for a transcript past the cap", () => {
+    const tracker = createResultTracker();
+    tracker.push(`${result(0.1)}\n${"y".repeat(10)}\n${result(0.2)}`);
+    expect(tracker.resultLine()).toBe(result(0.2));
+  });
+
+  it("tells the hub agent's stream-json transcript from command output", () => {
+    expect(isStreamJson(`{"type":"system"}\n${result(0.1)}`)).toBe(true);
+    expect(isStreamJson("$ npx --yes @shadscan/cli --json\n{}")).toBe(false);
   });
 
   it("reads the agent's final answer from a stream-json transcript", () => {
@@ -347,26 +389,6 @@ describe("hub Claude Code adapter", () => {
     expect(HUB_ENV).toEqual(["CLAUDE_CONFIG_DIR", "ANTHROPIC_BASE_URL"]);
   });
 
-  it("removes credential-like variables from the agent's environment", () => {
-    expect(
-      agentEnv({
-        ANTHROPIC_API_KEY: "x",
-        ANTHROPIC_AUTH_TOKEN: "x",
-        ANTHROPIC_BASE_URL: "http://127.0.0.1:8317",
-        CLAUDE_CODE_OAUTH_TOKEN: "x",
-        CLAUDE_CONFIG_DIR: "/tmp/config",
-        HOME: "/home/eval",
-        npm_config__authToken: "x",
-        PATH: "/usr/bin",
-      })
-    ).toEqual({
-      ANTHROPIC_BASE_URL: "http://127.0.0.1:8317",
-      CLAUDE_CONFIG_DIR: "/tmp/config",
-      HOME: "/home/eval",
-      PATH: "/usr/bin",
-    });
-  });
-
   it("runs Claude Code bare on Opus 5.5 with only the hub settings", () => {
     const args = hubClaudeArgs(input, "/tmp/config");
     expect(HUB_CLAUDE_MODEL).toBe("claude-opus-5-5");
@@ -381,6 +403,14 @@ describe("hub Claude Code adapter", () => {
       const index = args.indexOf(flag[0] ?? "");
       expect(args.slice(index, index + 2)).toEqual(flag);
     }
+    const uncapped = hubClaudeArgs(
+      { ...input, maxCostUsd: undefined },
+      "/tmp/config"
+    );
+    expect(uncapped.slice(uncapped.indexOf("--max-budget-usd"))).toEqual([
+      "--max-budget-usd",
+      "2",
+    ]);
     expect(args).toEqual(
       expect.arrayContaining([
         "--verbose",

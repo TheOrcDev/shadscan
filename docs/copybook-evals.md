@@ -19,14 +19,16 @@ pull request, use its branch head (here `HEAD` of your PR branch); use
 `origin/main` only to evaluate `main`.
 
 ```bash
-git worktree add --detach ../shadscan-eval-<topic> HEAD
-cd ../shadscan-eval-<topic>
+git worktree add --detach ../shadscan-eval HEAD
+cd ../shadscan-eval
 pnpm install --frozen-lockfile
 pnpm copybook:eval
 ```
 
-`pnpm copybook:eval` builds the CLI first (`precopybook:eval` runs
-`pnpm cli:build`), then runs:
+`pnpm copybook:eval` first runs the containment preflight
+(`node copybook/verify/containment.mjs`), which exits 1 before any agent
+runs unless you are in a linked git worktree, not on macOS, and not in CI
+(`CI` or `GITHUB_ACTIONS` set). It then builds the CLI and runs:
 
 ```bash
 copybook eval --unsafe-local --engine copybook --agent literal hub-claude-code \
@@ -41,7 +43,9 @@ Useful additions (Copybook 0.6.1 flags):
 - `--force`: re-run prompts the history says are unchanged.
 - `--json`: print the report as JSON.
 
-Remove the worktree when you are done.
+Remove the worktree when you are done (`git worktree remove ../shadscan-eval`
+from the original checkout). Pick another directory name if
+`../shadscan-eval` already exists.
 
 ## The disposable-worktree rule
 
@@ -50,21 +54,29 @@ prompts bypassed and full network access. `--unsafe-local` acknowledges that
 (decision D1). To keep the blast radius small:
 
 - Each trial copies a template from `copybook/evals/templates/` into a fresh
-  temp directory and runs the agent there, never in the repository.
-- The hub agent refuses to start in the main checkout, on macOS, in GitHub
-  Actions, without `CLAUDE_CONFIG_DIR` (or its `settings.json`), or without
-  `claude` on `PATH`. The eval is skipped, and the line
-  `hub-claude-code skipped: <reason>` on stderr says why; Copybook's own
-  summary line always reads "isn't installed".
-- Package-manager shims block installs (see below).
+  temp directory and starts the agent there, outside the repository. That
+  is only a starting directory: the agent is not confined to it and can
+  read or write anywhere your user can.
+- `pnpm copybook:eval` refuses to start (exit 1) in the main checkout, on
+  macOS, or in CI. Both agents also check the same rules
+  (`copybook/verify/containment.mjs`) before every run, so a direct
+  `copybook eval --unsafe-local` skips them there too.
+- The hub agent also skips without `CLAUDE_CONFIG_DIR` (or its
+  `settings.json`), or without `claude` on `PATH`. The line
+  `<agent> skipped: <reason>` on stderr says why; Copybook's own summary
+  line always reads "isn't installed".
+- Package-manager shims block installs (see below), within limits.
 
 ## Agents
 
 Defined in `copybook/verify/agents.ts`:
 
-- `literal`: Copybook's free, deterministic baseline. It runs the prompt's
-  embedded commands in order, without an LLM. If the literal steps fail, no
-  agent will pass.
+- `literal` (`strictLiteral()`): the free, deterministic baseline. It runs
+  the prompt's embedded commands in order with `bash -eo pipefail -c`,
+  without an LLM, like Copybook's `literal()`. If the literal steps fail, no
+  agent will pass. It replaces Copybook's version because that one runs
+  through Copybook's exec helper, which always merges the host's
+  `npm_config_*`, `PIP_*`, and `UV_*` variables back in.
 - `hub-claude-code` (`hubClaudeCode()`): Claude Code on **Opus 5.5**
   (`claude-opus-5-5`, decision D3), never Sonnet. It runs
   `claude -p <prompt> --output-format stream-json --verbose
@@ -76,22 +88,34 @@ Copybook's built-in `claudeCode()` adapter cannot reach the hub: it drops
 
 ### Hub authentication, and how secrets stay out
 
-- The adapter's environment allowlist is `CLAUDE_CONFIG_DIR` and
-  `ANTHROPIC_BASE_URL` only, on top of Copybook's base environment (`HOME`,
-  `LANG`, `PATH`, `TERM`, `TMPDIR`, `USER`, and `npm_config_*`). Any variable
-  whose name looks like a credential (`API_KEY`, `AUTH`, `TOKEN`, `SECRET`,
-  `PASSWORD`, `CREDENTIAL`, `COOKIE`) is removed before the agent starts,
-  including `ANTHROPIC_API_KEY`.
+- Every process the harness starts gets one strict allowlist
+  (`strictEnv` in `copybook/verify/sandbox.ts`): `HOME`, `LANG`, `PATH`,
+  `TERM`, `TMPDIR`, and `USER`, and nothing else. That covers both agents,
+  the template setup, the shims and the CLI they run, the hub agent's
+  `version()` check, and the assertion helpers (`changedFiles`,
+  `auditSandbox`). Copybook's own base environment would also pass every
+  `npm_config_*`, `PIP_*`, and `UV_*` variable (registry tokens, URLs with
+  credentials, `.npmrc` paths); the allowlist drops them.
+- Only the hub agent adds `CLAUDE_CONFIG_DIR` (pointed at the throwaway
+  directory below) and `ANTHROPIC_BASE_URL`. `ANTHROPIC_API_KEY` and every
+  other key never reach it. Extra variables from a spec's `env` or a fixture
+  are dropped too, unless the agent declares them in its `env` list.
+- Copybook's built-in `succeeds()` assertion runs through Copybook's exec
+  helper and so gets the host's `npm_config_*`, `PIP_*`, and `UV_*`
+  variables. Use `assertThat` with the helpers in `sandbox.ts`
+  (`execStrict`) instead.
 - `--bare` keeps the hub profile's `CLAUDE.md`, hooks, plugins, and MCP
   servers out of the agent under test. `--settings` gives back only the hub
   settings: the base URL and the `apiKeyHelper`, which Claude Code runs
   itself. The adapter never reads the key, and the eval config holds none.
-- Each trial copies the hub profile's `settings.json` into a throwaway
-  config directory inside the trial's sandbox and points `CLAUDE_CONFIG_DIR`
-  there. Claude Code writes session state into its config directory
+- Each trial copies the hub profile's `settings.json` (mode `0600`) into a
+  throwaway config directory inside the trial's sandbox and points
+  `CLAUDE_CONFIG_DIR` there. Claude Code writes session state into its config directory
   (`.claude.json`, `sessions/`, `backups/`, spilled tool results); this keeps
   all of it out of the real hub profile, and the agent never sees the
-  profile's path. The directory is deleted when the trial ends.
+  profile's path. The directory is deleted when the trial ends, including
+  synchronously when the eval is interrupted (`SIGINT`, `SIGTERM`, `SIGHUP`),
+  which also kills the agent's whole process group.
 - Both `--bare --settings` against the real profile and the throwaway
   directory authenticate through the hub (`apiKeySource: "apiKeyHelper"` in
   the stream's `init` event). The adapter uses both together.
@@ -113,8 +137,8 @@ to the repository, CI, an env file, or the eval config.
   projects. Before the agent starts, each trial renames them to
   `package.json` and `git init`s the sandbox with one commit, so
   `git status` shows exactly what the agent changed.
-- **Shims**: `npx`, `pnpm`, `yarn`, `bunx`, `npm`, and `bun` all go through
-  `shims/shadscan.mjs`:
+- **Shims**: `npx`, `pnpm`, `pnpx`, `yarn`, `bunx`, `npm`, `bun`, and
+  `corepack` all go through `shims/shadscan.mjs`:
   - A call that names `@shadscan/cli` (any version, and every spelling the
     site and CLI use, such as `npx --yes`, `pnpm dlx`,
     `yarn dlx [--quiet] --package @shadscan/cli shadscan`, and `bunx`) runs
@@ -123,21 +147,35 @@ to the repository, CI, an env file, or the eval config.
   - `--check-ui` prints a passing report for the requested URL and routes,
     built from `shims/check-ui-report.json` in the CLI's report schema. No
     Chromium starts.
-  - Anything else exits 1 and is recorded. No network installs.
+  - `--check-ui` and its `--route` values are validated exactly as the CLI
+    validates them (a port of `resolveOverflowCheckTarget`, with a parity
+    test), so a command the real CLI would refuse fails here too.
+  - Every `corepack` call, and anything else, exits 1 and is recorded.
 - Copybook records every shimmed call. The shim also appends one JSON line
   per call to the sandbox's `shims/shadscan-calls.jsonl` (assertions read
   it) and to `.copybook/eval-shim-calls.jsonl`, which keeps the record after
-  the sandbox is gone.
+  the sandbox is gone. The shim scripts set both log paths themselves, so a
+  value the agent exports can't redirect them.
 
-The agent itself still has network access; the shims only stop package
-installs and downloads through those executors.
+**The shims are a `PATH` guardrail, not a sandbox.** They only catch
+launchers found through `PATH`. An agent that calls a launcher by absolute
+path, resets `PATH`, uses a launcher that isn't shimmed, or fetches over the
+network directly (it has full network access) gets around them. The shim
+logs and assertions show what went through the shims; they can't prove
+nothing else ran.
 
 ## Budgets
 
 - Real evals use `EVAL_DEFAULTS` from `copybook/verify/agents.ts`:
   `trials: 3`, `passRate: 0.67`, `maxCostUsd: 2` per trial (passed to
   Claude Code as `--max-budget-usd`), and a 15-minute timeout.
+- `--max-budget-usd` is always passed: the spec's `maxCostUsd`, or
+  `EVAL_DEFAULTS.maxCostUsd` when a spec leaves it out.
 - Each run stops starting trials after `--budget-usd 10`.
+- A hub trial that reports no cost (it timed out, crashed, or never emitted
+  a `result` event) is charged its full per-trial cap, so it still counts
+  against `--budget-usd`; its transcript says so. A cost that isn't a
+  finite number >= 0 is ignored.
 - Claude Code computes `total_cost_usd` from token usage, so hub runs report
   a cost even though the hub bills no one per call. Treat it as a cap on
   work, not an invoice.
@@ -148,7 +186,8 @@ installs and downloads through those executors.
 
 - `.copybook/results/eval.json`: the last run's report.
 - `.copybook/results/evals/<prompt id>/<agent>-<trial>.log`: each trial's
-  transcript (Claude Code's `stream-json` output).
+  transcript (Claude Code's `stream-json` output, capped at 4 MiB; the final
+  `result` event is appended if the cap cut it off).
 - `.copybook/eval-history/<prompt id>.jsonl`: one line per prompt and agent
   per run. An unchanged prompt and agent version is reported as `cached`
   unless you pass `--force`.
@@ -170,6 +209,6 @@ Add a `*.verify.ts` file under `copybook/verify/` (the config's `verify`
 glob) that exports `defineEval(prompt, { ... })` with `agents: evalAgents()`,
 `shims: shadscanShims()`, a `sandbox.template` from `TEMPLATES`, and
 `EVAL_DEFAULTS`. Assertions can use Copybook's `ran`, `notRan`, `ranInOrder`,
-`fileContains`, `succeeds`, and `assertThat`, plus `readShimRecords` and
-`changedFiles` from `copybook/verify/sandbox.ts`. Slice 8 adds the audit
-prompt eval and slice 9 the CLI handoff eval.
+`fileContains`, and `assertThat`, plus `readShimRecords`, `auditSandbox`,
+`execStrict`, and `changedFiles` from `copybook/verify/sandbox.ts`. Slice 8
+adds the audit prompt eval and slice 9 the CLI handoff eval.

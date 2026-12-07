@@ -109,7 +109,7 @@
     "lint": "oxlint",
     "postbuild": "pnpm verify:trace",
     "prebuild": "pnpm cli:build && pnpm docs:check",
-    "precopybook:eval": "pnpm cli:build",
+    "precopybook:eval": "node copybook/verify/containment.mjs && pnpm cli:build",
     "predev": "pnpm cli:build",
     "pretest:api": "pnpm cli:build",
     "pretest:e2e": "pnpm cli:build",

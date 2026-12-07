@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Eval shim for package-manager executors (npx, pnpm, yarn, bunx, npm, bun).
+// Eval shim for package-manager launchers (npx, pnpm, pnpx, yarn, bunx, npm,
+// bun, corepack).
 // Copybook installs a tiny shell script per binary in each eval sandbox that
 // runs this file with the binary's name and arguments (see
 // copybook/verify/sandbox.ts). It never installs anything:
@@ -8,7 +9,8 @@
 //   (packages/cli/dist/cli.js) with the same CLI arguments.
 // - `--check-ui` prints a canned report built from check-ui-report.json and
 //   never launches Chromium.
-// - Anything else is refused with a non-zero exit.
+// - Anything else, including every corepack call, is refused with a
+//   non-zero exit.
 //
 // Every call is appended as one JSON line to the sandbox's shim log and to
 // .copybook/eval-shim-calls.jsonl (gitignored), so a run can show which CLI
@@ -25,7 +27,8 @@ const REPO_ROOT = path.resolve(SHIM_DIR, "../../..");
 const BUILT_CLI = path.join(REPO_ROOT, "packages/cli/dist/cli.js");
 const CLI_PACKAGE_JSON = path.join(REPO_ROOT, "packages/cli/package.json");
 const CHECK_UI_FIXTURE = path.join(SHIM_DIR, "check-ui-report.json");
-// Tests point this elsewhere so they don't write into the repository.
+// The sandbox shim script pins this to the repository log, so an agent can't
+// redirect it; tests point it elsewhere so they don't write into the repo.
 const REPO_LOG =
   process.env.SHADSCAN_EVAL_SHIM_LOG ??
   path.join(REPO_ROOT, ".copybook/eval-shim-calls.jsonl");
@@ -46,13 +49,15 @@ const C1_CONTROL_MAX = 0x9f;
 const EXIT_REFUSED = 1;
 const EXIT_USAGE = 2;
 
-// The subcommand each executor needs before the package, if any.
+// The subcommand each launcher needs before the package, if any. `pnpx` is
+// `pnpm dlx`. Launchers not listed here (such as corepack) are refused.
 const SUBCOMMANDS = {
   bun: ["x"],
   bunx: [],
   npm: ["exec", "x"],
   npx: [],
   pnpm: ["dlx"],
+  pnpx: [],
   yarn: ["dlx"],
 };
 

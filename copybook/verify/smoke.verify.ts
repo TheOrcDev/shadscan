@@ -1,6 +1,11 @@
 import { type AssertResult, assertThat, defineEval, ran } from "@copybook/cli";
 import { evalSmoke } from "../definitions/eval-smoke";
-import { EVAL_DEFAULTS, evalAgents, finalResultText } from "./agents";
+import {
+  EVAL_DEFAULTS,
+  evalAgents,
+  finalResultText,
+  isStreamJson,
+} from "./agents";
 import {
   type AuditSummary,
   auditSandbox,
@@ -102,10 +107,18 @@ const smoke = defineEval(evalSmoke, {
           passed: false,
         };
       }
-      const answer = finalResultText(context.agent.transcript);
+      const { transcript } = context.agent;
       // The literal baseline has no answer; check the JSON it printed.
+      if (!isStreamJson(transcript)) {
+        return checkPrintedReport(transcript, truth);
+      }
+      const answer = finalResultText(transcript);
       return answer === undefined
-        ? checkPrintedReport(context.agent.transcript, truth)
+        ? {
+            message:
+              "the hub agent's transcript has no result event (it timed out, crashed, or was cut off)",
+            passed: false,
+          }
         : checkAnswer(answer, truth);
     }),
   ],

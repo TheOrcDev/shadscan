@@ -65,7 +65,7 @@ surfaces.
 | Release automation | `.github/workflows`, `packages/cli/scripts` | `docs/releasing.md` |
 | Commands and agent prompts shown to people | `lib/copybook` (`cli.ts`, `docs.ts`, `prompts/audit.ts`, `prompts/pre-commit.ts`), `copybook.config.ts` | `copybook/snapshots`, `test/shadscan-web/copybook-cli-flags.test.ts`, `test/shadscan-web/copybook-*-surface.test.tsx`, `test/shadscan-web/agent-prompt.test.ts`, `PLAN-copybook.md` |
 | CLI agent handoff snapshot | `packages/cli/src/render-agent-prompt.ts`, `copybook/definitions/cli-handoff.ts`, `packages/cli/test/fixtures/prompt-report.ts` | `copybook/snapshots/shadscan.cli.handoff*.md`, `packages/cli/test/render-agent-prompt.test.ts`, `test/shadscan-web/copybook-cli-handoff.test.ts` |
-| Agent prompt evals (Warchief only, never CI) | `copybook/verify` (`agents.ts`, `sandbox.ts`, `shims/`, `*.verify.ts`), `copybook/evals/templates`, `copybook/definitions/eval-smoke.ts` | `test/shadscan-web/copybook-eval-harness.test.ts`, `docs/copybook-evals.md` |
+| Agent prompt evals (Warchief only, never CI) | `copybook/verify` (`agents.ts`, `sandbox.ts`, `containment.mjs`, `shims/`, `*.verify.ts`), `copybook/evals/templates`, `copybook/definitions/eval-smoke.ts` | `test/shadscan-web/copybook-eval-harness.test.ts`, `test/shadscan-web/copybook-eval-sandbox.test.ts`, `docs/copybook-evals.md` |
 
 The repository root is a private Next.js application. Only
 `packages/cli` is published to npm.

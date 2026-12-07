@@ -1,22 +1,20 @@
-import { execFileSync, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
-import { copyFile, mkdtemp, rm } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { existsSync, rmSync } from "node:fs";
+import { chmod, copyFile, mkdtemp, rm } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
-import {
-  type AgentAdapter,
-  type AgentInput,
-  type AgentRun,
-  literal,
-} from "@copybook/cli";
-import { prepareTemplate, processEnv, REPO_ROOT } from "./sandbox";
+import type { AgentAdapter, AgentInput, AgentRun } from "@copybook/cli";
+import { collectCommands } from "@copybook/core";
+import { containmentProblem } from "./containment.mjs";
+import { prepareTemplate, processEnv, REPO_ROOT, strictEnv } from "./sandbox";
 
 // Coding agents for Copybook-engine evals on Warchief. The agent under test
 // is Claude Code on Opus 5.5 (decision D3), reached through the Claude Hub:
 // the inherited CLAUDE_CONFIG_DIR profile's settings.json sets the hub's
 // ANTHROPIC_BASE_URL and an apiKeyHelper. Each trial runs `claude --bare
 // --settings <copy of that settings.json>` with CLAUDE_CONFIG_DIR pointed at a
-// throwaway dir holding only that copy. No API key is ever read, passed, or
+// throwaway dir holding only that copy. Every process gets only the strict
+// allowlist in sandbox.ts (strictEnv); no API key is ever read, passed, or
 // stored here. Never imported by product code. See docs/copybook-evals.md.
 
 /** The model the agent under test always runs on (decision D3). */
@@ -24,18 +22,10 @@ const HUB_CLAUDE_MODEL = "claude-opus-5-5";
 const HUB_CLAUDE_NAME = "hub-claude-code";
 
 /**
- * The only variables the hub adapter passes through, on top of Copybook's
- * base environment (HOME, LANG, PATH, TERM, TMPDIR, USER).
+ * The only variables the hub adapter adds to the base allowlist (HOME, LANG,
+ * PATH, TERM, TMPDIR, USER). Copybook reads `env` to pass them through.
  */
 const HUB_ENV = ["CLAUDE_CONFIG_DIR", "ANTHROPIC_BASE_URL"] as const;
-
-/**
- * Names that may hold a credential. They are removed from the agent's
- * environment even if a fixture, a spec, or Copybook's npm_config_*
- * passthrough adds one.
- */
-const CREDENTIAL_NAME =
-  /api_?key|auth|token|secret|password|credential|cookie/i;
 
 /** Defaults for real evals (slices 8 and 9); the smoke eval overrides trials. */
 const EVAL_DEFAULTS = {
@@ -47,78 +37,76 @@ const EVAL_DEFAULTS = {
 
 const MAX_TRANSCRIPT_BYTES = 4 * 1024 * 1024;
 const KILL_GRACE_MS = 5000;
+const SETTINGS_FILE = "settings.json";
+const PRIVATE_FILE_MODE = 0o600;
 
-const onPath = (bin: string): boolean =>
-  (process.env.PATH ?? "")
+type HostEnv = Readonly<Record<string, string | undefined>>;
+
+const onPath = (bin: string, env: HostEnv): boolean =>
+  (env.PATH ?? "")
     .split(path.delimiter)
     .some((dir) => dir !== "" && existsSync(path.join(dir, bin)));
 
-const git = (...args: string[]): string =>
-  execFileSync("git", args, { cwd: REPO_ROOT, encoding: "utf8" }).trim();
+interface HostFacts {
+  env?: HostEnv;
+  hasClaude?: boolean;
+  linkedWorktree?: boolean;
+  platform?: NodeJS.Platform;
+}
 
-/** True when REPO_ROOT is a linked worktree, not the main checkout. */
-const inLinkedWorktree = (): boolean => {
-  try {
-    const gitDir = path.resolve(REPO_ROOT, git("rev-parse", "--git-dir"));
-    const commonDir = path.resolve(
-      REPO_ROOT,
-      git("rev-parse", "--git-common-dir")
-    );
-    return gitDir !== commonDir;
-  } catch {
-    return false;
+/**
+ * Why the hub agent can't run here, or undefined when it can: the
+ * containment rules (containment.mjs), then the hub profile and `claude`.
+ * Facts default to this process and repository.
+ */
+const hubUnavailableReason = (facts: HostFacts = {}): string | undefined => {
+  const env = facts.env ?? process.env;
+  const containment = containmentProblem({
+    cwd: REPO_ROOT,
+    env,
+    ...(facts.linkedWorktree === undefined
+      ? {}
+      : { linkedWorktree: facts.linkedWorktree }),
+    ...(facts.platform === undefined ? {} : { platform: facts.platform }),
+  });
+  if (containment) {
+    return containment;
   }
-};
-
-/** Why the hub agent can't run here, or undefined when it can. */
-const hubUnavailableReason = (): string | undefined => {
-  if (process.env.GITHUB_ACTIONS === "true") {
-    return "evals never run in GitHub Actions";
-  }
-  if (process.platform === "darwin") {
-    return "evals run on Warchief, not on the Mac";
-  }
-  if (!inLinkedWorktree()) {
-    return "run evals from a disposable git worktree, never the main checkout";
-  }
-  const configDir = process.env.CLAUDE_CONFIG_DIR;
+  const configDir = env.CLAUDE_CONFIG_DIR;
   if (!configDir) {
     return "CLAUDE_CONFIG_DIR is not set; run from a Claude Hub thread (--account hub) on Warchief";
   }
-  if (!existsSync(path.join(configDir, "settings.json"))) {
+  if (!existsSync(path.join(configDir, SETTINGS_FILE))) {
     return "CLAUDE_CONFIG_DIR has no settings.json with the hub's base URL and key helper";
   }
-  if (!onPath("claude")) {
+  if (!(facts.hasClaude ?? onPath("claude", env))) {
     return "claude is not on PATH";
   }
   return undefined;
 };
 
 /**
- * A per-trial Claude config dir holding only a copy of the hub profile's
- * settings.json (the hub's base URL and key helper), next to the sandbox's
- * project so Copybook removes it with the sandbox. Claude Code writes session
- * state into its config dir (.claude.json, sessions, backups, spilled tool
- * results), which must not land in the real hub profile, and the agent under
- * test sees this path instead of the profile's.
+ * A per-trial Claude config dir holding only a copy (mode 0600) of the hub
+ * profile's settings.json (the hub's base URL and key helper), next to the
+ * sandbox's project so Copybook removes it with the sandbox. Claude Code
+ * writes session state into its config dir (.claude.json, sessions, backups,
+ * spilled tool results), which must not land in the real hub profile, and the
+ * agent under test sees this path instead of the profile's.
  */
 const throwawayConfigDir = async (
   cwd: string,
   profileDir: string
 ): Promise<string> => {
   const dir = await mkdtemp(path.join(path.dirname(cwd), "claude-config-"));
-  await copyFile(
-    path.join(profileDir, "settings.json"),
-    path.join(dir, "settings.json")
-  );
+  const settings = path.join(dir, SETTINGS_FILE);
+  await copyFile(path.join(profileDir, SETTINGS_FILE), settings);
+  await chmod(settings, PRIVATE_FILE_MODE);
   return dir;
 };
 
-/** The agent's environment: Copybook's input minus anything credential-like. */
-const agentEnv = (env: Record<string, string>): Record<string, string> =>
-  Object.fromEntries(
-    Object.entries(env).filter(([name]) => !CREDENTIAL_NAME.test(name))
-  );
+/** The per-trial spend cap: the spec's, or EVAL_DEFAULTS.maxCostUsd. */
+const trialCap = (input: Pick<AgentInput, "maxCostUsd">): number =>
+  input.maxCostUsd ?? EVAL_DEFAULTS.maxCostUsd;
 
 const hubClaudeArgs = (input: AgentInput, configDir: string): string[] => [
   "-p",
@@ -133,46 +121,69 @@ const hubClaudeArgs = (input: AgentInput, configDir: string): string[] => [
   // of the agent under test; --settings gives back only the hub settings.
   "--bare",
   "--settings",
-  path.join(configDir, "settings.json"),
+  path.join(configDir, SETTINGS_FILE),
   "--model",
   HUB_CLAUDE_MODEL,
-  ...(input.maxCostUsd === undefined
-    ? []
-    : ["--max-budget-usd", String(input.maxCostUsd)]),
+  "--max-budget-usd",
+  String(trialCap(input)),
 ];
 
 const RESULT_EVENT_MARKER = '"type":"result"';
 
-/** total_cost_usd from one stream-json line, if it is a result event. */
-const lineCost = (line: string): number | undefined => {
+interface ResultEvent {
+  cost?: number;
+  result?: string;
+}
+
+/**
+ * A stream-json line parsed as a `result` event, or undefined for any other
+ * line. The cost is kept only when it is a finite number >= 0, so a NaN can
+ * never reach Copybook's budget total.
+ */
+const parseResultEvent = (line: string): ResultEvent | undefined => {
   if (!line.includes(RESULT_EVENT_MARKER)) {
     return undefined;
   }
+  let event: { result?: unknown; total_cost_usd?: unknown; type?: unknown };
   try {
-    const event = JSON.parse(line) as { total_cost_usd?: unknown };
-    return typeof event.total_cost_usd === "number"
-      ? event.total_cost_usd
-      : undefined;
+    event = JSON.parse(line);
   } catch {
     return undefined;
   }
+  if (event?.type !== "result") {
+    return undefined;
+  }
+  const cost = event.total_cost_usd;
+  return {
+    ...(typeof cost === "number" && Number.isFinite(cost) && cost >= 0
+      ? { cost }
+      : {}),
+    ...(typeof event.result === "string" ? { result: event.result } : {}),
+  };
 };
 
 /**
- * Reads total_cost_usd from the full stream as it arrives, so the cost is
- * known even when the kept transcript is capped before the result event.
- * Copybook counts a missing cost as zero against the run budget.
+ * Follows the full stream as it arrives, independent of the capped
+ * transcript: the reported cost and the last `result` line.
  */
-const createCostTracker = () => {
+const createResultTracker = () => {
   let pending = "";
   let cost: number | undefined;
+  let resultLine: string | undefined;
   const take = (line: string) => {
-    cost = lineCost(line) ?? cost;
+    const event = parseResultEvent(line);
+    if (event) {
+      resultLine = line;
+      cost = event.cost ?? cost;
+    }
+  };
+  const flush = () => {
+    take(pending);
+    pending = "";
   };
   return {
     cost: (): number | undefined => {
-      take(pending);
-      pending = "";
+      flush();
       return cost;
     },
     push: (chunk: string): void => {
@@ -182,6 +193,10 @@ const createCostTracker = () => {
         take(line);
       }
     },
+    resultLine: (): string | undefined => {
+      flush();
+      return resultLine;
+    },
   };
 };
 
@@ -190,6 +205,8 @@ interface ProcessResult {
   exitCode: number | null;
   stderr: string;
   stdout: string;
+  /** stdout reached MAX_TRANSCRIPT_BYTES and the rest was dropped. */
+  stdoutTruncated: boolean;
   timedOut: boolean;
 }
 
@@ -201,16 +218,22 @@ const appendCapped = (current: string, chunk: string): string =>
 const INTERRUPT_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 /**
- * Kills a detached process group if this process exits or is interrupted
- * before the group finishes. Copybook's own cleanup only covers children it
- * spawned. Returns the function that removes the handlers.
+ * Kills a detached process group, and runs a synchronous cleanup, if this
+ * process exits or is interrupted before the group finishes. Copybook's own
+ * cleanup only covers children it spawned, and the signal is re-raised
+ * synchronously, so async `finally` blocks never run on that path. Returns
+ * the function that removes the handlers.
  */
 const killGroupOnInterrupt = (
-  killGroup: (signal: NodeJS.Signals) => void
+  killGroup: (signal: NodeJS.Signals) => void,
+  cleanupSync: () => void
 ): (() => void) => {
-  const onExit = () => killGroup("SIGKILL");
-  const onSignal = (signal: NodeJS.Signals) => {
+  const onExit = () => {
     killGroup("SIGKILL");
+    cleanupSync();
+  };
+  const onSignal = (signal: NodeJS.Signals) => {
+    onExit();
     remove();
     // Re-raise so the default behavior (or Copybook's handler) still ends
     // the process, as Copybook's own handler does.
@@ -230,13 +253,14 @@ const killGroupOnInterrupt = (
 };
 
 /**
- * Runs a command in its own process group, killing the group on timeout or
- * when the eval is interrupted.
+ * Runs a command in its own process group with exactly `env`, killing the
+ * group on timeout or when the eval is interrupted.
  */
 const runProcess = (
   command: string,
   args: readonly string[],
   options: {
+    cleanupSync?: () => void;
     cwd: string;
     env: Record<string, string>;
     onStdout?: (chunk: string) => void;
@@ -253,12 +277,15 @@ const runProcess = (
     });
     let stdout = "";
     let stderr = "";
+    let stdoutTruncated = false;
     let timedOut = false;
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
       options.onStdout?.(chunk);
-      stdout = appendCapped(stdout, chunk);
+      const next = appendCapped(stdout, chunk);
+      stdoutTruncated ||= next.length < stdout.length + chunk.length;
+      stdout = next;
     });
     child.stderr.on("data", (chunk: string) => {
       stderr = appendCapped(stderr, chunk);
@@ -274,7 +301,10 @@ const runProcess = (
         // Already gone.
       }
     };
-    const removeInterruptHandlers = killGroupOnInterrupt(killGroup);
+    const removeInterruptHandlers = killGroupOnInterrupt(
+      killGroup,
+      options.cleanupSync ?? (() => undefined)
+    );
     const timer = setTimeout(() => {
       timedOut = true;
       killGroup("SIGTERM");
@@ -289,6 +319,7 @@ const runProcess = (
         exitCode,
         stderr: error ? `${stderr}${error.message}\n` : stderr,
         stdout,
+        stdoutTruncated,
         timedOut,
       });
     };
@@ -297,9 +328,36 @@ const runProcess = (
   });
 
 /**
+ * The saved transcript: capped stdout, then the final `result` line if the
+ * cap cut it off (so finalResultText still finds the answer), then stderr.
+ */
+const hubTranscript = (
+  result: ProcessResult,
+  resultLine: string | undefined,
+  chargedNote: string | undefined
+): string => {
+  const parts = [result.stdout];
+  if (result.stdoutTruncated && resultLine !== undefined) {
+    parts.push(
+      `\n--- stdout truncated; final result event ---\n${resultLine}\n`
+    );
+  }
+  if (result.stderr !== "") {
+    parts.push(`\n--- stderr ---\n${result.stderr}`);
+  }
+  if (chargedNote) {
+    parts.push(`\n--- ${chargedNote} ---\n`);
+  }
+  return parts.join("");
+};
+
+/**
  * Claude Code through the Claude Hub, on Opus 5.5. Use instead of
  * Copybook's claudeCode(), which drops CLAUDE_CONFIG_DIR and cannot reach the
  * hub. Skips (with the reason on stderr) when it can't run safely here.
+ *
+ * A trial that reports no cost (a timeout, a crash, no result event) is
+ * charged its full per-trial cap, so it still counts against --budget-usd.
  */
 const hubClaudeCode = (): AgentAdapter => ({
   available: () => {
@@ -315,6 +373,7 @@ const hubClaudeCode = (): AgentAdapter => ({
     const profileDir = input.env.CLAUDE_CONFIG_DIR;
     if (!profileDir) {
       return {
+        costUsd: 0,
         durationMs: 0,
         exitCode: 1,
         timedOut: false,
@@ -322,40 +381,42 @@ const hubClaudeCode = (): AgentAdapter => ({
       };
     }
     const configDir = await throwawayConfigDir(input.cwd, profileDir);
-    const costTracker = createCostTracker();
+    const tracker = createResultTracker();
     let result: ProcessResult;
     try {
       result = await runProcess("claude", hubClaudeArgs(input, configDir), {
+        cleanupSync: () => rmSync(configDir, { force: true, recursive: true }),
         cwd: input.cwd,
-        env: { ...agentEnv(input.env), CLAUDE_CONFIG_DIR: configDir },
-        onStdout: costTracker.push,
+        env: {
+          ...strictEnv(input.env, ["ANTHROPIC_BASE_URL"]),
+          CLAUDE_CONFIG_DIR: configDir,
+        },
+        onStdout: tracker.push,
         timeoutMs: input.timeoutMs,
       });
     } finally {
       await rm(configDir, { force: true, recursive: true });
     }
-    const costUsd = costTracker.cost();
+    const reported = tracker.cost();
+    const costUsd = reported ?? trialCap(input);
     return {
-      ...(costUsd === undefined ? {} : { costUsd }),
+      costUsd,
       durationMs: result.durationMs,
       exitCode: result.exitCode,
       timedOut: result.timedOut,
-      transcript:
-        result.stderr === ""
-          ? result.stdout
-          : `${result.stdout}\n--- stderr ---\n${result.stderr}`,
+      transcript: hubTranscript(
+        result,
+        tracker.resultLine(),
+        reported === undefined
+          ? `no cost reported; charged the per-trial cap of $${costUsd} against the run budget`
+          : undefined
+      ),
     };
   },
   version: async () => {
     const result = await runProcess("claude", ["--version"], {
       cwd: REPO_ROOT,
-      env: agentEnv(
-        Object.fromEntries(
-          Object.entries(process.env).filter(
-            (entry): entry is [string, string] => entry[1] !== undefined
-          )
-        )
-      ),
+      env: strictEnv(process.env, HUB_ENV),
       timeoutMs: 15_000,
     });
     const version =
@@ -365,14 +426,67 @@ const hubClaudeCode = (): AgentAdapter => ({
 });
 
 /**
- * Runs the template setup (real package.json files, `git init`, one commit)
- * in the trial's sandbox before the agent starts.
+ * The free, deterministic baseline: runs the prompt's embedded commands in
+ * order with `bash -eo pipefail -c`, without an LLM, like Copybook's
+ * literal(). Copybook's version runs through its own exec helper, which
+ * always merges the host's npm_config_*, PIP_*, and UV_* variables back into
+ * the environment; this one gives each command only the strict allowlist.
+ */
+const strictLiteral = (): AgentAdapter => ({
+  available: () => Promise.resolve(true),
+  name: "literal",
+  run: async (input): Promise<AgentRun> => {
+    const started = performance.now();
+    let transcript = "";
+    let exitCode = 0;
+    let timedOut = false;
+    for (const command of collectCommands(input.rendered)) {
+      const result = await runProcess(
+        "bash",
+        ["-eo", "pipefail", "-c", command.text],
+        {
+          cwd: input.cwd,
+          env: strictEnv(input.env),
+          timeoutMs: input.timeoutMs,
+        }
+      );
+      transcript += `$ ${command.text}\n${result.stdout}${result.stderr}\n`;
+      timedOut ||= result.timedOut;
+      if (result.exitCode !== 0 && exitCode === 0) {
+        exitCode = result.exitCode ?? 1;
+      }
+    }
+    return {
+      costUsd: 0,
+      durationMs: Math.round(performance.now() - started),
+      exitCode,
+      timedOut,
+      transcript,
+    };
+  },
+  version: () => Promise.resolve("1"),
+});
+
+/**
+ * Wraps an agent for the sandbox: refuses to run outside containment (see
+ * containment.mjs), reduces the environment to the strict allowlist plus the
+ * agent's own declared variables, and runs the template setup (real
+ * package.json files, `git init`, one commit) before the agent starts.
  */
 const withTemplateSetup = (agent: AgentAdapter): AgentAdapter => ({
   ...agent,
+  available: async () => {
+    const problem = containmentProblem({ cwd: REPO_ROOT });
+    if (problem) {
+      process.stderr.write(`${agent.name} skipped: ${problem}.\n`);
+      return false;
+    }
+    return await agent.available();
+  },
   run: async (input) => {
-    await prepareTemplate(input.cwd, input.env);
-    return agent.run(input);
+    const env = strictEnv(input.env, agent.env ?? []);
+    await prepareTemplate(input.cwd, env);
+    return await agent.run({ ...input, env });
   },
 });
 
@@ -381,33 +495,37 @@ const withTemplateSetup = (agent: AgentAdapter): AgentAdapter => ({
  * embedded commands, run in order) and Claude Code on Opus 5.5 via the hub.
  */
 const evalAgents = (): AgentAdapter[] => [
-  withTemplateSetup(literal()),
+  withTemplateSetup(strictLiteral()),
   withTemplateSetup(hubClaudeCode()),
 ];
 
 /**
  * The agent's final answer: the `result` text of the last result event in a
- * stream-json transcript, or undefined for a transcript without one (such as
- * the literal agent's command output).
+ * stream-json transcript, or undefined for a transcript without one.
  */
 const finalResultText = (transcript: string): string | undefined => {
-  const line = transcript
-    .split("\n")
-    .findLast((item) => item.includes(RESULT_EVENT_MARKER));
-  if (!line) {
-    return undefined;
+  let answer: string | undefined;
+  for (const line of transcript.split("\n")) {
+    answer = parseResultEvent(line)?.result ?? answer;
+  }
+  return answer;
+};
+
+/** True for a Claude Code stream-json transcript (the hub agent's). */
+const isStreamJson = (transcript: string): boolean => {
+  const first = transcript.split("\n").find((line) => line.trim() !== "");
+  if (!first?.startsWith("{")) {
+    return false;
   }
   try {
-    const event = JSON.parse(line) as { result?: unknown };
-    return typeof event.result === "string" ? event.result : undefined;
+    return typeof JSON.parse(first)?.type === "string";
   } catch {
-    return undefined;
+    return false;
   }
 };
 
 export {
-  agentEnv,
-  createCostTracker,
+  createResultTracker,
   EVAL_DEFAULTS,
   evalAgents,
   finalResultText,
@@ -416,6 +534,10 @@ export {
   HUB_ENV,
   hubClaudeArgs,
   hubClaudeCode,
+  hubUnavailableReason,
+  isStreamJson,
+  parseResultEvent,
   runProcess,
+  strictLiteral,
   withTemplateSetup,
 };
