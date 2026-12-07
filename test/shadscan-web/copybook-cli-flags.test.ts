@@ -30,8 +30,12 @@ import {
 // The site's definitions only import @copybook/core; the CLI is imported here
 // so renaming a flag in the CLI without updating CLI_FLAGS fails this suite.
 import { AGENT_IDS } from "../../packages/cli/src/agent-cli";
-import { AUDIT_CATEGORIES } from "../../packages/cli/src/audit";
+import { AUDIT_CATEGORIES, ENGINE_VERSION } from "../../packages/cli/src/audit";
 import { createProgram } from "../../packages/cli/src/cli";
+import {
+  createProject,
+  createPromptReport,
+} from "../../packages/cli/test/fixtures/prompt-report";
 
 const COMMANDS: readonly CommandDefinition[] = [
   run,
@@ -166,6 +170,31 @@ describe("Copybook CLI command definitions", () => {
     expect(toText(render(mcpAdd))).toBe(
       "claude mcp add shadscan -- npx -y @shadscan/cli mcp"
     );
+  });
+
+  // The CLI builds verification.shadscanCommand itself (getShadscanCommand),
+  // without depending on Copybook. This keeps its executors and the
+  // shadscan.cli.json definition in step, per package manager.
+  it("agrees with the CLI's verification.shadscanCommand", () => {
+    const shadscanCommand = (
+      packageManager: (typeof PACKAGE_MANAGERS)[number] | "unknown"
+    ) =>
+      createPromptReport(undefined, createProject({ packageManager }))
+        .agentHandoff.verification.shadscanCommand;
+
+    for (const packageManager of PACKAGE_MANAGERS) {
+      expect(shadscanCommand(packageManager), packageManager).toBe(
+        toText(
+          render(json, {
+            packageManager,
+            style: "canonical",
+            version: ENGINE_VERSION,
+          })
+        )
+      );
+    }
+    // An unknown package manager falls back to npm's executor.
+    expect(shadscanCommand("unknown")).toBe(shadscanCommand("npm"));
   });
 
   it("matches the audit prompt's pinned command shapes", () => {

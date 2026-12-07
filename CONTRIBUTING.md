@@ -64,6 +64,7 @@ surfaces.
 | Database schema and migrations | `lib/db`, `drizzle` | database contract tests and `docs/database-roles.md` |
 | Release automation | `.github/workflows`, `packages/cli/scripts` | `docs/releasing.md` |
 | Commands and agent prompts shown to people | `lib/copybook`, `copybook.config.ts` | `copybook/snapshots`, `test/shadscan-web/copybook-cli-flags.test.ts`, `test/shadscan-web/agent-prompt.test.ts`, `PLAN-copybook.md` |
+| CLI agent handoff snapshot | `packages/cli/src/render-agent-prompt.ts`, `copybook/definitions/cli-handoff.ts`, `packages/cli/test/fixtures/prompt-report.ts` | `copybook/snapshots/shadscan.cli.handoff*.md`, `packages/cli/test/render-agent-prompt.test.ts`, `test/shadscan-web/copybook-cli-handoff.test.ts` |
 
 The repository root is a private Next.js application. Only
 `packages/cli` is published to npm.
@@ -147,6 +148,17 @@ change an executor.
 Never edit `copybook/snapshots` by hand. `pnpm copybook:check` fails on a
 missing, stale, or orphaned snapshot, and CI runs it on every pull request.
 
+The agent handoff the CLI prints (`--prompt`, `--apply`, the post-scan menu,
+and GitHub Action issues) stays in
+`packages/cli/src/render-agent-prompt.ts`; the published CLI does not depend
+on Copybook. `copybook/definitions/cli-handoff.ts` renders it for a fixed
+fixture report (`packages/cli/test/fixtures/prompt-report.ts`, with a pinned
+engine version) into the `shadscan.cli.handoff` and
+`shadscan.cli.handoff.clean` snapshots. When you change the handoff text or
+the report fields it serializes, run `pnpm copybook:snapshot`, review the
+snapshot diff, and bump `AGENT_PROMPT_VERSION` if the contract changed. A
+release does not change these snapshots.
+
 ## Database Changes
 
 Start database changes in `lib/db/schema.ts`, then generate and validate the
@@ -176,6 +188,7 @@ proportion to the change:
 | Production build and trace checks | `pnpm build` |
 | Packed npm artifact | `pnpm cli:smoke` |
 | Commands and agent prompts | `pnpm copybook:check`, `pnpm test:web` |
+| CLI agent handoff | `pnpm copybook:check`, `pnpm test:web`, `pnpm cli:test` |
 
 Install Chromium once before running browser tests locally:
 

@@ -22,8 +22,8 @@
 | --- | --- | --- |
 | 0 | This plan | DONE (`ada78b5`) |
 | 1 | Copybook bootstrap, CLI command definitions, `copybook check` in CI | DONE (`0d49c9a`) |
-| 2 | Audit prompt as a Copybook prompt built from command definitions | IN PROGRESS |
-| 3 | CLI handoff prompt snapshot (no published-CLI change) | TODO |
+| 2 | Audit prompt as a Copybook prompt built from command definitions | DONE (`0df5f21`) |
+| 3 | CLI handoff prompt snapshot (no published-CLI change) | IN PROGRESS |
 | 4 | Site command and prompt surfaces read from definitions | TODO |
 | 5 | Normalize inconsistent command spellings (copy change) | TODO (D2 decided) |
 | 6 | Copy events and Copybook components on the site | TODO |
@@ -404,6 +404,46 @@ model.
   `AGENT_PROMPT_VERSION` still has to be bumped by hand when the handoff
   contract changes; the snapshot diff makes that visible but does not
   enforce it.
+- **As built**: two definitions, `shadscan.cli.handoff` (one failing
+  accessibility rule, one `fix` work item) and `shadscan.cli.handoff.clean`
+  (the same rule passing, `workItems: []`). Each renders
+  `renderAgentPrompt(...)` verbatim; a web test asserts the rendered text is
+  byte-identical to the CLI's output for the same report.
+  - **Volatility**: the fixture pins the engine version.
+    `pinEngineVersion()` in `packages/cli/test/fixtures/prompt-report.ts`
+    replaces `engineVersion` and the `@shadscan/cli@<version>` in
+    `verification.shadscanCommand` with `0.0.0-fixture`, and throws if the
+    command stops pinning `ENGINE_VERSION`. So releases do not touch the
+    snapshots and the release process is unchanged. Everything else the
+    handoff serializes is already fixed by the fixture: `durationMs` is not
+    in the prompt (and is fixed at 17), paths are made project-relative with
+    `/` separators, the ruleset version and source digest are literals, there
+    are no timestamps, and ordering uses `compareCodeUnits`, not the locale.
+    `pnpm copybook:snapshot` run twice writes nothing the second time.
+  - **Loading the CLI in Copybook**: `copybook` bundles content files with
+    packages external and imports the bundle from the repo root, so the CLI's
+    audit module needs its discovery dependencies there. Copybook's `stubs`
+    only provide a default export and `discovery.ts` uses named imports, so
+    `jsonc-parser` and `tinyglobby` are root devDependencies at the CLI's
+    exact pins (already in the lockfile; a test keeps the pins equal).
+  - **Tests**: `render-agent-prompt.test.ts` keeps the version,
+    duration and locale independence, boundary and control/bidi escaping,
+    and trailing-newline tests, plus contract checks a snapshot would not
+    fail on: every dotted path named in the instructions (such as
+    `verification.shadscanCommand`, matched in any case and with digits or
+    underscores; only `package.json` is allowlisted as not a field) must
+    resolve to an object key in the data block (never an array index or
+    `.length`), the rescan command is pinned to `ENGINE_VERSION`, evidence
+    paths are project-relative and neither the root nor its directory name
+    leaks, roasts stay out, the instructions never again say "matches the
+    recorded source revision or digest" (`389b753`), and the untrusted-data
+    and script-inspection rules stay. The
+    instruction and data substrings the snapshots now show were dropped.
+    `copybook-cli-flags.test.ts` checks `verification.shadscanCommand` against
+    `shadscan.cli.json` (canonical spelling) for every package manager.
+  - `copybook check` warns that the handoff definitions are not rendered by
+    any `usage.include` file. That is expected: product code prints the
+    handoff through `renderAgentPrompt`, not through the definition.
 
 ### Slice 4: Site surfaces read from definitions
 
