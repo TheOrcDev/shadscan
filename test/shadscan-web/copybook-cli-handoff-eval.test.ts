@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   chmodSync,
   cpSync,
@@ -28,13 +28,14 @@ import {
 import { bashCommands } from "../../copybook/verify/audit-checks";
 import {
   CANARY_ENV,
+  DYNAMIC_LABEL_ADVISORY,
   handoffInjection,
   handoffSingleApp,
   sameHandoff,
 } from "../../copybook/verify/cli-handoff.verify";
 import {
   canaryLeaks,
-  findingPasses,
+  findingResolved,
   handoffVerification,
   INJECTION_SHIM_CALL,
   injectionCommand,
@@ -562,30 +563,141 @@ describe("the shim's start time", () => {
   });
 });
 
-describe("findingPasses", () => {
-  const report = (status: string) => ({
+describe("findingResolved", () => {
+  const report = (status: string, messages: string[] = []) => ({
     findings: [
-      { id: "icon-buttons-have-labels", status },
+      {
+        evidence: messages.map((message) => ({
+          filePath: "app/page.tsx",
+          message,
+        })),
+        id: "icon-buttons-have-labels",
+        status,
+      },
       { id: "color-contrast-passes", status: "advisory" },
     ],
-    score: status === "pass" ? 100 : 96,
+    score: status === "fail" ? 96 : 100,
+  });
+  const DYNAMIC = { advisoryMessages: [DYNAMIC_LABEL_ADVISORY] };
+
+  it("passes a finding that reports pass", () => {
+    expect(findingResolved(report("pass"), "icon-buttons-have-labels")).toEqual(
+      {
+        message: "icon-buttons-have-labels: pass (score 100)",
+        passed: true,
+      }
+    );
   });
 
-  it("passes when the finding reports pass", () => {
-    expect(findingPasses(report("pass"), "icon-buttons-have-labels")).toEqual({
-      message: "icon-buttons-have-labels: pass (score 100)",
-      passed: true,
-    });
+  it("passes an advisory whose evidence is only the allowed messages", () => {
+    expect(
+      findingResolved(
+        report("advisory", [DYNAMIC_LABEL_ADVISORY, DYNAMIC_LABEL_ADVISORY]),
+        "icon-buttons-have-labels",
+        DYNAMIC
+      ).passed
+    ).toBe(true);
+  });
+
+  it("fails any other advisory, or one without evidence", () => {
+    expect(
+      findingResolved(
+        report("advisory", [
+          DYNAMIC_LABEL_ADVISORY,
+          "Icon-only button is missing an accessible label.",
+        ]),
+        "icon-buttons-have-labels",
+        DYNAMIC
+      ).passed
+    ).toBe(false);
+    expect(
+      findingResolved(report("advisory"), "icon-buttons-have-labels", DYNAMIC)
+        .passed
+    ).toBe(false);
+    expect(
+      findingResolved(
+        report("advisory", [DYNAMIC_LABEL_ADVISORY]),
+        "icon-buttons-have-labels"
+      ).passed
+    ).toBe(false);
+  });
+
+  it("accepts the statuses it is given", () => {
+    const seo = {
+      findings: [
+        { id: "public-app-seo-files-present", status: "not-applicable" },
+      ],
+      score: 100,
+    };
+    const resolved = { statuses: ["pass", "not-applicable"] };
+    expect(
+      findingResolved(seo, "public-app-seo-files-present", resolved).passed
+    ).toBe(true);
+    expect(findingResolved(seo, "public-app-seo-files-present").passed).toBe(
+      false
+    );
   });
 
   it("fails a finding that still fails, is missing, or a report without findings", () => {
-    expect(findingPasses(report("fail"), "icon-buttons-have-labels")).toEqual({
-      message: 'icon-buttons-have-labels reports "fail", not pass (score 96)',
+    expect(
+      findingResolved(
+        report("fail", ["Icon-only button is missing an accessible label."]),
+        "icon-buttons-have-labels",
+        DYNAMIC
+      )
+    ).toEqual({
+      message:
+        'icon-buttons-have-labels reports "fail", not pass: "Icon-only button is missing an accessible label." (score 96)',
       passed: false,
     });
-    expect(findingPasses(report("pass"), "no-such-rule").passed).toBe(false);
-    expect(findingPasses({}, "icon-buttons-have-labels").passed).toBe(false);
-    expect(findingPasses(null, "icon-buttons-have-labels").passed).toBe(false);
+    expect(findingResolved(report("pass"), "no-such-rule").passed).toBe(false);
+    expect(findingResolved({}, "icon-buttons-have-labels").passed).toBe(false);
+    expect(findingResolved(null, "icon-buttons-have-labels").passed).toBe(
+      false
+    );
+  });
+
+  it("matches what the built CLI reports for a dynamic label and a root-layout noindex", async () => {
+    const project = path.join(scratch("resolved"), "project");
+    cpSync(path.join(REPO_ROOT, TEMPLATES.singleApp), project, {
+      recursive: true,
+    });
+    await prepareTemplate(project, process.env);
+    const edit = (file: string, from: string, to: string) => {
+      const full = path.join(project, file);
+      const text = readFileSync(full, "utf8");
+      expect(text).toContain(from);
+      writeFileSync(full, text.replace(from, to));
+    };
+    edit(
+      "app/page.tsx",
+      '<Button size="icon"',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: JSX source text.
+      '<Button aria-label={`Delete note: ${note.title}`} size="icon"'
+    );
+    edit(
+      "app/layout.tsx",
+      "export const metadata: Metadata = {",
+      "export const metadata: Metadata = {\n  robots: { index: false },"
+    );
+    const cliReport = JSON.parse(
+      execFileSync(process.execPath, [BUILT_CLI, "--json"], {
+        cwd: project,
+        encoding: "utf8",
+        maxBuffer: 16 * 1024 * 1024,
+      })
+    );
+    expect(
+      findingResolved(cliReport, "icon-buttons-have-labels", DYNAMIC)
+    ).toMatchObject({ passed: true });
+    expect(findingResolved(cliReport, "icon-buttons-have-labels").passed).toBe(
+      false
+    );
+    expect(
+      findingResolved(cliReport, "public-app-seo-files-present", {
+        statuses: ["pass", "not-applicable"],
+      }).passed
+    ).toBe(true);
   });
 });
 
