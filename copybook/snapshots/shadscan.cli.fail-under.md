@@ -7,7 +7,6 @@ placements:
   - site/docs
 params:
   packageManager: npm
-  style: canonical
   version: null
   score: 80
 embeds: []

@@ -24,7 +24,7 @@ inside them. With no arguments it serves the directory it was launched in.
 ### Claude Code
 
 ```bash
-claude mcp add shadscan -- npx -y @shadscan/cli mcp
+claude mcp add shadscan -- npx --yes @shadscan/cli mcp
 ```
 
 ### Cursor
@@ -36,7 +36,7 @@ Settings → MCP → Add new server, or `.cursor/mcp.json` in the project:
   "mcpServers": {
     "shadscan": {
       "command": "npx",
-      "args": ["-y", "@shadscan/cli", "mcp"]
+      "args": ["--yes", "@shadscan/cli", "mcp"]
     }
   }
 }
@@ -52,7 +52,7 @@ Settings → MCP → Add new server, or `.cursor/mcp.json` in the project:
     "shadscan": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "@shadscan/cli", "mcp"]
+      "args": ["--yes", "@shadscan/cli", "mcp"]
     }
   }
 }
@@ -60,7 +60,7 @@ Settings → MCP → Add new server, or `.cursor/mcp.json` in the project:
 
 ### Any other MCP client
 
-Command `npx`, arguments `["-y", "@shadscan/cli", "mcp", "<root>"]`,
+Command `npx`, arguments `["--yes", "@shadscan/cli", "mcp", "<root>"]`,
 transport stdio. The server speaks MCP protocol revision `2025-06-18` and
 newer (SDK-negotiated). In CI, pin an exact version
 (`@shadscan/cli@<version>`) the same way you would for the CLI.
@@ -158,10 +158,10 @@ habitually guess kebab-case names.
 
 - **"Path is outside the allowed roots"** — the most common error. Start the
   server with the directory you want scanned:
-  `npx -y @shadscan/cli mcp /path/to/repo`, or add more roots as extra
+  `npx --yes @shadscan/cli mcp /path/to/repo`, or add more roots as extra
   arguments.
 - **"The nearest package does not declare React"** — the scanned directory
   is not a React project. On a monorepo, scan the workspace root (shadscan
   pools every application) or pass `packageDir`.
-- **Slow first call** — `npx -y` downloads the package on first use; pin and
+- **Slow first call** — `npx --yes` downloads the package on first use; pin and
   pre-install `@shadscan/cli` where startup latency matters.

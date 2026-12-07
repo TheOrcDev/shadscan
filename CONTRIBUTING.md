@@ -146,9 +146,10 @@ render from these definitions on the server. A test fails if a flag in
 4. Commit the definition and the snapshots together.
 
 A snapshot shows one rendering, with the definition's example and default
-values (for CLI commands, npm with the canonical spelling). Other package
-managers and spellings are covered by
-`test/shadscan-web/copybook-cli-flags.test.ts`; check them there when you
+values (for CLI commands, the npm executor). Each package manager has exactly
+one executor, spelled as the CLI's `PACKAGE_EXECUTORS`; the other package
+managers, and that match, are covered by
+`test/shadscan-web/copybook-cli-flags.test.ts`. Check them there when you
 change an executor.
 
 Never edit `copybook/snapshots` by hand. `pnpm copybook:check` fails on a

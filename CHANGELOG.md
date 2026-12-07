@@ -6,6 +6,17 @@ stable releases published under `latest`.
 
 ## Unreleased
 
+### Changed
+
+- The site now shows one `@shadscan/cli` command spelling per package
+  manager, the same ones the CLI prints in `verification.shadscanCommand`:
+  `npx --yes`, `pnpm dlx`, `yarn dlx --package @shadscan/cli shadscan`, and
+  `bunx`. The home page, the command menu, and the scan page's local scan
+  command now use `npx --yes` instead of `npx`; the docs' yarn commands drop
+  `--quiet`; and the Claude Code MCP command on the docs, in the README, and
+  in the MCP guide uses `npx --yes` instead of `npx -y`. The published CLI is
+  unchanged.
+
 ## 0.18.0 - 2026-12-01
 
 ### Added

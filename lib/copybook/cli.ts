@@ -19,8 +19,9 @@ import {
 //
 // Param values are inserted verbatim, not shell-quoted. Callers pass fixed,
 // author-written literals (example paths, URLs, and agent-facing placeholders
-// such as CONFIRMED_PAGE_URL that must stay bare text), and the rendered text
-// must stay byte-identical to what ships today. Never pass user or
+// such as CONFIRMED_PAGE_URL that must stay bare text). Any change to the
+// rendered text is a copy change: review it in the snapshot diff, and update
+// the surface fixtures in test/shadscan-web/fixtures. Never pass user or
 // repository-derived input to these definitions; quote it first if a future
 // surface needs to.
 
@@ -69,62 +70,21 @@ const CLI_AGENTS = ["claude", "codex", "grok"] as const;
 const PACKAGE_MANAGERS = ["npm", "pnpm", "yarn", "bun"] as const;
 type PackageManager = (typeof PACKAGE_MANAGERS)[number];
 
-// One executor per spelling that ships today, so later slices can move each
-// surface onto these definitions without changing a byte. Slice 5 collapses
-// them to the CLI's PACKAGE_EXECUTORS spellings (decision D2).
+// One executor per package manager, spelled exactly as the published CLI's
+// PACKAGE_EXECUTORS (packages/cli/src/audit.ts) builds
+// verification.shadscanCommand (decision D2). Every @shadscan/cli command the
+// site shows uses these; a web test fails if the two ever drift apart.
 const EXECUTORS = {
-  bunx: (spec: string) => `bunx ${spec}`,
-  npx: (spec: string) => `npx ${spec}`,
-  "npx --yes": (spec: string) => `npx --yes ${spec}`,
-  "npx -y": (spec: string) => `npx -y ${spec}`,
-  "pnpm dlx": (spec: string) => `pnpm dlx ${spec}`,
-  "yarn dlx --package": (spec: string) =>
-    `yarn dlx --package ${spec} ${CLI_BIN}`,
-  "yarn dlx --quiet --package": (spec: string) =>
-    `yarn dlx --quiet --package ${spec} ${CLI_BIN}`,
-} as const satisfies Record<string, (spec: string) => string>;
-type Executor = keyof typeof EXECUTORS;
-
-// Which executor each surface uses per package manager today.
-// - canonical: the CLI's PACKAGE_EXECUTORS (verification.shadscanCommand) and
-//   the paste-ready audit prompt.
-// - home: the home page get-started tabs, the command menu, and the scan page.
-// - docs: getCliCommands() on /docs.
-const EXECUTOR_STYLES = {
-  canonical: {
-    bun: "bunx",
-    npm: "npx --yes",
-    pnpm: "pnpm dlx",
-    yarn: "yarn dlx --package",
-  },
-  docs: {
-    bun: "bunx",
-    npm: "npx --yes",
-    pnpm: "pnpm dlx",
-    yarn: "yarn dlx --quiet --package",
-  },
-  home: {
-    bun: "bunx",
-    npm: "npx",
-    pnpm: "pnpm dlx",
-    yarn: "yarn dlx --package",
-  },
-} as const satisfies Record<string, Record<PackageManager, Executor>>;
-type ExecutorStyle = keyof typeof EXECUTOR_STYLES;
-const EXECUTOR_STYLE_NAMES = [
-  "canonical",
-  "home",
-  "docs",
-] as const satisfies readonly ExecutorStyle[];
+  bun: (spec: string) => `bunx ${spec}`,
+  npm: (spec: string) => `npx --yes ${spec}`,
+  pnpm: (spec: string) => `pnpm dlx ${spec}`,
+  yarn: (spec: string) => `yarn dlx --package ${spec} ${CLI_BIN}`,
+} as const satisfies Record<PackageManager, (spec: string) => string>;
 
 const packageManager = p
   .enum(PACKAGE_MANAGERS)
   .default("npm")
   .describe("Package manager whose executor runs the CLI");
-const style = p
-  .enum(EXECUTOR_STYLE_NAMES)
-  .default("canonical")
-  .describe("Which shipped spelling to use; slice 5 removes this");
 const version = p
   .string()
   .optional()
@@ -132,13 +92,12 @@ const version = p
 
 interface RunValues {
   packageManager: PackageManager;
-  style: ExecutorStyle;
   version?: string;
 }
 
 /** The executor and package, such as `npx --yes @shadscan/cli@1.2.3`. */
-const runCli = ({ packageManager: pm, style: s, version: v }: RunValues) =>
-  EXECUTORS[EXECUTOR_STYLES[s][pm]](v ? `${CLI_PACKAGE}@${v}` : CLI_PACKAGE);
+const runCli = ({ packageManager: pm, version: v }: RunValues) =>
+  EXECUTORS[pm](v ? `${CLI_PACKAGE}@${v}` : CLI_PACKAGE);
 
 const SITE_PLACEMENTS = ["site/home/get-started", "site/docs"];
 // The audit prompt embeds these; it shows on home, /docs, and the command menu.
@@ -151,7 +110,6 @@ const run = defineCommand({
   placements: [...SITE_PLACEMENTS, "site/scan", "site/command-menu"],
   params: {
     packageManager,
-    style,
     version,
     path: p
       .string()
@@ -166,7 +124,7 @@ const prompt = defineCommand({
   id: "shadscan.cli.prompt",
   title: "Print a paste-ready agent prompt",
   placements: AUDIT_PROMPT_PLACEMENTS,
-  params: { packageManager, style, version },
+  params: { packageManager, version },
   template: (t, v) => t`${runCli(v)} ${CLI_FLAGS.prompt}`,
 });
 
@@ -174,7 +132,7 @@ const listProjects = defineCommand({
   id: "shadscan.cli.list-projects",
   title: "List workspace projects as JSON",
   placements: AUDIT_PROMPT_PLACEMENTS,
-  params: { packageManager, style, version },
+  params: { packageManager, version },
   template: (t, v) =>
     t`${runCli(v)} ${CLI_FLAGS.listProjects} ${CLI_FLAGS.json}`,
 });
@@ -185,7 +143,6 @@ const checkUi = defineCommand({
   placements: AUDIT_PROMPT_PLACEMENTS,
   params: {
     packageManager,
-    style,
     version,
     url: p
       .string()
@@ -208,7 +165,7 @@ const json = defineCommand({
   id: "shadscan.cli.json",
   title: "Print a JSON report",
   placements: ["site/docs"],
-  params: { packageManager, style, version },
+  params: { packageManager, version },
   template: (t, v) => t`${runCli(v)} ${CLI_FLAGS.json}`,
 });
 
@@ -218,7 +175,6 @@ const failUnder = defineCommand({
   placements: ["site/docs"],
   params: {
     packageManager,
-    style,
     version,
     score: p.number().example(80).describe("Minimum passing score"),
   },
@@ -232,7 +188,6 @@ const category = defineCommand({
   placements: ["site/docs"],
   params: {
     packageManager,
-    style,
     version,
     category: p.enum(CLI_CATEGORIES).example("accessibility"),
   },
@@ -245,7 +200,6 @@ const apply = defineCommand({
   placements: ["site/docs"],
   params: {
     packageManager,
-    style,
     version,
     agent: p.enum(CLI_AGENTS).example("codex"),
   },
@@ -259,7 +213,6 @@ const setupPreCommit = defineCommand({
   placements: ["site/docs"],
   params: {
     packageManager,
-    style,
     version,
     mode: p
       .enum(["dry-run", "yes"])
@@ -277,7 +230,7 @@ const mcpAdd = defineCommand({
   title: "Add the shadscan MCP server to Claude Code",
   placements: ["site/docs"],
   template: (t) =>
-    t`claude mcp add ${CLI_BIN} -- ${EXECUTORS["npx -y"](CLI_PACKAGE)} ${CLI_SUBCOMMANDS.mcp}`,
+    t`claude mcp add ${CLI_BIN} -- ${EXECUTORS.npm(CLI_PACKAGE)} ${CLI_SUBCOMMANDS.mcp}`,
 });
 
 type CliTabProps = Record<PackageManager, string>;
@@ -327,7 +280,7 @@ const cliTabs = <S extends ParamsWithPackageManager>(
   };
 };
 
-export type { CliTabProps, Executor, ExecutorStyle, PackageManager };
+export type { CliTabProps, PackageManager };
 // Export each definition by name only; an array of them would become the
 // snapshot `source` and hide the export names.
 export {
@@ -341,8 +294,6 @@ export {
   category,
   checkUi,
   cliTabs,
-  EXECUTOR_STYLE_NAMES,
-  EXECUTOR_STYLES,
   EXECUTORS,
   failUnder,
   json,

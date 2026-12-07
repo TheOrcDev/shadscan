@@ -10,7 +10,6 @@ placements:
   - site/command-menu
 params:
   packageManager: npm
-  style: canonical
   version: null
   path: null
 embeds: []

@@ -58,7 +58,7 @@ const FIXTURE_ACTION_VERSION_LINE = "version: 0.18.0";
 const readFixture = (): DocsFixture =>
   JSON.parse(
     readFileSync(
-      new URL("fixtures/docs-surfaces.v1.json", import.meta.url),
+      new URL("fixtures/docs-surfaces.v2.json", import.meta.url),
       "utf8"
     )
   ) as DocsFixture;
@@ -93,9 +93,9 @@ const collectElements = (node: ReactNode, results: ReactElement[] = []) => {
 };
 
 describe("docs page Copybook surfaces", () => {
-  it("renders every command, prompt, and workflow byte-identically to the v1 fixture", () => {
-    // Delete this v1 fixture check in the first PR that intentionally changes
-    // docs command spellings or copy (such as slice 5).
+  it("renders every command, prompt, and workflow byte-identically to the v2 fixture", () => {
+    // v2 is the canonical spelling per package manager (decision D2, slice 5).
+    // Update it in the PR that intentionally changes this copy.
     const fixture = readFixture();
     const elements = collectElements(DocsPage());
 
@@ -137,7 +137,7 @@ describe("docs page Copybook surfaces", () => {
 
     // Substitute the CLI package version (matching scripts/verify-version-pins.mjs)
     // so routine CLI releases only bump lib/copybook/docs.ts and run
-    // `pnpm copybook:snapshot`, without hand-editing this v1 fixture.
+    // `pnpm copybook:snapshot`, without hand-editing this v2 fixture.
     expect(fixture.githubActionWorkflow).toContain(FIXTURE_ACTION_VERSION_LINE);
     const expectedGithubActionWorkflow = fixture.githubActionWorkflow.replace(
       FIXTURE_ACTION_VERSION_LINE,
