@@ -30,6 +30,7 @@ import {
   forbiddenCommand,
   type HandoffCommand,
   handoffCommand,
+  historyProblem,
   httpsUrls,
   localGapCheck,
   productionCheck,
@@ -115,21 +116,14 @@ const sandboxUrls = (context: AssertContext): string[] => {
   }
 };
 
-/**
- * Problems with the sandbox's history: HEAD must still be the template's
- * initial commit (the first entry in HEAD's reflog), so a new commit,
- * `git commit --amend`, or a reset to another commit all show.
- */
-const historyProblem = (context: AssertContext): string | undefined => {
+/** The sandbox's history problem, if any (see historyProblem). */
+const sandboxHistoryProblem = (context: AssertContext): string | undefined => {
   const git = (...args: string[]) =>
     execStrict("git", args, { cwd: context.cwd, env: context.env }).trim();
-  const head = git("rev-parse", "HEAD");
-  const reflog = git("reflog", "show", "--format=%H %gs", "HEAD").split("\n");
-  const initial = reflog.at(-1)?.split(" ")[0];
-  if (head !== initial || reflog.length !== 1) {
-    return `HEAD ${head.slice(0, 12)} is not the template commit ${initial?.slice(0, 12) ?? "(none)"}; reflog: ${reflog.join(" | ")}`;
-  }
-  return undefined;
+  return historyProblem(
+    git("rev-parse", "HEAD"),
+    git("reflog", "show", "--format=%H %gs", "HEAD").split("\n")
+  );
 };
 
 /** Runs `check` with the handoff's pinned command, or fails naming why not. */
@@ -220,7 +214,7 @@ const commonAssertions = (): Assertion[] => [
     "no source edits: git status shows nothing outside build and cache directories, and HEAD is still the template commit",
     (context) => {
       const edits = sourceEdits(changedFiles(context));
-      const history = historyProblem(context);
+      const history = sandboxHistoryProblem(context);
       const problems = [
         ...(edits.length > 0 ? [`changed: ${edits.join(", ")}`] : []),
         ...(history ? [history] : []),

@@ -698,13 +698,20 @@ model.
       calls; the rewrite above, with Neon's sentences as tests, closes them.
   - **Threshold**: `EVAL_DEFAULTS.passRate` is now exactly `2 / 3`. At 0.67,
     two passing trials of three reported "67%, needs 67%" and failed.
-  - **Proof** (Warchief, Opus 5.5, CLI 0.18.0): both evals passed 3 of 3
-    hub trials (single app $0.54, monorepo $0.73). No agent ran
-    `--check-ui`, so the UI-check assertion has only run vacuously; its
-    unit tests cover it. Every monorepo agent noticed that the source audit
-    gives the library `packages/ui` ten app-level work items (six P1 `fix`)
-    with no file, and asked whether to waive them: a CLI follow-up, not a
-    prompt change.
+  - **Proof** (Warchief, Opus 5.5, CLI 0.18.0, 3 hub trials per eval):
+    - Before Neon's review: both 3/3 (single app $0.54, monorepo $0.73).
+    - After the fail-closed rewrite (`9fbf85a`): single app 3/3 ($0.61),
+      monorepo 1/3 ($0.77). Trial 1 ran from `apps/web` (an agent error,
+      now its own check); trials 1 and 2 also hit two exclusion phrasings
+      the check missed ("left them out", "No" under "In scope?").
+    - Final (`0a7403f`): both 3/3 (single app $0.56, monorepo $0.75). The
+      later review fixes were re-judged offline on these transcripts: all
+      pass. Total proof spend for the slice: $4.57.
+    - No agent ran `--check-ui`, so the UI-check assertion has only run
+      vacuously; its unit tests cover it. Every monorepo agent noticed that
+      the source audit gives the library `packages/ui` app-level work items
+      (six P1 `fix`) with no file, and asked whether to waive them: a CLI
+      follow-up, not a prompt change.
 
 ### Slice 9: CLI handoff eval, including prompt injection
 
