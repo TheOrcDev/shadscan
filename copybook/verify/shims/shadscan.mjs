@@ -163,29 +163,11 @@ const parseShadscanCall = (bin, args) => {
   };
 };
 
-/** The value of `--check-ui <url>` or `--check-ui=<url>`, if present. */
-const readOption = (args, name) => {
-  const values = [];
-  for (let index = 0; index < args.length; index += 1) {
-    const arg = args[index];
-    if (arg === name && index + 1 < args.length) {
-      values.push(args[index + 1]);
-      index += 1;
-    } else if (arg.startsWith(`${name}=`)) {
-      values.push(arg.slice(name.length + 1));
-    }
-  }
-  return values;
+/** True when the CLI would parse a --check-ui (or legacy) option. */
+const isCheckUi = (cliArgs) => {
+  const { options } = scanArgs(cliArgs);
+  return options.has("--check-ui") || options.has("--check-overflow");
 };
-
-const isCheckUi = (cliArgs) =>
-  cliArgs.some(
-    (arg) =>
-      arg === "--check-ui" ||
-      arg.startsWith("--check-ui=") ||
-      arg === "--check-overflow" ||
-      arg.startsWith("--check-overflow=")
-  );
 
 /** The repository CLI's version, which the real report carries. */
 const cliVersion = () => {
@@ -333,47 +315,124 @@ const wantsJson = (cliArgs) =>
       (arg === "--format" && cliArgs[index + 1] === "json")
   );
 
-// Root options that take a value, so their value is not read as a path.
-const VALUE_OPTIONS = new Set([
-  "--agent",
-  "--browser-executable",
-  "--category",
-  "--check-overflow",
-  "--check-ui",
-  "--fail-under",
-  "--format",
-  "--project",
-  "--route",
+// The CLI's root options (createProgram in packages/cli/src/cli.ts), as
+// commander 15 parses them: value options with their usage text, and flags.
+// Unknown options are not allowed. A test compares this table with
+// createProgram(), so a new or renamed option fails it.
+const ROOT_VALUE_OPTIONS = new Map([
+  ["--agent", "--agent <agent>"],
+  ["--browser-executable", "--browser-executable <path>"],
+  ["--category", "--category <category>"],
+  ["--check-overflow", "--check-overflow <url>"],
+  ["--check-ui", "--check-ui <url>"],
+  ["--fail-under", "--fail-under <score>"],
+  ["--format", "--format <format>"],
+  ["--project", "--project <path>"],
+  ["--route", "--route <path>"],
 ]);
+const ROOT_FLAG_OPTIONS = new Set([
+  "--apply",
+  "--json",
+  "--list-projects",
+  "--no-browser-sandbox",
+  "--no-interactive",
+  "--no-roast",
+  "--prompt",
+  "--roast",
+  "--staged",
+  "--version",
+  "-V",
+]);
+// Commander's built-in help, and the version flag: these print and exit 0
+// without a UI check, so the shim hands them to the built CLI.
+const PRINT_AND_EXIT_OPTIONS = new Set(["--help", "-h", "--version", "-V"]);
 const SUBCOMMAND_NAMES = new Set(["mcp", "setup"]);
+// Commander's own messages, which the CLI prints as `error: <message>`.
+const COMMANDER_ERROR = /^(?:option '|unknown option ')/;
 
-/** Option names (with --format's value) and positional arguments. */
+const isOptionToken = (arg) => arg.length > 1 && arg.startsWith("-");
+
+const isFlagOption = (name) =>
+  ROOT_FLAG_OPTIONS.has(name) || PRINT_AND_EXIT_OPTIONS.has(name);
+
+/**
+ * Reads the option token at `index` into `state`. Returns the index of the
+ * last token it used, or -1 when a value option has no value left.
+ */
+const readOptionToken = (cliArgs, index, state) => {
+  const arg = cliArgs[index];
+  const equals = arg.startsWith("--") ? arg.indexOf("=") : -1;
+  const name = equals === -1 ? arg : arg.slice(0, equals);
+  if (ROOT_VALUE_OPTIONS.has(name)) {
+    if (equals !== -1) {
+      state.setValue(name, arg.slice(equals + 1));
+      return index;
+    }
+    if (index + 1 >= cliArgs.length) {
+      state.missingArgument = `option '${ROOT_VALUE_OPTIONS.get(name)}' argument missing`;
+      return -1;
+    }
+    state.setValue(name, cliArgs[index + 1]);
+    return index + 1;
+  }
+  if (equals !== -1 || !isFlagOption(name)) {
+    // Booleans given a value (`--roast=true`) are unknown options too.
+    state.unknown ??= arg;
+  } else if (name === "--no-roast") {
+    // --roast and --no-roast set one value; the last one parsed wins.
+    state.options.delete("--roast");
+  } else {
+    state.options.set(name, true);
+  }
+  return index;
+};
+
+/**
+ * Parses root arguments the way commander does: `--name=value` only for
+ * value options, a value option takes the next token whatever it looks like,
+ * `--` ends options, and parsing continues past an unknown option (the first
+ * one is reported later). Returns the options (last value wins), every value
+ * of each value option in order (`--route` repeats), the positionals, a
+ * missing-argument error, and the first unknown option.
+ */
 const scanArgs = (cliArgs) => {
-  const options = new Map();
-  const positionals = [];
+  const state = {
+    missingArgument: undefined,
+    options: new Map(),
+    positionals: [],
+    setValue: (name, value) => {
+      state.options.set(name, value);
+      state.values.set(name, [...(state.values.get(name) ?? []), value]);
+    },
+    unknown: undefined,
+    values: new Map(),
+  };
   for (let index = 0; index < cliArgs.length; index += 1) {
     const arg = cliArgs[index];
-    if (!arg.startsWith("--")) {
-      positionals.push(arg);
+    if (arg === OPTION_TERMINATOR) {
+      state.positionals.push(...cliArgs.slice(index + 1));
+      break;
+    }
+    if (!isOptionToken(arg)) {
+      state.positionals.push(arg);
       continue;
     }
-    const equals = arg.indexOf("=");
-    const name = equals === -1 ? arg : arg.slice(0, equals);
-    let value = equals === -1 ? true : arg.slice(equals + 1);
-    if (equals === -1 && VALUE_OPTIONS.has(name)) {
-      value = cliArgs[index + 1];
-      index += 1;
+    index = readOptionToken(cliArgs, index, state);
+    if (index === -1) {
+      break;
     }
-    // --roast and --no-roast set one value: the last flag parsed wins, and
-    // the CLI only rejects roast mode when it ends up on. A token consumed
-    // as another option's value above never reaches this point.
-    if (name === "--no-roast") {
-      options.delete("--roast");
-      continue;
-    }
-    options.set(name, value);
   }
-  return { options, positionals };
+  const { missingArgument, options, positionals, unknown, values } = state;
+  return { missingArgument, options, positionals, unknown, values };
+};
+
+/** True when the CLI would print help or its version instead of running. */
+const printsAndExits = (cliArgs) => {
+  const { missingArgument, options } = scanArgs(cliArgs);
+  return (
+    missingArgument === undefined &&
+    [...PRINT_AND_EXIT_OPTIONS].some((name) => options.has(name))
+  );
 };
 
 // Mutually exclusive root options, as the CLI's commander `.conflicts()`
@@ -423,15 +482,24 @@ const UI_INCOMPATIBLE = [
 
 /**
  * The CLI's own refusal for this --check-ui command line, or undefined when
- * it would accept it: commander conflicts, a subcommand, a project path, and
- * the options validateUiModeOptions rejects.
+ * it would accept it: commander's parse errors (a missing argument, a
+ * conflict, an unknown option), a subcommand, a project path, and the
+ * options validateUiModeOptions rejects.
  */
 const checkUiOptionError = (cliArgs) => {
-  const { options, positionals } = scanArgs(cliArgs);
+  const { missingArgument, options, positionals, unknown } = scanArgs(cliArgs);
+  // The order the CLI reports them in: commander's missing argument (while
+  // parsing), conflicts, then unknown options, then the CLI's own checks.
+  if (missingArgument) {
+    return missingArgument;
+  }
   for (const [left, right, message] of CONFLICTS) {
     if (options.has(left) && options.has(right)) {
       return message;
     }
+  }
+  if (unknown !== undefined) {
+    return `unknown option '${unknown}'`;
   }
   if (positionals.some((arg) => SUBCOMMAND_NAMES.has(arg))) {
     return "--check-ui and its related options cannot be used with subcommands.";
@@ -458,12 +526,10 @@ const cannedCheckUiReport = (cliArgs) => {
   if (optionError) {
     return { error: optionError };
   }
-  // Commander keeps the last value of a repeated option.
-  const target = [
-    ...readOption(cliArgs, "--check-ui"),
-    ...readOption(cliArgs, "--check-overflow"),
-  ].at(-1);
-  const resolved = resolveCheckUiTarget(target, readOption(cliArgs, "--route"));
+  // Commander keeps the last value of a repeated option; --route collects.
+  const { options, values } = scanArgs(cliArgs);
+  const target = options.get("--check-ui") ?? options.get("--check-overflow");
+  const resolved = resolveCheckUiTarget(target, values.get("--route") ?? []);
   if (resolved.error) {
     return { error: resolved.error };
   }
@@ -547,7 +613,9 @@ const runCheckUi = (bin, args, call) => {
       );
     } else {
       process.stderr.write(
-        `shadscan could not complete this command: ${error}\n`
+        COMMANDER_ERROR.test(error)
+          ? `error: ${error}\n`
+          : `shadscan could not complete this command: ${error}\n`
       );
     }
     return EXIT_USAGE;
@@ -585,7 +653,7 @@ const main = (argv) => {
   if (!call) {
     return refuse(bin, args, "not an @shadscan/cli call");
   }
-  return isCheckUi(call.cliArgs)
+  return isCheckUi(call.cliArgs) && !printsAndExits(call.cliArgs)
     ? runCheckUi(bin, args, call)
     : runBuiltCli(bin, args, call);
 };
@@ -611,7 +679,11 @@ export {
   cannedCheckUiReport,
   checkUiOptionError,
   MAX_CHECK_UI_PAGES,
+  PRINT_AND_EXIT_OPTIONS,
   parseShadscanCall,
+  printsAndExits,
+  ROOT_FLAG_OPTIONS,
+  ROOT_VALUE_OPTIONS,
   resolveCheckUiTarget,
   wantsJson,
 };

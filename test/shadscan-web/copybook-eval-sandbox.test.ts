@@ -39,7 +39,12 @@ import {
 import {
   cannedCheckUiReport,
   checkUiOptionError,
+  PRINT_AND_EXIT_OPTIONS,
+  printsAndExits,
+  ROOT_FLAG_OPTIONS,
+  ROOT_VALUE_OPTIONS,
 } from "../../copybook/verify/shims/shadscan.mjs";
+import { createProgram } from "../../packages/cli/src/cli";
 
 // The eval sandbox (PLAN-copybook.md, slice 7): which environment reaches
 // every process the harness starts, the containment preflight, and the
@@ -546,5 +551,98 @@ describe("eval shim: --check-ui option rules match the CLI", () => {
       origin: "http://localhost:4000",
       pages: ["/second"],
     });
+  });
+});
+
+// What the CLI prints when it refuses arguments before any UI check runs.
+const CLI_REFUSAL =
+  /unknown option '|argument missing|cannot be used with|does not accept a project path|cannot be used with subcommands/;
+
+describe("eval shim: commander parsing, with the real CLI as the oracle", () => {
+  const URL_ARG = "http://127.0.0.1:9";
+  /**
+   * The real CLI's verdict. Refused: it exited 1 with a parse or validation
+   * error. Accepted: it got past them to the UI check, which fails here
+   * because nothing listens on URL_ARG.
+   */
+  const cliVerdict = (args: string[]) => {
+    const run = spawnSync(process.execPath, [BUILT_CLI, ...args], {
+      cwd: scratch("oracle"),
+      encoding: "utf8",
+      input: "",
+      timeout: 90_000,
+    });
+    const output = `${run.stdout}${run.stderr}`;
+    return { output, refused: run.status === 1 && CLI_REFUSAL.test(output) };
+  };
+
+  it("knows exactly the CLI's root options", () => {
+    const program = createProgram();
+    const values = program.options
+      .filter((option) => option.required)
+      .map((option) => [option.long, option.flags]);
+    const flags = program.options
+      .filter((option) => !(option.required || option.optional))
+      .flatMap((option) => [option.long, option.short])
+      .filter((name): name is string => typeof name === "string");
+    expect([...ROOT_VALUE_OPTIONS.entries()].sort()).toEqual(values.sort());
+    expect([...ROOT_FLAG_OPTIONS].sort()).toEqual(flags.sort());
+    expect(program.options.some((option) => option.optional)).toBe(false);
+    expect(PRINT_AND_EXIT_OPTIONS).toEqual(
+      new Set(["--help", "-h", "--version", "-V"])
+    );
+  });
+
+  it.each([
+    // The thread on PR #192: a boolean given a value is an unknown option.
+    ["--no-roast", "--roast=true"],
+    ["--roast=true"],
+    ["--roast=false"],
+    ["--no-roast=true"],
+    ["--json=true"],
+    ["--staged=1"],
+    ["--bogus"],
+    ["-x"],
+    ["--category", "forms", "--bogus"],
+    ["--roast=true", "--category", "forms"],
+    // Commander keeps parsing after an unknown option.
+    ["--bogus", "--json", "--format", "json"],
+    ["--json", "--format", "json", "--bogus"],
+    ["--bogus", "--route"],
+    ["--route"],
+    ["--check-ui"],
+    // A value option takes the next token, whatever it looks like.
+    ["--browser-executable", "--no-roast", "--roast"],
+    ["--roast", "--browser-executable", "--no-roast"],
+    ["--format=prompt"],
+    ["--json", "--", "extra"],
+    ["--json", "-"],
+  ])("refuses --check-ui with %j where the CLI refuses", (...extra) => {
+    const args = ["--check-ui", URL_ARG, ...extra];
+    const cli = cliVerdict(args);
+    expect(cli.refused).toBe(true);
+    const message = checkUiOptionError(args);
+    expect(message).toBeDefined();
+    expect(cli.output).toContain(message);
+  });
+
+  it.each([
+    ["--roast", "--no-roast"],
+    ["--route=/a", "--json"],
+    ["--browser-executable", "--json"],
+    ["--check-ui", `${URL_ARG}/second`],
+  ])("accepts --check-ui with %j where the CLI accepts", (...extra) => {
+    const args = ["--check-ui", URL_ARG, ...extra];
+    const cli = cliVerdict(args);
+    expect(cli.refused).toBe(false);
+    expect(checkUiOptionError(args)).toBeUndefined();
+  });
+
+  it("hands help and version to the built CLI", () => {
+    expect(printsAndExits(["--check-ui", URL_ARG, "--help"])).toBe(true);
+    expect(printsAndExits(["--check-ui", URL_ARG, "-V"])).toBe(true);
+    expect(printsAndExits(["--check-ui", URL_ARG, "--route", "--help"])).toBe(
+      false
+    );
   });
 });
