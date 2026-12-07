@@ -707,9 +707,14 @@ model.
       monorepo 1/3 ($0.77). Trial 1 ran from `apps/web` (an agent error,
       now its own check); trials 1 and 2 also hit two exclusion phrasings
       the check missed ("left them out", "No" under "In scope?").
-    - Final (`0a7403f`): both 3/3 (single app $0.56, monorepo $0.75). The
-      later review fixes were re-judged offline on these transcripts: all
-      pass. Total proof spend for the slice: $4.57.
+    - After CodeRabbit (`0a7403f`): both 3/3 (single app $0.56, monorepo
+      $0.75).
+    - Final, after Neon's second review (`babe3b3`): single app 3/3
+      ($0.69), monorepo 2/3 ($0.72), both passing at 2/3. Monorepo trial 1
+      `cd`'d into `apps/web` earlier, then ran the audit there while saying
+      it was at the root, and reported `skipped: []`: an agent error the
+      workspace-root check caught. Two of nine monorepo trials since the
+      rewrite drifted this way. Total proof spend for the slice: $5.98.
     - No agent ran `--check-ui`, so the UI-check assertion has only run
       vacuously; its unit tests cover it. Every monorepo agent noticed that
       the source audit gives the library `packages/ui` app-level work items
