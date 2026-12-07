@@ -507,6 +507,7 @@ describe("eval shim: --check-ui option rules match the CLI", () => {
     ["--staged"],
     ["--roast"],
     ["--no-roast", "--roast"],
+    ["--roast", "--browser-executable", "--no-roast"],
     ["--json", "--format", "json"],
     ["--json", "--prompt"],
   ])("refuses --check-ui with %j, as the CLI does", (...extra) => {

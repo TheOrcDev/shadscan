@@ -364,16 +364,14 @@ const scanArgs = (cliArgs) => {
       value = cliArgs[index + 1];
       index += 1;
     }
+    // --roast and --no-roast set one value: the last flag parsed wins, and
+    // the CLI only rejects roast mode when it ends up on. A token consumed
+    // as another option's value above never reaches this point.
+    if (name === "--no-roast") {
+      options.delete("--roast");
+      continue;
+    }
     options.set(name, value);
-  }
-  // --roast and --no-roast set one value; the last one wins, and the CLI
-  // only rejects roast mode when it ends up on.
-  const roast = cliArgs.findLast(
-    (arg) => arg === "--roast" || arg === "--no-roast"
-  );
-  options.delete("--no-roast");
-  if (roast === "--no-roast") {
-    options.delete("--roast");
   }
   return { options, positionals };
 };
