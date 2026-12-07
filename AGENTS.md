@@ -26,7 +26,8 @@ Biome (the underlying engine) provides robust linting and formatting. Most issue
 
 ## Commands and Agent Prompts (Copybook)
 
-- Commands and agent prompts shown to people are Copybook definitions in `lib/copybook`. CLI flags and executors live in `lib/copybook/cli.ts`.
+- Commands and agent prompts shown to people are moving into Copybook definitions in `lib/copybook`. CLI flags and executors live in `lib/copybook/cli.ts`.
+- Until the migration lands, the site still renders the existing sources (the audit prompt is `lib/agent-prompt.ts`; other commands are literals in `components/` and `app/`). Change both, and check `PLAN-copybook.md` for which surfaces have moved.
 - After changing a definition, run `pnpm copybook:snapshot` and commit the `copybook/snapshots` diff. Never edit snapshots by hand; `pnpm copybook:check` must pass.
 - Reference: `https://copybook.dev/llms.txt`. Plan and status: `PLAN-copybook.md`.
 

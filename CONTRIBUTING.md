@@ -120,15 +120,28 @@ pnpm docs:check
 
 The copy-paste commands and coding-agent prompts the site shows are moving
 into [Copybook](https://copybook.dev) definitions in `lib/copybook` (see
-`PLAN-copybook.md`). CLI flag spellings and package-manager executors live in
+`PLAN-copybook.md`). The migration is in progress: until it lands, the site
+still renders from the existing sources, so edit those for a visible change.
+The audit prompt lives in `lib/agent-prompt.ts`; the other commands are
+string literals in `components/get-started.tsx`, `app/docs/page.tsx`,
+`components/command-menu.tsx`, and `app/scan/repository-scanner.tsx`. Keep
+the matching definition in `lib/copybook` in step.
+
+CLI flag spellings and package-manager executors live in
 `lib/copybook/cli.ts`; a test fails if a flag there is not registered by the
-CLI. To change a command or prompt:
+CLI. To change a definition:
 
 1. Edit the definition in `lib/copybook`.
 2. Regenerate the snapshots with `pnpm copybook:snapshot`.
 3. Review the diff in `copybook/snapshots`; it shows the text people will
    copy, including every prompt that embeds the command.
 4. Commit the definition and the snapshots together.
+
+A snapshot shows one rendering, with the definition's example and default
+values (for CLI commands, npm with the canonical spelling). Other package
+managers and spellings are covered by
+`test/shadscan-web/copybook-cli-flags.test.ts`; check them there when you
+change an executor.
 
 Never edit `copybook/snapshots` by hand. `pnpm copybook:check` fails on a
 missing, stale, or orphaned snapshot, and CI runs it on every pull request.

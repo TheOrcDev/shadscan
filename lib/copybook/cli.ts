@@ -5,6 +5,13 @@ import { defineCommand, type Fragment, p } from "@copybook/core";
 // shadscan.cli.* command is built from them. It must stay importable by the
 // site and bundleable by `copybook` (no React, no app-only modules, no import
 // of the CLI package itself). See PLAN-copybook.md.
+//
+// Param values are inserted verbatim, not shell-quoted. Callers pass fixed,
+// author-written literals (example paths, URLs, and agent-facing placeholders
+// such as CONFIRMED_PAGE_URL that must stay bare text), and the rendered text
+// must stay byte-identical to what ships today. Never pass user or
+// repository-derived input to these definitions; quote it first if a future
+// surface needs to.
 
 const CLI_PACKAGE = "@shadscan/cli";
 const CLI_BIN = "shadscan";
