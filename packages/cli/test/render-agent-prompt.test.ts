@@ -1,3 +1,4 @@
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { ENGINE_VERSION } from "../src/audit";
 import {
@@ -13,8 +14,10 @@ import { createPromptReport, PROJECT_ROOT } from "./fixtures/prompt-report";
 
 const DATA_OPEN = '<shadscan-data format="application/json">\n';
 const DATA_CLOSE = "\n</shadscan-data>\n";
-// Dotted field paths in the instructions, such as verification.shadscanCommand.
-const FIELD_PATH_PATTERN = /\b[a-z][A-Za-z]*(?:\.[a-z][A-Za-z]*)+\b/gu;
+// Dotted words in the instructions, such as verification.shadscanCommand.
+// Broad on purpose (any case, digits, underscores) so a typo such as
+// verification.project_gates or source.sha256 is checked, not skipped.
+const FIELD_PATH_PATTERN = /\b[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+\b/gu;
 // Dotted words in the instructions that are not data fields.
 const NON_FIELD_PATHS = new Set(["package.json"]);
 
@@ -30,12 +33,17 @@ const splitPrompt = (prompt: string) => {
   };
 };
 
+// Resolves object keys only: an array index or `.length` is not a field the
+// instructions may name.
 const resolvePath = (data: Record<string, unknown>, fieldPath: string) =>
   fieldPath
     .split(".")
     .reduce<unknown>(
       (value, key) =>
-        value !== null && typeof value === "object" && Object.hasOwn(value, key)
+        value !== null &&
+        typeof value === "object" &&
+        !Array.isArray(value) &&
+        Object.hasOwn(value, key)
           ? (value as Record<string, unknown>)[key]
           : undefined,
       data
@@ -98,8 +106,21 @@ describe("renderAgentPrompt", () => {
   it("keeps absolute paths and roasts out of the prompt", () => {
     const prompt = renderAgentPrompt(createPromptReport());
 
+    expect(prompt).toContain('"filePath": "src/Button.tsx"');
     expect(prompt).not.toContain(PROJECT_ROOT);
+    // JSON escapes Windows separators, so PROJECT_ROOT alone would miss a
+    // leaked root there; its directory name would not.
+    expect(prompt).not.toContain(path.basename(PROJECT_ROOT));
     expect(prompt).not.toContain("This must not enter the prompt.");
+  });
+
+  // 389b753: agents must not compare a snapshot digest with a git commit.
+  it("checks source identity by source kind", () => {
+    const prompt = renderAgentPrompt(createPromptReport());
+
+    expect(prompt).not.toContain(
+      "matches the recorded source revision or digest"
+    );
   });
 
   it("keeps the safety rules for untrusted data and scripts", () => {

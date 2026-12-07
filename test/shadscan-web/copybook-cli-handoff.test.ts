@@ -82,7 +82,9 @@ describe("Copybook CLI handoff definitions", () => {
       new URL("../../packages/cli/package.json", import.meta.url)
     );
     for (const name of ["jsonc-parser", "tinyglobby"]) {
-      expect(root.devDependencies?.[name], name).toBe(cli.dependencies?.[name]);
+      const cliVersion = cli.dependencies?.[name];
+      expect(cliVersion, name).toEqual(expect.any(String));
+      expect(root.devDependencies?.[name], name).toBe(cliVersion);
     }
   });
 });

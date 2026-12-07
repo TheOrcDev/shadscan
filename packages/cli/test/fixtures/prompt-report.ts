@@ -125,14 +125,19 @@ const createPromptReport = (
 /**
  * Replaces the release-specific engine version in a report: `engineVersion`
  * and the `@shadscan/cli@<version>` in `verification.shadscanCommand`. Throws
- * when the command does not pin ENGINE_VERSION, so a change to how the CLI
- * builds that command fails here instead of leaving a release-dependent
- * snapshot.
+ * when the report or the command does not carry ENGINE_VERSION, so a change
+ * to how the CLI builds either fails here instead of leaving a
+ * release-dependent snapshot.
  */
 const pinEngineVersion = (
   report: AuditReport,
   version: string = FIXTURE_ENGINE_VERSION
 ): AuditReport => {
+  if (report.engineVersion !== ENGINE_VERSION) {
+    throw new Error(
+      `Expected a report from engine ${ENGINE_VERSION}, got ${report.engineVersion}.`
+    );
+  }
   const { verification } = report.agentHandoff;
   const releaseSpecifier = `@shadscan/cli@${ENGINE_VERSION}`;
   if (!verification.shadscanCommand.includes(releaseSpecifier)) {

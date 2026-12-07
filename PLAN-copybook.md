@@ -430,10 +430,14 @@ model.
     duration and locale independence, boundary and control/bidi escaping,
     and trailing-newline tests, plus contract checks a snapshot would not
     fail on: every dotted path named in the instructions (such as
-    `verification.shadscanCommand`; only `package.json` is allowlisted as
-    not a field) must exist in the data block, the
-    rescan command is pinned to `ENGINE_VERSION`, absolute paths and roasts
-    stay out, and the untrusted-data and script-inspection rules stay. The
+    `verification.shadscanCommand`, matched in any case and with digits or
+    underscores; only `package.json` is allowlisted as not a field) must
+    resolve to an object key in the data block (never an array index or
+    `.length`), the rescan command is pinned to `ENGINE_VERSION`, evidence
+    paths are project-relative and neither the root nor its directory name
+    leaks, roasts stay out, the instructions never again say "matches the
+    recorded source revision or digest" (`389b753`), and the untrusted-data
+    and script-inspection rules stay. The
     instruction and data substrings the snapshots now show were dropped.
     `copybook-cli-flags.test.ts` checks `verification.shadscanCommand` against
     `shadscan.cli.json` (canonical spelling) for every package manager.
