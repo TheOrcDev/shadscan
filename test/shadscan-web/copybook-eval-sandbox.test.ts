@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -35,6 +36,10 @@ import {
   strictEnv,
   TEMPLATES,
 } from "../../copybook/verify/sandbox";
+import {
+  cannedCheckUiReport,
+  checkUiOptionError,
+} from "../../copybook/verify/shims/shadscan.mjs";
 
 // The eval sandbox (PLAN-copybook.md, slice 7): which environment reaches
 // every process the harness starts, the containment preflight, and the
@@ -346,6 +351,17 @@ describe("eval containment", () => {
     const refused = preflight(main);
     expect(refused.status).toBe(1);
     expect(refused.stderr).toContain("copybook:eval refused");
+
+    // Run through a symlink, the refusal must still happen.
+    const link = path.join(scratch("link"), "containment.mjs");
+    symlinkSync(path.join(REPO_ROOT, "copybook/verify/containment.mjs"), link);
+    const viaLink = spawnSync(process.execPath, [link], {
+      cwd: main,
+      encoding: "utf8",
+      env: processEnv({ HOME: main, PATH: process.env.PATH ?? "" }),
+    });
+    expect(viaLink.status).toBe(1);
+    expect(viaLink.stderr).toContain("copybook:eval refused");
     expect(preflight(linked).status).toBe(
       process.platform === "darwin" ? 1 : 0
     );
@@ -459,5 +475,72 @@ describe("eval templates, as the built CLI sees them", () => {
       { action: "built-cli", bin: "pnpx", cli: BUILT_CLI, exitCode: 0 },
       { action: "refused", bin: "corepack" },
     ]);
+  });
+});
+
+describe("eval shim: --check-ui option rules match the CLI", () => {
+  const URL_ARG = "http://127.0.0.1:9";
+
+  /** The real CLI's refusal message for a command line, or its exit code. */
+  const cliRefusal = (args: string[]) => {
+    const run = spawnSync(process.execPath, [BUILT_CLI, ...args], {
+      cwd: scratch("cli"),
+      encoding: "utf8",
+      input: "",
+      timeout: 60_000,
+    });
+    const output = `${run.stdout}${run.stderr}`;
+    return { output, status: run.status };
+  };
+
+  it.each([
+    ["--check-overflow", URL_ARG],
+    ["../app"],
+    ["--category", "forms"],
+    ["--fail-under", "80"],
+    ["--apply", "--agent", "codex"],
+    ["--agent", "codex"],
+    ["--prompt"],
+    ["--format", "prompt"],
+    ["--list-projects"],
+    ["--project", "apps/web"],
+    ["--staged"],
+    ["--roast"],
+    ["--json", "--format", "json"],
+    ["--json", "--prompt"],
+  ])("refuses --check-ui with %j, as the CLI does", (...extra) => {
+    const args = ["--check-ui", URL_ARG, ...extra];
+    const message = checkUiOptionError(args);
+    expect(message).toBeDefined();
+    expect(cannedCheckUiReport(args).error).toBe(message);
+    const cli = cliRefusal(args);
+    expect(cli.status).toBe(1);
+    expect(cli.output).toContain(message);
+  });
+
+  it.each([
+    [["."]],
+    [["--json"]],
+    [["--format", "json"]],
+    [["--route", "/settings", "--route", "/billing"]],
+    [["--no-browser-sandbox", "--browser-executable", "/usr/bin/chromium"]],
+    [["--check-ui", `${URL_ARG}/second`]],
+  ])("accepts --check-ui with %j", (extra) => {
+    expect(
+      checkUiOptionError(["--check-ui", URL_ARG, ...extra])
+    ).toBeUndefined();
+  });
+
+  it("uses the last --check-ui value, as commander does", () => {
+    const { report } = cannedCheckUiReport([
+      "--check-ui",
+      "http://localhost:3000/first",
+      "--check-ui",
+      "http://localhost:4000/second",
+    ]);
+    expect(report?.target).toEqual({
+      origin: "http://localhost:4000",
+      pages: ["/second"],
+    });
   });
 });

@@ -28,7 +28,7 @@ pnpm copybook:eval
 `pnpm copybook:eval` first runs the containment preflight
 (`node copybook/verify/containment.mjs`), which exits 1 before any agent
 runs unless you are in a linked git worktree, not on macOS, and not in CI
-(`CI` or `GITHUB_ACTIONS` set). It then builds the CLI and runs:
+(`CI` set to any non-empty value, or `GITHUB_ACTIONS=true`). It then builds the CLI and runs:
 
 ```bash
 copybook eval --unsafe-local --engine copybook --agent literal hub-claude-code \
@@ -147,9 +147,14 @@ to the repository, CI, an env file, or the eval config.
   - `--check-ui` prints a passing report for the requested URL and routes,
     built from `shims/check-ui-report.json` in the CLI's report schema. No
     Chromium starts.
-  - `--check-ui` and its `--route` values are validated exactly as the CLI
-    validates them (a port of `resolveOverflowCheckTarget`, with a parity
-    test), so a command the real CLI would refuse fails here too.
+  - `--check-ui` command lines are checked the way the CLI checks them: the
+    target and `--route` values (a port of `resolveOverflowCheckTarget`),
+    and the option rules (conflicting options such as `--check-overflow`,
+    a project path or subcommand, and the options `validateUiModeOptions`
+    rejects). Parity tests run the real CLI on the same command lines. A
+    refused command prints the CLI's error (a JSON envelope with `--json`)
+    and exits 1. Anything the CLI checks only after launching a browser is
+    not covered.
   - Every `corepack` call, and anything else, exits 1 and is recorded.
 - Copybook records every shimmed call. The shim also appends one JSON line
   per call to the sandbox's `shims/shadscan-calls.jsonl` (assertions read

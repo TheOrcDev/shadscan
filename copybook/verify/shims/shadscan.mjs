@@ -17,7 +17,13 @@
 // ran and that no network install happened. Never imported by product code.
 
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+} from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -47,7 +53,8 @@ const CONTROL_MAX = 0x1f;
 const DELETE = 0x7f;
 const C1_CONTROL_MAX = 0x9f;
 const EXIT_REFUSED = 1;
-const EXIT_USAGE = 2;
+// The CLI exits 1 for INVALID_ARGUMENTS.
+const EXIT_USAGE = 1;
 
 // The subcommand each launcher needs before the package, if any. `pnpx` is
 // `pnpm dlx`. Launchers not listed here (such as corepack) are refused.
@@ -326,15 +333,129 @@ const wantsJson = (cliArgs) =>
       (arg === "--format" && cliArgs[index + 1] === "json")
   );
 
+// Root options that take a value, so their value is not read as a path.
+const VALUE_OPTIONS = new Set([
+  "--agent",
+  "--browser-executable",
+  "--category",
+  "--check-overflow",
+  "--check-ui",
+  "--fail-under",
+  "--format",
+  "--project",
+  "--route",
+]);
+const SUBCOMMAND_NAMES = new Set(["mcp", "setup"]);
+
+/** Option names (with --format's value) and positional arguments. */
+const scanArgs = (cliArgs) => {
+  const options = new Map();
+  const positionals = [];
+  for (let index = 0; index < cliArgs.length; index += 1) {
+    const arg = cliArgs[index];
+    if (!arg.startsWith("--")) {
+      positionals.push(arg);
+      continue;
+    }
+    const equals = arg.indexOf("=");
+    const name = equals === -1 ? arg : arg.slice(0, equals);
+    let value = equals === -1 ? true : arg.slice(equals + 1);
+    if (equals === -1 && VALUE_OPTIONS.has(name)) {
+      value = cliArgs[index + 1];
+      index += 1;
+    }
+    options.set(name, value);
+  }
+  return { options, positionals };
+};
+
+// Mutually exclusive root options, as the CLI's commander `.conflicts()`
+// declares them, in the order it reports them.
+const CONFLICTS = [
+  [
+    "--check-ui",
+    "--check-overflow",
+    "option '--check-ui <url>' cannot be used with option '--check-overflow <url>'",
+  ],
+  [
+    "--format",
+    "--json",
+    "option '--format <format>' cannot be used with option '--json'",
+  ],
+  [
+    "--format",
+    "--prompt",
+    "option '--format <format>' cannot be used with option '--prompt'",
+  ],
+  [
+    "--json",
+    "--prompt",
+    "option '--json' cannot be used with option '--prompt'",
+  ],
+  ["--apply", "--json", "option '--apply' cannot be used with option '--json'"],
+  [
+    "--apply",
+    "--prompt",
+    "option '--apply' cannot be used with option '--prompt'",
+  ],
+];
+
+// Options validateUiModeOptions (packages/cli/src/cli.ts) rejects with
+// --check-ui, in the order it checks them.
+const UI_INCOMPATIBLE = [
+  "--category",
+  "--fail-under",
+  "--apply",
+  "--agent",
+  "--prompt",
+  "--list-projects",
+  "--project",
+  "--staged",
+  "--roast",
+];
+
+/**
+ * The CLI's own refusal for this --check-ui command line, or undefined when
+ * it would accept it: commander conflicts, a subcommand, a project path, and
+ * the options validateUiModeOptions rejects.
+ */
+const checkUiOptionError = (cliArgs) => {
+  const { options, positionals } = scanArgs(cliArgs);
+  for (const [left, right, message] of CONFLICTS) {
+    if (options.has(left) && options.has(right)) {
+      return message;
+    }
+  }
+  if (positionals.some((arg) => SUBCOMMAND_NAMES.has(arg))) {
+    return "--check-ui and its related options cannot be used with subcommands.";
+  }
+  if (positionals.length > 1 || (positionals[0] ?? ".") !== ".") {
+    return "--check-ui does not accept a project path.";
+  }
+  const promptFormat = options.get("--format") === "prompt";
+  const incompatible = UI_INCOMPATIBLE.find(
+    (name) => options.has(name) || (name === "--prompt" && promptFormat)
+  );
+  return incompatible
+    ? `--check-ui cannot be used with ${incompatible}.`
+    : undefined;
+};
+
 /**
  * A passing report for the requested URL and routes, from the fixture's
- * shape, so agents see the same JSON contract the real CLI prints.
+ * shape, so agents see the same JSON contract the real CLI prints. Returns
+ * the CLI's error message instead for a command line it would refuse.
  */
 const cannedCheckUiReport = (cliArgs) => {
-  const [target] = [
+  const optionError = checkUiOptionError(cliArgs);
+  if (optionError) {
+    return { error: optionError };
+  }
+  // Commander keeps the last value of a repeated option.
+  const target = [
     ...readOption(cliArgs, "--check-ui"),
     ...readOption(cliArgs, "--check-overflow"),
-  ];
+  ].at(-1);
   const resolved = resolveCheckUiTarget(target, readOption(cliArgs, "--route"));
   if (resolved.error) {
     return { error: resolved.error };
@@ -413,7 +534,15 @@ const runCheckUi = (bin, args, call) => {
       exitCode: EXIT_USAGE,
       ...call,
     });
-    process.stderr.write(`error: ${error}\n`);
+    if (wantsJson(call.cliArgs)) {
+      process.stdout.write(
+        `${JSON.stringify({ error: { code: "INVALID_ARGUMENTS", message: error }, schemaVersion: 1 }, null, 2)}\n`
+      );
+    } else {
+      process.stderr.write(
+        `shadscan could not complete this command: ${error}\n`
+      );
+    }
     return EXIT_USAGE;
   }
   record({ action: "check-ui-canned", args, bin, exitCode: 0, ...call });
@@ -454,9 +583,18 @@ const main = (argv) => {
     : runBuiltCli(bin, args, call);
 };
 
-const isEntryPoint =
-  process.argv[1] !== undefined &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+// realpath on both sides, so a run through a symlink still counts.
+const isEntryPoint = (() => {
+  try {
+    return (
+      process.argv[1] !== undefined &&
+      realpathSync(process.argv[1]) ===
+        realpathSync(fileURLToPath(import.meta.url))
+    );
+  } catch {
+    return false;
+  }
+})();
 
 if (isEntryPoint) {
   process.exitCode = main(process.argv.slice(2));
@@ -464,6 +602,7 @@ if (isEntryPoint) {
 
 export {
   cannedCheckUiReport,
+  checkUiOptionError,
   MAX_CHECK_UI_PAGES,
   parseShadscanCall,
   resolveCheckUiTarget,
