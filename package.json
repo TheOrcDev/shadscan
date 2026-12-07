@@ -1,6 +1,7 @@
 {
   "dependencies": {
     "@base-ui/react": "^1.7.0",
+    "@copybook/core": "0.6.1",
     "@neondatabase/serverless": "^1.1.0",
     "@number-flow/react": "^0.6.2",
     "@phosphor-icons/react": "^2.1.10",
@@ -40,6 +41,7 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",
     "@biomejs/biome": "2.5.10",
+    "@copybook/cli": "0.6.1",
     "@next/env": "16.4.6",
     "@playwright/test": "^1.62.1",
     "@shadcn/lint": "0.1.0",
@@ -88,6 +90,9 @@
     "cli:smoke": "pnpm --filter ./packages/cli smoke",
     "cli:smoke:built": "pnpm --filter ./packages/cli smoke:built",
     "cli:test": "pnpm --filter ./packages/cli test",
+    "copybook:check": "copybook check",
+    "copybook:snapshot": "copybook snapshot",
+    "copybook:test": "copybook test",
     "db:check": "drizzle-kit check",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",

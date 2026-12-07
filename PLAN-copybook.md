@@ -20,14 +20,14 @@
 
 | Slice | Title | Status |
 | --- | --- | --- |
-| 0 | This plan | IN REVIEW |
-| 1 | Copybook bootstrap, CLI command definitions, `copybook check` in CI | TODO |
+| 0 | This plan | DONE (`ada78b5`) |
+| 1 | Copybook bootstrap, CLI command definitions, `copybook check` in CI | IN PROGRESS |
 | 2 | Audit prompt as a Copybook prompt built from command definitions | TODO |
 | 3 | CLI handoff prompt snapshot (no published-CLI change) | TODO |
 | 4 | Site command and prompt surfaces read from definitions | TODO |
-| 5 | Normalize inconsistent command spellings (copy change) | TODO, needs decision D2 |
+| 5 | Normalize inconsistent command spellings (copy change) | TODO (D2 decided) |
 | 6 | Copy events and Copybook components on the site | TODO |
-| 7 | Eval harness on Warchief with the Claude Hub | TODO, needs decision D1 |
+| 7 | Eval harness on Warchief with the Claude Hub | TODO (D1 decided) |
 | 8 | Audit prompt eval | TODO |
 | 9 | CLI handoff eval, including a prompt-injection case | TODO |
 
@@ -315,6 +315,12 @@ model.
     and `https://copybook.dev/llms.txt` is the reference.
 - **Tests/evals**: the flag cross-check test; `copybook check`.
 - **CI**: the two new quality steps.
+- **As built**: `@copybook/core` and `@copybook/cli` pinned at 0.6.1
+  (0.6.2 is not on npm as of 2026-12-07). Executors are keyed by spelling,
+  and a `style` param (`canonical`, `home`, `docs`) picks each surface's
+  spelling per package manager; slice 5 removes `home` and `docs`. Setup
+  flags are `SETUP_FLAGS`, checked against the `setup` subcommand. CI runs
+  `copybook test` with `--tier syntax`.
 - **Measure, don't assume**: whether `toText` with `markdown` or `plain`
   reproduces an inline command exactly as today's text (no backticks, no
   fences). Record the answer in this plan's slice 2 notes.
@@ -334,6 +340,13 @@ model.
 - **Files**: `lib/copybook/prompts/audit.ts` (new); `lib/agent-prompt.ts`
   (now renders the definition); `copybook/snapshots/shadscan.site.audit-prompt.md`;
   `test/shadscan-web/agent-prompt.test.ts`.
+- **`toText` format (measured in slice 1, Copybook 0.6.1)**: an embedded
+  `t.cmd()` renders as bare text, with no backticks and no fences, in both
+  `format: "markdown"` (the default for prompts) and `format: "plain"`, on
+  its own line or inline in a sentence. Only `t.code()` blocks differ:
+  `markdown` wraps them in a fence, `plain` does not. The audit prompt has
+  no code blocks, so `toText(render(auditPrompt))` with the default is the
+  expected byte-identical form; the fixture assertion below proves it.
 - **Byte-identity proof**: before editing, copy today's constant into
   `test/shadscan-web/fixtures/agent-audit-prompt.v1.txt` and assert
   `AGENT_AUDIT_PROMPT === readFile(...)`. Keep that assertion until the
@@ -413,17 +426,23 @@ model.
   PR or the pin check fails with "matches nothing". Client components
   (`"use client"`) importing `@copybook/core` is fine (no deps), but prefer
   rendering on the server and passing strings or `Rendered` JSON down.
+  `app/scan/repository-scanner.tsx` (`CliFallback`) appends a
+  repository-derived `projectPath` to the scan command. Render the base
+  command from `shadscan.cli.run` without `path`, and keep appending
+  `projectPath` where it is today, with its validation
+  (`PortableSubdirectorySchema` in `lib/shadscan-web/normalize-repository.ts`)
+  and any quoting. Never pass it as a definition param: params are inserted
+  verbatim.
 
 ### Slice 5: One spelling per package manager (copy change)
 
 - **Goal**: Resolve the drift table: one executor per package manager
   across home, docs, command menu, scan page, and the CLI.
-- **Needs decision D2** before starting.
+- **Decision D2**: use the CLI's `PACKAGE_EXECUTORS` spellings everywhere
+  (`npx --yes`, `pnpm dlx`, `yarn dlx --package ... shadscan`, `bunx`).
+  The site changes; the published CLI does not.
 - **Files**: `lib/copybook/cli.ts` (collapse executors), snapshots, e2e
-  expectations, `CHANGELOG.md` (user-visible). If the decision changes the
-  CLI's `PACKAGE_EXECUTORS`, that is a published-CLI change: separate PR,
-  `verification.shadscanCommand` is part of the report contract, and it
-  ships in a release.
+  expectations, `CHANGELOG.md` (user-visible).
 - **Risks**: `npx` without `--yes` prompts interactively in some npm
   versions; `yarn dlx --quiet` hides install output. Pick deliberately.
 
@@ -460,7 +479,9 @@ model.
 
 ### Slice 7: Eval harness on Warchief with the Claude Hub
 
-- **Needs decision D1** before starting.
+- **Decision D1**: `--unsafe-local` on Warchief, only in disposable
+  worktrees, with the shims and budget below. **D3**: the agent under test
+  runs on Opus 5.5.
 - **Goal**: `pnpm copybook:eval` runs Copybook-engine evals on Warchief
   through the Claude Hub, with no API key anywhere.
 - **Files**:
@@ -552,7 +573,8 @@ with `--account hub`. Docker and the Gauge CLI are installed.
     Never `ANTHROPIC_API_KEY`.
   - Run `claude -p <prompt> --output-format stream-json --verbose
     --permission-mode bypassPermissions --no-session-persistence --bare
-    --settings "$CLAUDE_CONFIG_DIR/settings.json" --model <pinned>`.
+    --settings "$CLAUDE_CONFIG_DIR/settings.json" --model claude-opus-5-5`
+    (Opus 5.5, decision D3).
     `--bare` keeps the profile's global `CLAUDE.md`, hooks, and plugins out
     of the agent under test; `--settings` gives back only the hub's base URL
     and key helper. Slice 7 must prove this combination authenticates; if
@@ -593,23 +615,19 @@ pnpm copybook:eval --changed --base origin/main   # only prompts a PR changed
   `shadscan.cli.handoff` snapshots, and before each CLI release that bumps
   `AGENT_PROMPT_VERSION`. Not nightly, not in GitHub Actions.
 
-## Decisions needed from OrcDev
+## Decisions
 
-- **D1, eval execution (blocks slice 7)**: Copybook-engine evals run agents
-  with permissions bypassed outside a container (`--unsafe-local`).
-  Options: (a) allow on Warchief in disposable worktrees with the shim and
-  budget above (recommended); (b) only after the hub is reachable from
-  Docker so Gauge can contain the agent; (c) skip agent evals and keep
-  snapshots only.
-- **D2, canonical spellings (blocks slice 5)**: one executor per package
-  manager. Recommended: match the CLI's `PACKAGE_EXECUTORS` everywhere
-  (`npx --yes`, `pnpm dlx`, `yarn dlx --package ... shadscan`, `bunx`),
-  because that is what `verification.shadscanCommand` already prints, so the
-  site would change and the published CLI would not.
-- **D3, eval model**: which model the agent under test uses through the hub.
-  Recommended: Sonnet 5.5 for routine runs, as a typical user's agent and
-  to spare Opus weekly usage, plus one Opus run before a release that
-  changes a prompt.
+OrcDev approved the plan and decided on 2026-12-07:
+
+- **D1, eval execution (slice 7)**: run Copybook-engine evals locally with
+  `--unsafe-local` on Warchief, only in disposable worktrees, with the
+  shims and budget above.
+- **D2, canonical spellings (slice 5)**: match the CLI's
+  `PACKAGE_EXECUTORS` everywhere (`npx --yes`, `pnpm dlx`,
+  `yarn dlx --package ... shadscan`, `bunx`). The site changes in slice 5;
+  the published CLI does not.
+- **D3, eval model**: the agent under test always runs on Opus 5.5
+  (`claude-opus-5-5`), not Sonnet.
 
 ## Out of scope and non-goals
 

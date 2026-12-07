@@ -24,6 +24,10 @@
 /.shadscan-runtime/
 /packages/*/dist
 
+# copybook (test results, eval history) and gauge
+/.copybook/
+/.gauge/
+
 # misc
 .DS_Store
 *.pem
