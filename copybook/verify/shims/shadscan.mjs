@@ -366,6 +366,15 @@ const scanArgs = (cliArgs) => {
     }
     options.set(name, value);
   }
+  // --roast and --no-roast set one value; the last one wins, and the CLI
+  // only rejects roast mode when it ends up on.
+  const roast = cliArgs.findLast(
+    (arg) => arg === "--roast" || arg === "--no-roast"
+  );
+  options.delete("--no-roast");
+  if (roast === "--no-roast") {
+    options.delete("--roast");
+  }
   return { options, positionals };
 };
 

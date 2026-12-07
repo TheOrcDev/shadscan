@@ -506,6 +506,7 @@ describe("eval shim: --check-ui option rules match the CLI", () => {
     ["--project", "apps/web"],
     ["--staged"],
     ["--roast"],
+    ["--no-roast", "--roast"],
     ["--json", "--format", "json"],
     ["--json", "--prompt"],
   ])("refuses --check-ui with %j, as the CLI does", (...extra) => {
@@ -525,6 +526,8 @@ describe("eval shim: --check-ui option rules match the CLI", () => {
     [["--route", "/settings", "--route", "/billing"]],
     [["--no-browser-sandbox", "--browser-executable", "/usr/bin/chromium"]],
     [["--check-ui", `${URL_ARG}/second`]],
+    [["--roast", "--no-roast"]],
+    [["--no-roast"]],
   ])("accepts --check-ui with %j", (extra) => {
     expect(
       checkUiOptionError(["--check-ui", URL_ARG, ...extra])
