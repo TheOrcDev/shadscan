@@ -1,3 +1,4 @@
+import { render, toText } from "@copybook/core";
 import { Analytics } from "@vercel/analytics/next";
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Nunito_Sans, Outfit } from "next/font/google";
@@ -7,6 +8,8 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
+import { AGENT_AUDIT_PROMPT } from "@/lib/agent-prompt";
+import { run } from "@/lib/copybook/cli";
 import { getHeaderGitHubRepository } from "@/lib/public-github-repository";
 import {
   createPageMetadata,
@@ -76,6 +79,14 @@ export const viewport: Viewport = {
   ],
 };
 
+const COMMAND_MENU_SOURCE_COMMAND = toText(
+  render(run, {
+    packageManager: "npm",
+    path: "/path/to/app",
+    style: "home",
+  })
+);
+
 export default async function RootLayout({
   children,
 }: Readonly<{
@@ -99,7 +110,11 @@ export default async function RootLayout({
       <body>
         <ThemeProvider>
           <div className="flex min-h-svh flex-col">
-            <SiteHeader githubRepository={githubRepository} />
+            <SiteHeader
+              agentAuditPrompt={AGENT_AUDIT_PROMPT}
+              githubRepository={githubRepository}
+              sourceCommand={COMMAND_MENU_SOURCE_COMMAND}
+            />
             <div className="flex min-h-0 flex-1 flex-col">{children}</div>
             <SiteFooter />
           </div>

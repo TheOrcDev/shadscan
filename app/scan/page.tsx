@@ -1,6 +1,12 @@
+import { render, toText } from "@copybook/core";
 import Link from "next/link";
+import { run } from "@/lib/copybook/cli";
 import { createPageMetadata } from "@/lib/site-metadata";
 import { RepositoryScanner } from "./repository-scanner";
+
+const LOCAL_SCAN_COMMAND = toText(
+  render(run, { packageManager: "npm", style: "home" })
+);
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -44,7 +50,7 @@ export default function ScanPage() {
             </p>
           </div>
         </header>
-        <RepositoryScanner />
+        <RepositoryScanner localScanCommand={LOCAL_SCAN_COMMAND} />
       </main>
     </div>
   );

@@ -61,7 +61,6 @@ const CLI_FALLBACK_CODES = new Set<WebScanErrorCode>([
   "SOURCE_TOO_LARGE",
   "SOURCE_UNSUPPORTED",
 ]);
-const LOCAL_SCAN_COMMAND = "npx @shadscan/cli";
 
 const isQueuedScanState = (
   state: WebScanState
@@ -198,11 +197,17 @@ const useQueuedScan = (
   return state;
 };
 
-function CliFallback({ projectPath }: { projectPath?: string }) {
+function CliFallback({
+  localScanCommand,
+  projectPath,
+}: {
+  localScanCommand: string;
+  projectPath?: string;
+}) {
   const command =
     projectPath && projectPath !== "."
-      ? `${LOCAL_SCAN_COMMAND} ${projectPath}`
-      : LOCAL_SCAN_COMMAND;
+      ? `${localScanCommand} ${projectPath}`
+      : localScanCommand;
 
   return (
     <div className="mt-3 flex min-w-0 items-center gap-2 border-destructive/20 border-t pt-3">
@@ -271,7 +276,7 @@ function ProjectSelector({
   );
 }
 
-function RepositoryForm() {
+function RepositoryForm({ localScanCommand }: { localScanCommand: string }) {
   const [actionState, formAction, isPending] = useActionState(
     scanGitHubRepository,
     INITIAL_SCAN_STATE
@@ -376,6 +381,7 @@ function RepositoryForm() {
       <ScanFeedback
         inputError={inputError}
         isPending={isPending}
+        localScanCommand={localScanCommand}
         resultHeadingRef={resultHeadingRef}
         state={state}
       />
@@ -404,11 +410,13 @@ const getLiveStatus = (isPending: boolean, state: WebScanState): string => {
 function ScanFeedback({
   inputError,
   isPending,
+  localScanCommand,
   resultHeadingRef,
   state,
 }: {
   inputError: boolean;
   isPending: boolean;
+  localScanCommand: string;
   resultHeadingRef: RefObject<HTMLHeadingElement | null>;
   state: WebScanState;
 }) {
@@ -454,7 +462,10 @@ function ScanFeedback({
             ) : null}
           </div>
           {CLI_FALLBACK_CODES.has(state.error.code) ? (
-            <CliFallback projectPath={state.projectPath} />
+            <CliFallback
+              localScanCommand={localScanCommand}
+              projectPath={state.projectPath}
+            />
           ) : null}
         </AlertDescription>
       </Alert>
@@ -465,8 +476,8 @@ function ScanFeedback({
   ) : null;
 }
 
-function RepositoryScanner() {
-  return <RepositoryForm />;
+function RepositoryScanner({ localScanCommand }: { localScanCommand: string }) {
+  return <RepositoryForm localScanCommand={localScanCommand} />;
 }
 
-export { RepositoryScanner };
+export { CliFallback, RepositoryScanner };

@@ -25,15 +25,19 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import { AGENT_AUDIT_PROMPT } from "@/lib/agent-prompt";
 import { DOCS_SECTIONS } from "@/lib/docs-sections";
 
-const SOURCE_COMMAND = "npx @shadscan/cli /path/to/app";
 interface CommandMenuProps {
+  agentAuditPrompt: string;
   repositoryUrl?: string;
+  sourceCommand: string;
 }
 
-function CommandMenu({ repositoryUrl }: CommandMenuProps) {
+function CommandMenu({
+  agentAuditPrompt,
+  repositoryUrl,
+  sourceCommand,
+}: CommandMenuProps) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
 
@@ -68,7 +72,7 @@ function CommandMenu({ repositoryUrl }: CommandMenuProps) {
 
   const copySourceCommand = async () => {
     try {
-      await navigator.clipboard.writeText(SOURCE_COMMAND);
+      await navigator.clipboard.writeText(sourceCommand);
       setOpen(false);
       toast.success("Source command copied");
     } catch {
@@ -78,7 +82,7 @@ function CommandMenu({ repositoryUrl }: CommandMenuProps) {
 
   const copyAgentPrompt = async () => {
     try {
-      await navigator.clipboard.writeText(AGENT_AUDIT_PROMPT);
+      await navigator.clipboard.writeText(agentAuditPrompt);
       setOpen(false);
       toast.success("Agent prompt copied");
     } catch {
