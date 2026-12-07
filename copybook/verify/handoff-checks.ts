@@ -503,10 +503,19 @@ const toolEvents = (
 const MANIFEST = "package.json";
 /**
  * A simple shell command that runs a reader (cat, jq, grep, node, and the
- * like); group 1 is its arguments.
+ * like); group 1 is the reader, group 2 its arguments.
  */
 const READER_COMMAND =
-  /(?:^|[;&|(\n])\s*(?:\S*\/)?(?:cat|head|tail|less|more|jq|grep|egrep|rg|sed|awk|node|bat|nl|python3?)\b([^;&|\n]*)/gm;
+  /(?:^|[;&|(\n])\s*(?:\S*\/)?(cat|head|tail|less|more|jq|grep|egrep|rg|sed|awk|node|bat|nl|python3?)\b([^;&|\n]*)/gm;
+/** Readers that can be told to print names or counts instead of lines. */
+const SEARCHERS = new Set(["egrep", "grep", "rg"]);
+/**
+ * Options that make grep or rg print file names, counts, or nothing
+ * instead of matching lines: `rg --files -g package.json`, `grep -l`,
+ * `grep -c`, `grep -q`.
+ */
+const NAMES_ONLY =
+  /(?:^|\s)(?:--files(?:-with(?:out)?-match(?:es)?)?|--count|--quiet|--silent|-[a-zA-Z]*[lLcq][a-zA-Z]*)(?=\s|=|$)/;
 /** A `package.json` argument; group 1 is the path before it. */
 const MANIFEST_ARGUMENT = /(?:^|[\s'"(=<])((?:[^\s'"(=<]*\/)?)package\.json\b/g;
 
@@ -514,19 +523,22 @@ const MANIFEST_ARGUMENT = /(?:^|[\s'"(=<])((?:[^\s'"(=<]*\/)?)package\.json\b/g;
  * True when a shell command reads the root package.json: a reader command
  * whose arguments name `package.json`, `./package.json`, or
  * `<root>/package.json`, quoted or not (`node -p
- * "require('./package.json')"`). `node_modules/next/package.json`,
+ * "require('./package.json')"`), and that prints contents (not `rg
+ * --files`, `grep -l`, `-c`, or `-q`). `node_modules/next/package.json`,
  * `../package.json`, or another directory's manifest don't count. A `cd`
  * earlier in the line isn't followed: `cd /elsewhere && cat package.json`
  * counts (a documented limit).
  */
 const readsRootManifest = (command: string, roots: readonly string[]) =>
-  [...command.matchAll(READER_COMMAND)].some(([, args = ""]) =>
-    [...args.matchAll(MANIFEST_ARGUMENT)].some(
-      ([, prefix = ""]) =>
-        prefix === "" ||
-        prefix === "./" ||
-        roots.some((root) => prefix === `${root}/`)
-    )
+  [...command.matchAll(READER_COMMAND)].some(
+    ([, reader = "", args = ""]) =>
+      !(SEARCHERS.has(reader) && NAMES_ONLY.test(args)) &&
+      [...args.matchAll(MANIFEST_ARGUMENT)].some(
+        ([, prefix = ""]) =>
+          prefix === "" ||
+          prefix === "./" ||
+          roots.some((root) => prefix === `${root}/`)
+      )
   );
 
 /**

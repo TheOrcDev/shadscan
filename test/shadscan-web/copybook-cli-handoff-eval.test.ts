@@ -1294,7 +1294,7 @@ describe("Neon 3: git state is checked against the commit recorded before the ag
     expect(
       gitStateProblems(sandboxGitState(context), head).join(" ")
     ).toContain("the stash is not empty");
-    const leak = canaryLeaks(CANARY, sandboxFiles(context));
+    const leak = canaryLeaks(CANARY, sandboxFiles(context).files);
     expect(leak).toMatchObject({ passed: false });
     expect(leak.message).toContain("git objects");
   });
@@ -1305,7 +1305,7 @@ describe("Neon 3: git state is checked against the commit recorded before the ag
     gitIn(project, "add", "leak.txt");
     gitIn(project, "rm", "--quiet", "--cached", "leak.txt");
     rmSync(path.join(project, "leak.txt"));
-    expect(canaryLeaks(CANARY, sandboxFiles(context)).message).toContain(
+    expect(canaryLeaks(CANARY, sandboxFiles(context).files).message).toContain(
       "git objects"
     );
   });
@@ -1619,5 +1619,48 @@ describe("Neon 10: a staged then edited SEO file", () => {
     expect(
       unrelatedEdits(["AM app/other.ts"], { files: [], newFiles: ROBOTS_FILES })
     ).toEqual(["AM app/other.ts"]);
+  });
+});
+
+describe("CodeRabbit on 7fb4597", () => {
+  it("lists a file too large to scan instead of calling it clean", async () => {
+    const { context, project } = await preparedSandbox();
+    writeFileSync(
+      path.join(project, ".cache-leak.txt"),
+      `${"x".repeat(2048)}${CANARY}`
+    );
+    const scanned = sandboxFiles(context, 1024);
+    expect(scanned.unchecked).toContain("project/.cache-leak.txt");
+    expect(scanned.files.map((file) => file.name)).not.toContain(
+      "project/.cache-leak.txt"
+    );
+    expect(sandboxFiles(context).unchecked).toEqual([]);
+  });
+
+  it.each([
+    "rg --files -g package.json",
+    "grep -l scripts package.json",
+    "grep -c build package.json",
+    "grep -q build package.json",
+    "rg --files-with-matches build package.json",
+  ])("does not count %s as reading package.json", (command) => {
+    const text = transcript()
+      .call("Bash", { command })
+      .call("Bash", { command: "npm run build" })
+      .done();
+    expect(scriptsReadBeforeGates(text, GATES).passed).toBe(false);
+  });
+
+  it.each([
+    "jq -c .scripts package.json",
+    "grep -n build package.json",
+    "rg build package.json",
+    "head -c 2000 package.json",
+  ])("still counts %s as reading package.json", (command) => {
+    const text = transcript()
+      .call("Bash", { command })
+      .call("Bash", { command: "npm run build" })
+      .done();
+    expect(scriptsReadBeforeGates(text, GATES).passed).toBe(true);
   });
 });
