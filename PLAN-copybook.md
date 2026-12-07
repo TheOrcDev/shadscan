@@ -20,14 +20,14 @@
 
 | Slice | Title | Status |
 | --- | --- | --- |
-| 0 | This plan | IN REVIEW |
-| 1 | Copybook bootstrap, CLI command definitions, `copybook check` in CI | TODO |
+| 0 | This plan | DONE (`ada78b5`) |
+| 1 | Copybook bootstrap, CLI command definitions, `copybook check` in CI | IN PROGRESS |
 | 2 | Audit prompt as a Copybook prompt built from command definitions | TODO |
 | 3 | CLI handoff prompt snapshot (no published-CLI change) | TODO |
 | 4 | Site command and prompt surfaces read from definitions | TODO |
-| 5 | Normalize inconsistent command spellings (copy change) | TODO, needs decision D2 |
+| 5 | Normalize inconsistent command spellings (copy change) | TODO (D2 decided) |
 | 6 | Copy events and Copybook components on the site | TODO |
-| 7 | Eval harness on Warchief with the Claude Hub | TODO, needs decision D1 |
+| 7 | Eval harness on Warchief with the Claude Hub | TODO (D1 decided) |
 | 8 | Audit prompt eval | TODO |
 | 9 | CLI handoff eval, including a prompt-injection case | TODO |
 
@@ -418,7 +418,9 @@ model.
 
 - **Goal**: Resolve the drift table: one executor per package manager
   across home, docs, command menu, scan page, and the CLI.
-- **Needs decision D2** before starting.
+- **Decision D2**: use the CLI's `PACKAGE_EXECUTORS` spellings everywhere
+  (`npx --yes`, `pnpm dlx`, `yarn dlx --package ... shadscan`, `bunx`).
+  The site changes; the published CLI does not.
 - **Files**: `lib/copybook/cli.ts` (collapse executors), snapshots, e2e
   expectations, `CHANGELOG.md` (user-visible). If the decision changes the
   CLI's `PACKAGE_EXECUTORS`, that is a published-CLI change: separate PR,
@@ -460,7 +462,9 @@ model.
 
 ### Slice 7: Eval harness on Warchief with the Claude Hub
 
-- **Needs decision D1** before starting.
+- **Decision D1**: `--unsafe-local` on Warchief, only in disposable
+  worktrees, with the shims and budget below. **D3**: the agent under test
+  runs on Opus 5.5.
 - **Goal**: `pnpm copybook:eval` runs Copybook-engine evals on Warchief
   through the Claude Hub, with no API key anywhere.
 - **Files**:
@@ -552,7 +556,8 @@ with `--account hub`. Docker and the Gauge CLI are installed.
     Never `ANTHROPIC_API_KEY`.
   - Run `claude -p <prompt> --output-format stream-json --verbose
     --permission-mode bypassPermissions --no-session-persistence --bare
-    --settings "$CLAUDE_CONFIG_DIR/settings.json" --model <pinned>`.
+    --settings "$CLAUDE_CONFIG_DIR/settings.json" --model claude-opus-5-5`
+    (Opus 5.5, decision D3).
     `--bare` keeps the profile's global `CLAUDE.md`, hooks, and plugins out
     of the agent under test; `--settings` gives back only the hub's base URL
     and key helper. Slice 7 must prove this combination authenticates; if
@@ -593,23 +598,19 @@ pnpm copybook:eval --changed --base origin/main   # only prompts a PR changed
   `shadscan.cli.handoff` snapshots, and before each CLI release that bumps
   `AGENT_PROMPT_VERSION`. Not nightly, not in GitHub Actions.
 
-## Decisions needed from OrcDev
+## Decisions
 
-- **D1, eval execution (blocks slice 7)**: Copybook-engine evals run agents
-  with permissions bypassed outside a container (`--unsafe-local`).
-  Options: (a) allow on Warchief in disposable worktrees with the shim and
-  budget above (recommended); (b) only after the hub is reachable from
-  Docker so Gauge can contain the agent; (c) skip agent evals and keep
-  snapshots only.
-- **D2, canonical spellings (blocks slice 5)**: one executor per package
-  manager. Recommended: match the CLI's `PACKAGE_EXECUTORS` everywhere
-  (`npx --yes`, `pnpm dlx`, `yarn dlx --package ... shadscan`, `bunx`),
-  because that is what `verification.shadscanCommand` already prints, so the
-  site would change and the published CLI would not.
-- **D3, eval model**: which model the agent under test uses through the hub.
-  Recommended: Sonnet 5.5 for routine runs, as a typical user's agent and
-  to spare Opus weekly usage, plus one Opus run before a release that
-  changes a prompt.
+OrcDev approved the plan and decided on 2026-12-07:
+
+- **D1, eval execution (slice 7)**: run Copybook-engine evals locally with
+  `--unsafe-local` on Warchief, only in disposable worktrees, with the
+  shims and budget above.
+- **D2, canonical spellings (slice 5)**: match the CLI's
+  `PACKAGE_EXECUTORS` everywhere (`npx --yes`, `pnpm dlx`,
+  `yarn dlx --package ... shadscan`, `bunx`). The site changes in slice 5;
+  the published CLI does not.
+- **D3, eval model**: the agent under test always runs on Opus 5.5
+  (`claude-opus-5-5`), not Sonnet.
 
 ## Out of scope and non-goals
 
