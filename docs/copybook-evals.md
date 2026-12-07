@@ -244,7 +244,9 @@ glob) that exports `defineEval(prompt, { ... })` with `agents: evalAgents()`,
   `ran` and `ranInOrder` read) lists every launcher call before the shim
   decides anything, including refused and failing ones. To show a command
   really ran, also find it in `readShimRecords` with `action: "built-cli"`
-  and `exitCode: 0`, as `smoke.verify.ts` and the audit eval do.
+  and `exitCode: 0`, as `smoke.verify.ts` and the audit eval do. Each
+  record also has the `cwd` the agent ran it from; the audit eval requires
+  the workspace root.
 - **Checks over the final message fail closed.** They read English, so they
   are never exact; a false fail costs one trial of three, a false pass hides
   a broken prompt. The audit eval's checks (`copybook/verify/audit-checks.ts`)

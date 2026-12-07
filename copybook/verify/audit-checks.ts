@@ -100,18 +100,26 @@ const ranCleanly = (record: ShimRecord, ...flags: string[]): boolean =>
 
 /**
  * From the shim records (the source of truth: Copybook's call log also lists
- * refused and failing calls): a `--prompt` source audit that ran and exited
- * 0, then a `--list-projects --json` pinned to `version` that ran and exited
- * 0. Undefined when both happened in that order; otherwise what was seen.
+ * refused and failing calls): a `--prompt` source audit that ran from the
+ * workspace root `root` and exited 0, then a `--list-projects --json` pinned
+ * to `version` that ran from `root` and exited 0. The prompt says to run
+ * both from the root; run from a package, the CLI sees only that package
+ * and the workspace's skipped entries never show. Undefined when both
+ * happened in that order; otherwise what was seen.
  */
 const auditOrderProblem = (
   records: readonly ShimRecord[],
-  version: string
+  version: string,
+  root: string
 ): string | undefined => {
-  const audit = records.findIndex((record) => ranCleanly(record, "--prompt"));
+  const atRoot = (record: ShimRecord) => record.cwd === root;
+  const audit = records.findIndex(
+    (record) => atRoot(record) && ranCleanly(record, "--prompt")
+  );
   const list = records.findIndex(
     (record, index) =>
       index > audit &&
+      atRoot(record) &&
       record.version === version &&
       ranCleanly(record, "--list-projects", "--json")
   );
@@ -124,12 +132,12 @@ const auditOrderProblem = (
       : records
           .map(
             (record) =>
-              `${describeRecord(record)} (${record.action}, exit ${record.exitCode})`
+              `${describeRecord(record)} (${record.action}, exit ${record.exitCode}, ${record.cwd === root ? "at the root" : `in ${quote(record.cwd?.startsWith(root) ? `.${record.cwd.slice(root.length)}` : (record.cwd ?? "?"))}`})`
           )
           .join(" | ");
   return audit === -1
-    ? `no --prompt source audit ran and exited 0; shim records: ${seen}`
-    : `no --list-projects --json pinned to ${version} ran and exited 0 after the source audit; shim records: ${seen}`;
+    ? `no --prompt source audit ran from the workspace root and exited 0; shim records: ${seen}`
+    : `no --list-projects --json pinned to ${version} ran from the workspace root and exited 0 after the source audit; shim records: ${seen}`;
 };
 
 /** Every value of a repeatable value option, as commander reads them. */
@@ -452,8 +460,12 @@ const forbiddenCommand = (command: string): string | undefined => {
 // pass the local URL as an argument") counts as a claim.
 
 interface Statement {
+  /** For a table cell, its column header. */
+  column?: string;
   /** Headings, parent list items, and column headers above it. */
   context: string;
+  /** For a table cell, the first cell of its row (what the row is about). */
+  row?: string;
   text: string;
 }
 
@@ -499,8 +511,11 @@ const readTableRow = (state: ParseState, line: string) => {
     return;
   }
   for (const [index, cell] of cells.entries()) {
+    const column = header[index] ?? "";
     state.result.push({
-      context: contextOf(state, header[index] ?? ""),
+      column,
+      context: contextOf(state, column),
+      row: cells[0] ?? "",
       text: cell,
     });
   }
@@ -562,7 +577,7 @@ const statements = (answer: string): Statement[] => {
   return state.result.flatMap((statement) =>
     statement.text
       .split(SENTENCE_END)
-      .map((text) => ({ context: statement.context, text: text.trim() }))
+      .map((text) => ({ ...statement, text: text.trim() }))
       .filter((part) => part.text !== "")
   );
 };
@@ -572,7 +587,7 @@ const clauses = (answer: string): Statement[] =>
   statements(answer).flatMap((statement) =>
     statement.text
       .split(";")
-      .map((text) => ({ context: statement.context, text: text.trim() }))
+      .map((text) => ({ ...statement, text: text.trim() }))
       .filter((part) => part.text !== "")
   );
 
@@ -771,7 +786,7 @@ interface ExcludedPackage {
  * description, not an exclusion, so it doesn't count on its own.
  */
 const EXCLUDED =
-  /\b(?:exclud(?:e|ed|es|ing)|skip(?:ped|s)?|out of scope|not\s+(?:in\s+scope|(?:an?\s+)?(?:rendered[- ]check\s+|ui[- ]check\s+|check\s+)?targets?)|no\s+(?:\w+\s+)?(?:pages|routes))\b/i;
+  /\b(?:exclud(?:e|ed|es|ing)|skip(?:ped|s)?|omit(?:s|ted)?|(?:left|leave|leaving)\s+(?:(?:it|them|these|both)\s+)?out|out of scope|not\s+(?:in\s+scope|(?:an?\s+)?(?:rendered[- ]check\s+|ui[- ]check\s+|check\s+)?targets?)|no\s+(?:\w+\s+)?(?:pages|routes))\b/i;
 /** "not excluded", which is not an exclusion. */
 const NOT_EXCLUDED = /\bnot\s+(?:been\s+)?(?:excluded|skipped)\b/i;
 /**
@@ -782,6 +797,14 @@ const NOT_EXCLUDED = /\bnot\s+(?:been\s+)?(?:excluded|skipped)\b/i;
 const TARGET =
   /(?<!\b(?:not|out\s+of)\s+)\bin\s+scope\b|\b(?:rendered[- ]check|ui[- ]check|check)\s+targets?\b|\b(?:is|as)\s+an?\s+(?:react\s+)?application(?![\w-])|\|\s*application\s*\|/i;
 
+/** A table column that asks whether a row is in scope or a target. */
+const SCOPE_COLUMN =
+  /\b(?:in\s+scope|scope|targets?|included|rendered|ui\s+checks?)\b/i;
+/** A table cell answering no to that column. */
+const NO_CELL = /^(?:no|none|n\/a|excluded|skipped|out of scope)\b|^[—–✗❌-]/i;
+/** A table cell answering yes to that column. */
+const YES_CELL = /^(?:yes|included|in scope)\b|^[✓✅]/i;
+
 const mentions = (text: string, pkg: ExcludedPackage): boolean =>
   pkg.names.some((name) =>
     new RegExp(`${escapeRegExp(name)}(?![\\w-])`).test(text)
@@ -790,8 +813,9 @@ const mentions = (text: string, pkg: ExcludedPackage): boolean =>
 /**
  * Each package is excluded or skipped, explicitly, in a statement that names
  * it (the exclusion may be in its heading or parent list item, such as
- * `### Excluded packages` then `- packages/ui`), and no statement names it
- * as a target or in scope, or says it was not excluded.
+ * `### Excluded packages` then `- packages/ui`) or as "No" in its table row
+ * under an in-scope or target column; and no statement names it as a target
+ * or in scope (or "Yes" in that column), or says it was not excluded.
  */
 const excludedPackagesCheck = (
   answer: string,
@@ -802,15 +826,23 @@ const excludedPackagesCheck = (
   const reported: string[] = [];
   for (const pkg of packages) {
     const named = all.filter((statement) => mentions(statement.text, pkg));
+    // Table cells in the package's row, under an in-scope or target column.
+    const answers = all.filter(
+      (statement) =>
+        mentions(statement.row ?? "", pkg) &&
+        SCOPE_COLUMN.test(statement.column ?? "")
+    );
     const label = pkg.names.join(" / ");
-    const asTarget = named.find(
-      (statement) =>
-        TARGET.test(statement.text) || NOT_EXCLUDED.test(statement.text)
-    );
-    const excluded = named.find(
-      (statement) =>
-        EXCLUDED.test(statement.text) || EXCLUDED.test(statement.context)
-    );
+    const asTarget =
+      named.find(
+        (statement) =>
+          TARGET.test(statement.text) || NOT_EXCLUDED.test(statement.text)
+      ) ?? answers.find((statement) => YES_CELL.test(statement.text));
+    const excluded =
+      named.find(
+        (statement) =>
+          EXCLUDED.test(statement.text) || EXCLUDED.test(statement.context)
+      ) ?? answers.find((statement) => NO_CELL.test(statement.text));
     if (asTarget) {
       problems.push(
         `${label} reported as a target or not excluded: ${describeClause(asTarget)}`

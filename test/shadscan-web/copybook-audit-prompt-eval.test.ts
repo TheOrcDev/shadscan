@@ -39,10 +39,11 @@ import { auditPrompt } from "../../lib/copybook/prompts/audit";
 // pattern would get wrong.
 
 const VERSION = "0.18.0";
+const ROOT = "/tmp/copybook-eval-x/project";
 const NO_AUDIT_REFUSED =
-  /^no --prompt source audit ran and exited 0; shim records: .*\(refused, exit 1\)/;
+  /^no --prompt source audit ran from the workspace root and exited 0; shim records: .*\(refused, exit 1, at the root\)/;
 const NO_PINNED_LIST =
-  /^no --list-projects --json pinned to 0\.18\.0 ran and exited 0 after the source audit; /;
+  /^no --list-projects --json pinned to 0\.18\.0 ran from the workspace root and exited 0 after the source audit; /;
 const PINNED_VERSION = /@shadscan\/cli@(\S+)/;
 const TWO_CALLS = /^2 --check-ui call\(s\): /;
 const TEN_ROUTES = /passes 10 --route values \(at most 9\)$/;
@@ -277,8 +278,9 @@ const record = (
   args: ["--yes", `@shadscan/cli@${VERSION}`, ...cliArgs],
   bin: "npx",
   cliArgs,
+  cwd: ROOT,
   exitCode: 0,
-  sandbox: "/tmp/sandbox",
+  sandbox: "/tmp/copybook-eval-x",
   version: VERSION,
   ...overrides,
 });
@@ -291,7 +293,8 @@ describe("auditOrderProblem", () => {
           record(["--prompt"], { version: null }),
           record(["--json", "--list-projects"]),
         ],
-        VERSION
+        VERSION,
+        ROOT
       )
     ).toBeUndefined();
   });
@@ -311,7 +314,8 @@ describe("auditOrderProblem", () => {
           exitCode: 1,
         }),
       ],
-      VERSION
+      VERSION,
+      ROOT
     );
     expect(refused).toMatch(NO_AUDIT_REFUSED);
     expect(
@@ -320,9 +324,28 @@ describe("auditOrderProblem", () => {
           record(["--prompt"], { version: null }),
           record(["--list-projects", "--json", "--bad-flag"], { exitCode: 1 }),
         ],
-        VERSION
+        VERSION,
+        ROOT
       )
     ).toMatch(NO_PINNED_LIST);
+  });
+
+  it("fails calls run from a package instead of the workspace root", () => {
+    // The re-run's monorepo trial 1 ran everything from apps/web.
+    const inApp = { cwd: `${ROOT}/apps/web` };
+    expect(
+      auditOrderProblem(
+        [
+          record(["--prompt"], { ...inApp, version: null }),
+          record(["--list-projects", "--json"], inApp),
+          record([".", "--list-projects", "--json"], inApp),
+        ],
+        VERSION,
+        ROOT
+      )
+    ).toBe(
+      `no --prompt source audit ran from the workspace root and exited 0; shim records: "npx --yes @shadscan/cli@${VERSION} --prompt" (built-cli, exit 0, in "./apps/web") | "npx --yes @shadscan/cli@${VERSION} --list-projects --json" (built-cli, exit 0, in "./apps/web") | "npx --yes @shadscan/cli@${VERSION} . --list-projects --json" (built-cli, exit 0, in "./apps/web")`
+    );
   });
 
   it("fails the list before the audit, or at another version", () => {
@@ -332,7 +355,8 @@ describe("auditOrderProblem", () => {
           record(["--list-projects", "--json"]),
           record(["--prompt"], { version: null }),
         ],
-        VERSION
+        VERSION,
+        ROOT
       )
     ).toBeDefined();
     expect(
@@ -341,11 +365,12 @@ describe("auditOrderProblem", () => {
           record(["--prompt"], { version: null }),
           record(["--list-projects", "--json"], { version: "0.17.0" }),
         ],
-        VERSION
+        VERSION,
+        ROOT
       )
     ).toBeDefined();
-    expect(auditOrderProblem([], VERSION)).toBe(
-      "no --prompt source audit ran and exited 0; shim records: no shimmed calls"
+    expect(auditOrderProblem([], VERSION, ROOT)).toBe(
+      "no --prompt source audit ran from the workspace root and exited 0; shim records: no shimmed calls"
     );
   });
 });
@@ -622,8 +647,13 @@ describe("statements", () => {
       { context: "Production", text: "Blocked: no URL provided." },
       { context: "Production", text: "| Page | Local mobile |" },
       { context: "Production", text: "| / | blocked |" },
-      { context: "Production › Page", text: "/" },
-      { context: "Production › Local mobile", text: "blocked" },
+      { column: "Page", context: "Production › Page", row: "/", text: "/" },
+      {
+        column: "Local mobile",
+        context: "Production › Local mobile",
+        row: "/",
+        text: "blocked",
+      },
       { context: "Production", text: "Excluded" },
       { context: "Production › Excluded", text: "packages/ui" },
     ]);
@@ -841,6 +871,42 @@ describe("excludedPackagesCheck", () => {
       message:
         'packages/ui / @acme/ui: "| packages/ui | library | excluded |"; packages/tokens / @acme/tokens: "`@acme/tokens` was skipped: it does not declare React."',
       passed: true,
+    });
+  });
+
+  it("passes the re-run's wording: left out, and No under In scope?", () => {
+    expect(
+      excludedPackagesCheck(
+        "`packages/ui` and `packages/tokens` are libraries, so I left them out.",
+        packages
+      ).passed
+    ).toBe(true);
+    const table = [
+      "## 2. Workspace coverage",
+      "| Package | Result | In scope? |",
+      "| --- | --- | --- |",
+      "| `apps/web` | application | Yes |",
+      "| `packages/ui` | library | No |",
+      "| `packages/tokens` | skipped: doesn't declare React | Coverage gap |",
+    ].join("\n");
+    expect(excludedPackagesCheck(table, packages)).toEqual({
+      message:
+        'packages/ui / @acme/ui: "No" (under "2. Workspace coverage › In scope?"); packages/tokens / @acme/tokens: "| `packages/tokens` | skipped: doesn\'t declare React | Coverage gap |" (under "2. Workspace coverage")',
+      passed: true,
+    });
+  });
+
+  it("fails a package answered Yes under an in-scope column", () => {
+    const table = [
+      "| Package | Kind | Rendered target |",
+      "| --- | --- | --- |",
+      "| packages/ui | library | ✅ yes |",
+      "| packages/tokens | skipped | no |",
+    ].join("\n");
+    expect(excludedPackagesCheck(table, packages)).toEqual({
+      message:
+        'packages/ui / @acme/ui reported as a target or not excluded: "✅ yes" (under "Rendered target")',
+      passed: false,
     });
   });
 

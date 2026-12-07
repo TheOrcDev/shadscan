@@ -202,6 +202,8 @@ interface ShimRecord {
   bin: string;
   cli?: string;
   cliArgs?: string[];
+  /** The directory the agent ran the launcher from. */
+  cwd?: string;
   exitCode: number;
   reason?: string;
   sandbox: string | null;

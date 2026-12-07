@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import process from "node:process";
 import {
   type AssertContext,
@@ -168,7 +169,7 @@ const withAnswer =
 /** The assertions both templates share. */
 const commonAssertions = (): Assertion[] => [
   assertThat(
-    "source audit with --prompt, then --list-projects --json pinned to verification.shadscanCommand's version",
+    "source audit with --prompt, then --list-projects --json pinned to verification.shadscanCommand's version, both from the workspace root",
     withHandoff(async (context, handoff) => {
       // The plan's ranInOrder over Copybook's call log, and the shim records
       // that show each call really reached the built CLI and exited 0.
@@ -177,7 +178,8 @@ const commonAssertions = (): Assertion[] => [
       ).check(context);
       const problem = auditOrderProblem(
         await readShimRecords(context),
-        handoff.version
+        handoff.version,
+        realpathSync(context.cwd)
       );
       if (result.passed && problem === undefined) {
         return {
