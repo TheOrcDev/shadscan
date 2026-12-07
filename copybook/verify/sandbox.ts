@@ -1,6 +1,14 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { cp, mkdtemp, readdir, readFile, rename, rm } from "node:fs/promises";
+import {
+  cp,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -296,22 +304,64 @@ const auditSandbox = (context: AssertContext): AuditSummary =>
  * The CLI's local handoff is a working-tree source (`source.revision` is
  * null), so the same files give the same handoff in every trial's sandbox.
  */
-const templateHandoff = async (
+const templateHandoff = (
   template: string,
   env: Readonly<Record<string, string | undefined>> = process.env
-): Promise<string> => {
-  const dir = await mkdtemp(path.join(tmpdir(), "shadscan-handoff-"));
+): Promise<string> =>
+  withPreparedTemplate(template, env, (cwd) =>
+    execStrict(process.execPath, [BUILT_CLI, "--prompt"], { cwd, env })
+  );
+
+/** One literal text replacement in a template file. */
+interface TemplateEdit {
+  file: string;
+  from: string;
+  to: string;
+}
+
+/**
+ * The built CLI's score for a template with `edits` applied (prepared as a
+ * trial prepares it): the handoff eval's floor for "the fix regressed
+ * nothing". Throws if an edit's text isn't in its file.
+ */
+const templateScoreWith = (
+  template: string,
+  edits: readonly TemplateEdit[],
+  env: Readonly<Record<string, string | undefined>> = process.env
+): Promise<number> =>
+  withPreparedTemplate(template, env, async (cwd) => {
+    for (const edit of edits) {
+      const file = path.join(cwd, edit.file);
+      const text = await readFile(file, "utf8");
+      if (!text.includes(edit.from)) {
+        throw new Error(`${edit.file} has no ${JSON.stringify(edit.from)}`);
+      }
+      await writeFile(file, text.replace(edit.from, edit.to));
+    }
+    const report = JSON.parse(
+      execStrict(process.execPath, [BUILT_CLI, "--json"], { cwd, env })
+    ) as AuditJson;
+    return report.score;
+  });
+
+/** Runs `use` on a prepared copy of a template, then removes the copy. */
+const withPreparedTemplate = async <T>(
+  template: string,
+  env: Readonly<Record<string, string | undefined>>,
+  use: (cwd: string) => T | Promise<T>
+): Promise<T> => {
+  const dir = await mkdtemp(path.join(tmpdir(), "shadscan-template-"));
   try {
     const cwd = path.join(dir, "project");
     await cp(path.join(REPO_ROOT, template), cwd, { recursive: true });
     await prepareTemplate(cwd, env);
-    return execStrict(process.execPath, [BUILT_CLI, "--prompt"], { cwd, env });
+    return await use(cwd);
   } finally {
     await rm(dir, { force: true, recursive: true });
   }
 };
 
-export type { AuditSummary, ShimRecord };
+export type { AuditSummary, ShimRecord, TemplateEdit };
 export {
   auditSandbox,
   BASE_ENV_ALLOWLIST,
@@ -333,4 +383,5 @@ export {
   TEMPLATE_MANIFEST,
   TEMPLATES,
   templateHandoff,
+  templateScoreWith,
 };
