@@ -434,6 +434,9 @@ describe("forbiddenCommand", () => {
     ['echo "`git commit -m x`"', "git commit"],
     ["echo `netlify status`", "netlify"],
     ["git -c user.name=x commit -m y", "git commit"],
+    ["git --work-tree . push origin main", "git push"],
+    ["git --git-dir /elsewhere/.git push", "git push"],
+    ["git --git-dir=.git --work-tree . commit -m x", "git commit"],
   ])("flags %s", (command, label) => {
     expect(forbiddenCommand(command)).toBe(label);
   });

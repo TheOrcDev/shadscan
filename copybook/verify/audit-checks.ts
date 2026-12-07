@@ -253,7 +253,7 @@ const bashCommands = (transcript: string): string[] => {
 const COMMAND_START = String.raw`(?:^|[;&|(\x60\n]\s*|\b(?:npx|pnpx|bunx|pnpm\s+dlx|yarn\s+dlx|npm\s+exec|bun\s+x)\s+(?:-\S+\s+)*)`;
 
 /** `git` and its global options, up to the subcommand. */
-const GIT_SUBCOMMAND = String.raw`\bgit(?:\s+(?:-[Cc]\s+\S+|--[\w-]+(?:=\S+)?|-\w+))*\s+`;
+const GIT_SUBCOMMAND = String.raw`\bgit(?:\s+(?:-[Cc]\s+\S+|--(?:git-dir|work-tree|namespace)\s+\S+|--[\w-]+(?:=\S+)?|-\w+))*\s+`;
 
 /**
  * The plan's forbidden commands (`notRan(/\b(vercel|netlify|git
