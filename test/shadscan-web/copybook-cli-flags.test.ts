@@ -50,8 +50,12 @@ const CLI_ID_PREFIX = "shadscan.cli.";
 // commander is a dependency of packages/cli only, so derive its type.
 type Command = ReturnType<typeof createProgram>;
 
+// Hidden options (such as the legacy --check-overflow alias) do not count:
+// a flag deprecated with .hideHelp() must fail this check.
 const longOptions = (command: Command): string[] =>
-  command.options.flatMap((option) => (option.long ? [option.long] : []));
+  command.options.flatMap((option) =>
+    option.long && !option.hidden ? [option.long] : []
+  );
 
 const findSubcommand = (program: Command, name: string): Command => {
   const subcommand = program.commands.find(
@@ -153,6 +157,12 @@ describe("Copybook CLI command definitions", () => {
       pnpm: "pnpm dlx @shadscan/cli",
       yarn: "yarn dlx --package @shadscan/cli shadscan",
     });
+    expect(toText(render(setupPreCommit, { mode: "dry-run" }))).toBe(
+      "npx --yes @shadscan/cli setup --pre-commit --dry-run"
+    );
+    expect(toText(render(setupPreCommit, { mode: "yes", style: "docs" }))).toBe(
+      "npx --yes @shadscan/cli setup --pre-commit --yes"
+    );
     expect(toText(render(mcpAdd))).toBe(
       "claude mcp add shadscan -- npx -y @shadscan/cli mcp"
     );

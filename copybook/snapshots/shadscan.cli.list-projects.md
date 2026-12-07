@@ -6,6 +6,7 @@ source: lib/copybook/cli.ts#listProjects
 placements:
   - site/home/get-started
   - site/docs
+  - site/command-menu
 params:
   packageManager: npm
   style: canonical

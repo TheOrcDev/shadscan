@@ -130,6 +130,8 @@ const runCli = ({ packageManager: pm, style: s, version: v }: RunValues) =>
   EXECUTORS[EXECUTOR_STYLES[s][pm]](v ? `${CLI_PACKAGE}@${v}` : CLI_PACKAGE);
 
 const SITE_PLACEMENTS = ["site/home/get-started", "site/docs"];
+// The audit prompt embeds these; it shows on home, /docs, and the command menu.
+const AUDIT_PROMPT_PLACEMENTS = [...SITE_PLACEMENTS, "site/command-menu"];
 
 const run = defineCommand({
   id: "shadscan.cli.run",
@@ -152,7 +154,7 @@ const run = defineCommand({
 const prompt = defineCommand({
   id: "shadscan.cli.prompt",
   title: "Print a paste-ready agent prompt",
-  placements: SITE_PLACEMENTS,
+  placements: AUDIT_PROMPT_PLACEMENTS,
   params: { packageManager, style, version },
   template: (t, v) => t`${runCli(v)} ${CLI_FLAGS.prompt}`,
 });
@@ -160,7 +162,7 @@ const prompt = defineCommand({
 const listProjects = defineCommand({
   id: "shadscan.cli.list-projects",
   title: "List workspace projects as JSON",
-  placements: SITE_PLACEMENTS,
+  placements: AUDIT_PROMPT_PLACEMENTS,
   params: { packageManager, style, version },
   template: (t, v) =>
     t`${runCli(v)} ${CLI_FLAGS.listProjects} ${CLI_FLAGS.json}`,
@@ -169,7 +171,7 @@ const listProjects = defineCommand({
 const checkUi = defineCommand({
   id: "shadscan.cli.check-ui",
   title: "Check rendered UI at a URL",
-  placements: SITE_PLACEMENTS,
+  placements: AUDIT_PROMPT_PLACEMENTS,
   params: {
     packageManager,
     style,

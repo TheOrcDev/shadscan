@@ -426,6 +426,13 @@ model.
   PR or the pin check fails with "matches nothing". Client components
   (`"use client"`) importing `@copybook/core` is fine (no deps), but prefer
   rendering on the server and passing strings or `Rendered` JSON down.
+  `app/scan/repository-scanner.tsx` (`CliFallback`) appends a
+  repository-derived `projectPath` to the scan command. Render the base
+  command from `shadscan.cli.run` without `path`, and keep appending
+  `projectPath` where it is today, with its validation
+  (`PortableSubdirectorySchema` in `lib/shadscan-web/normalize-repository.ts`)
+  and any quoting. Never pass it as a definition param: params are inserted
+  verbatim.
 
 ### Slice 5: One spelling per package manager (copy change)
 
@@ -435,10 +442,7 @@ model.
   (`npx --yes`, `pnpm dlx`, `yarn dlx --package ... shadscan`, `bunx`).
   The site changes; the published CLI does not.
 - **Files**: `lib/copybook/cli.ts` (collapse executors), snapshots, e2e
-  expectations, `CHANGELOG.md` (user-visible). If the decision changes the
-  CLI's `PACKAGE_EXECUTORS`, that is a published-CLI change: separate PR,
-  `verification.shadscanCommand` is part of the report contract, and it
-  ships in a release.
+  expectations, `CHANGELOG.md` (user-visible).
 - **Risks**: `npx` without `--yes` prompts interactively in some npm
   versions; `yarn dlx --quiet` hides install output. Pick deliberately.
 

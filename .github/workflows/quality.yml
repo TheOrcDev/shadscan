@@ -40,14 +40,32 @@ jobs:
         run: pnpm check
       - name: Check generated rule catalog
         run: pnpm docs:check
-      # The checkout is shallow and persists no credentials; fetch the public
-      # base branch so Copybook can compare against it.
+      # Pull requests compare against their base branch. The checkout is
+      # shallow and persists no credentials, so force-fetch the public base
+      # ref (forced, so reruns and an advanced base never fail to update it).
       - name: Fetch base branch for Copybook
-        run: git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
-      - name: Check Copybook definitions
-        run: pnpm copybook:check --base origin/main
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: git fetch --no-tags --depth=1 origin "+${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+      - name: Check Copybook definitions against the base branch
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: pnpm copybook:check --base "origin/${BASE_REF}"
       - name: Test changed Copybook commands
-        run: pnpm copybook:test --tier syntax --changed --base origin/main
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: pnpm copybook:test --tier syntax --changed --base "origin/${BASE_REF}"
+      # On push there is no base to diff against, so check and test every
+      # definition.
+      - name: Check Copybook definitions
+        if: github.event_name != 'pull_request'
+        run: pnpm copybook:check
+      - name: Test all Copybook commands
+        if: github.event_name != 'pull_request'
+        run: pnpm copybook:test --tier syntax
       - name: Audit production dependencies
         run: pnpm audit:dependencies
       - name: Typecheck CLI
