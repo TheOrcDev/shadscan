@@ -40,6 +40,14 @@ jobs:
         run: pnpm check
       - name: Check generated rule catalog
         run: pnpm docs:check
+      # The checkout is shallow and persists no credentials; fetch the public
+      # base branch so Copybook can compare against it.
+      - name: Fetch base branch for Copybook
+        run: git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
+      - name: Check Copybook definitions
+        run: pnpm copybook:check --base origin/main
+      - name: Test changed Copybook commands
+        run: pnpm copybook:test --tier syntax --changed --base origin/main
       - name: Audit production dependencies
         run: pnpm audit:dependencies
       - name: Typecheck CLI

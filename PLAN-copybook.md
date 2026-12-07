@@ -315,6 +315,12 @@ model.
     and `https://copybook.dev/llms.txt` is the reference.
 - **Tests/evals**: the flag cross-check test; `copybook check`.
 - **CI**: the two new quality steps.
+- **As built**: `@copybook/core` and `@copybook/cli` pinned at 0.6.1
+  (0.6.2 is not on npm as of 2026-12-07). Executors are keyed by spelling,
+  and a `style` param (`canonical`, `home`, `docs`) picks each surface's
+  spelling per package manager; slice 5 removes `home` and `docs`. Setup
+  flags are `SETUP_FLAGS`, checked against the `setup` subcommand. CI runs
+  `copybook test` with `--tier syntax`.
 - **Measure, don't assume**: whether `toText` with `markdown` or `plain`
   reproduces an inline command exactly as today's text (no backticks, no
   fences). Record the answer in this plan's slice 2 notes.
@@ -334,6 +340,13 @@ model.
 - **Files**: `lib/copybook/prompts/audit.ts` (new); `lib/agent-prompt.ts`
   (now renders the definition); `copybook/snapshots/shadscan.site.audit-prompt.md`;
   `test/shadscan-web/agent-prompt.test.ts`.
+- **`toText` format (measured in slice 1, Copybook 0.6.1)**: an embedded
+  `t.cmd()` renders as bare text, with no backticks and no fences, in both
+  `format: "markdown"` (the default for prompts) and `format: "plain"`, on
+  its own line or inline in a sentence. Only `t.code()` blocks differ:
+  `markdown` wraps them in a fence, `plain` does not. The audit prompt has
+  no code blocks, so `toText(render(auditPrompt))` with the default is the
+  expected byte-identical form; the fixture assertion below proves it.
 - **Byte-identity proof**: before editing, copy today's constant into
   `test/shadscan-web/fixtures/agent-audit-prompt.v1.txt` and assert
   `AGENT_AUDIT_PROMPT === readFile(...)`. Keep that assertion until the

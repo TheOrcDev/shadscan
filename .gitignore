@@ -22,6 +22,10 @@
 # production
 /build
 /.shadscan-runtime/
+
+# copybook (test results, eval history) and gauge
+/.copybook/
+/.gauge/
 /packages/*/dist
 
 # misc

@@ -24,6 +24,14 @@ Biome (the underlying engine) provides robust linting and formatting. Most issue
 
 ---
 
+## Commands and Agent Prompts (Copybook)
+
+- Commands and agent prompts shown to people are Copybook definitions in `lib/copybook`. CLI flags and executors live in `lib/copybook/cli.ts`.
+- After changing a definition, run `pnpm copybook:snapshot` and commit the `copybook/snapshots` diff. Never edit snapshots by hand; `pnpm copybook:check` must pass.
+- Reference: `https://copybook.dev/llms.txt`. Plan and status: `PLAN-copybook.md`.
+
+---
+
 ## Core Principles
 
 Write code that is **accessible, performant, type-safe, and maintainable**. Focus on clarity and explicit intent over brevity.

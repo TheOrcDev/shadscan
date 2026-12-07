@@ -63,6 +63,7 @@ surfaces.
 | Web repository scanner | `app/scan`, `lib/shadscan-web` | `test/shadscan-web`, `test/e2e`, `docs/web-scanner.md` |
 | Database schema and migrations | `lib/db`, `drizzle` | database contract tests and `docs/database-roles.md` |
 | Release automation | `.github/workflows`, `packages/cli/scripts` | `docs/releasing.md` |
+| Commands and agent prompts shown to people | `lib/copybook`, `copybook.config.ts` | `copybook/snapshots`, `test/shadscan-web/copybook-cli-flags.test.ts`, `PLAN-copybook.md` |
 
 The repository root is a private Next.js application. Only
 `packages/cli` is published to npm.
@@ -115,6 +116,23 @@ A rule change is a public product change. When adding or changing a rule:
 pnpm docs:check
 ```
 
+## Commands and Agent Prompts
+
+The copy-paste commands and coding-agent prompts the site shows are moving
+into [Copybook](https://copybook.dev) definitions in `lib/copybook` (see
+`PLAN-copybook.md`). CLI flag spellings and package-manager executors live in
+`lib/copybook/cli.ts`; a test fails if a flag there is not registered by the
+CLI. To change a command or prompt:
+
+1. Edit the definition in `lib/copybook`.
+2. Regenerate the snapshots with `pnpm copybook:snapshot`.
+3. Review the diff in `copybook/snapshots`; it shows the text people will
+   copy, including every prompt that embeds the command.
+4. Commit the definition and the snapshots together.
+
+Never edit `copybook/snapshots` by hand. `pnpm copybook:check` fails on a
+missing, stale, or orphaned snapshot, and CI runs it on every pull request.
+
 ## Database Changes
 
 Start database changes in `lib/db/schema.ts`, then generate and validate the
@@ -143,6 +161,7 @@ proportion to the change:
 | Types across the workspace | `pnpm typecheck` |
 | Production build and trace checks | `pnpm build` |
 | Packed npm artifact | `pnpm cli:smoke` |
+| Commands and agent prompts | `pnpm copybook:check`, `pnpm test:web` |
 
 Install Chromium once before running browser tests locally:
 
