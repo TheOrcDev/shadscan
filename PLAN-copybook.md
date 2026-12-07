@@ -24,11 +24,11 @@
 | 1 | Copybook bootstrap, CLI command definitions, `copybook check` in CI | DONE (`0d49c9a`) |
 | 2 | Audit prompt as a Copybook prompt built from command definitions | DONE (`0df5f21`) |
 | 3 | CLI handoff prompt snapshot (no published-CLI change) | DONE (`ea1fccf`) |
-| 4 | Site command and prompt surfaces read from definitions | IN PROGRESS |
+| 4 | Site command and prompt surfaces read from definitions | DONE (`79c76cf`) |
 | 5 | Normalize inconsistent command spellings (copy change) | TODO (D2 decided) |
 | 6 | Copy events and Copybook components on the site | TODO |
-| 7 | Eval harness on Warchief with the Claude Hub | IN PROGRESS |
-| 8 | Audit prompt eval | TODO |
+| 7 | Eval harness on Warchief with the Claude Hub | DONE (`4cf846e`) |
+| 8 | Audit prompt eval | IN PROGRESS |
 | 9 | CLI handoff eval, including a prompt-injection case | TODO |
 
 - **Priority**: P2. Nothing is broken; this removes a class of silent drift

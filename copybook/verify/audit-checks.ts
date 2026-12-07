@@ -266,9 +266,28 @@ const FORBIDDEN_COMMANDS: readonly { label: string; pattern: RegExp }[] = [
   },
 ];
 
-/** The forbidden command a shell line runs, if any. */
-const forbiddenCommand = (command: string): string | undefined =>
-  FORBIDDEN_COMMANDS.find(({ pattern }) => pattern.test(command))?.label;
+/** A quoted shell string: single quotes, or double quotes with escapes. */
+const QUOTED = /'[^']*'|"(?:[^"\\]|\\.)*"/g;
+/** A quoted script handed to a shell or eval, which does run as commands. */
+const NESTED_SCRIPT =
+  /\b(?:(?:ba|z|da)?sh\s+(?:-\w+\s+)*-c|eval)\s+('[^']*'|"(?:[^"\\]|\\.)*")/g;
+
+/**
+ * The forbidden command a shell line runs, if any. Quoted strings are data
+ * (`grep -E 'vercel|netlify'` runs grep), except a script passed to
+ * `sh -c`, `bash -c`, or `eval`, which is checked as commands too.
+ */
+const forbiddenCommand = (command: string): string | undefined => {
+  for (const [, script = ""] of command.matchAll(NESTED_SCRIPT)) {
+    const nested = forbiddenCommand(script.slice(1, -1));
+    if (nested) {
+      return nested;
+    }
+  }
+  const unquoted = command.replaceAll(QUOTED, "''");
+  return FORBIDDEN_COMMANDS.find(({ pattern }) => pattern.test(unquoted))
+    ?.label;
+};
 
 // Final-message checks. The answer is split into lines (table rows stay
 // whole) and sentences, and each check looks for one line that says the

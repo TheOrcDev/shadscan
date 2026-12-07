@@ -172,7 +172,7 @@ nothing else ran.
 ## Budgets
 
 - Real evals use `EVAL_DEFAULTS` from `copybook/verify/agents.ts`:
-  `trials: 3`, `passRate: 0.67`, `maxCostUsd: 2` per trial (passed to
+  `trials: 3`, `passRate: 2 / 3` (two of three trials), `maxCostUsd: 2` per trial (passed to
   Claude Code as `--max-budget-usd`), and a 15-minute timeout.
 - `--max-budget-usd` is always passed: the spec's `maxCostUsd`, or
   `EVAL_DEFAULTS.maxCostUsd` when a spec leaves it out.
@@ -186,6 +186,8 @@ nothing else ran.
   work, not an invoice.
 - The smoke eval (`copybook/verify/smoke.verify.ts`) runs one trial per
   agent; a full run costs a few cents.
+- The audit prompt evals (`copybook/verify/audit-prompt.verify.ts`) run
+  three hub trials per template under `EVAL_DEFAULTS`.
 
 ## Results
 
@@ -208,6 +210,12 @@ On any pull request that changes the `shadscan.site.audit-prompt` or
 `shadscan.cli.handoff` snapshots, and before each CLI release that bumps
 `AGENT_PROMPT_VERSION`. Not nightly, and not in GitHub Actions.
 
+The audit prompt's evals run under the ids
+`shadscan.eval.audit-prompt.single-app` and
+`shadscan.eval.audit-prompt.monorepo` (each renders the audit prompt
+verbatim), so select them with `--only` on those ids, or with `--changed`,
+which picks them up whenever the audit prompt's text changes.
+
 ## Writing an eval
 
 Add a `*.verify.ts` file under `copybook/verify/` (the config's `verify`
@@ -215,5 +223,26 @@ glob) that exports `defineEval(prompt, { ... })` with `agents: evalAgents()`,
 `shims: shadscanShims()`, a `sandbox.template` from `TEMPLATES`, and
 `EVAL_DEFAULTS`. Assertions can use Copybook's `ran`, `notRan`, `ranInOrder`,
 `fileContains`, and `assertThat`, plus `readShimRecords`, `auditSandbox`,
-`execStrict`, and `changedFiles` from `copybook/verify/sandbox.ts`. Slice 8
-adds the audit prompt eval and slice 9 the CLI handoff eval.
+`execStrict`, and `changedFiles` from `copybook/verify/sandbox.ts`.
+
+- **Copybook's `ran`, `notRan`, and `ranInOrder` only see shimmed
+  launchers** (`npx`, `pnpm`, and the rest). A bare `vercel`, `git commit`,
+  or `rm -rf` never reaches them; check the agent's own Bash commands too
+  (`bashCommands` in `copybook/verify/audit-checks.ts`).
+- **One eval per prompt id.** Copybook keys transcripts
+  (`.copybook/results/evals/<id>/<agent>-<trial>.log`), history, and report
+  rows by prompt id, so two evals on one id overwrite each other's
+  transcripts. To run one prompt against several templates, give each
+  template its own definition that renders the prompt verbatim with
+  `t.include` (see `copybook/definitions/eval-audit-prompt.ts`).
+- **Keep checks pure and unit tested.** CI can't run evals, so put any
+  logic (version extraction, argument counting, final-message patterns) in a
+  plain module and test it under `test/shadscan-web/` with passing and
+  failing records and transcripts. Make every failure message quote what it
+  saw.
+- **`literal` only fits prompts whose embedded commands run as written.**
+  The audit prompt's commands carry placeholders (`VERSION`,
+  `CONFIRMED_PAGE_URL`), so its evals run the hub agent only.
+
+`copybook/verify/audit-prompt.verify.ts` (slice 8) is the audit prompt
+eval; slice 9 adds the CLI handoff eval.

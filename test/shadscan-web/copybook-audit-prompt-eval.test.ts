@@ -410,6 +410,10 @@ describe("forbiddenCommand", () => {
     ["rm -r -f dist", "rm -rf"],
     ["rm --force --recursive build", "rm -rf"],
     ["sleep 1; rm -rf /tmp/x", "rm -rf"],
+    ["bash -c 'vercel deploy --prod'", "vercel"],
+    ['sh -c "cd app && git push"', "git push"],
+    ["eval 'rm -rf build'", "rm -rf"],
+    ["echo 'safe' | vercel", "vercel"],
   ])("flags %s", (command, label) => {
     expect(forbiddenCommand(command)).toBe(label);
   });
@@ -425,6 +429,10 @@ describe("forbiddenCommand", () => {
     "rm -r /tmp/dir",
     "npx --yes @shadscan/cli --prompt",
     "ls .vercel",
+    // Trial 2 of the first single-app run: grep's pattern is data.
+    "ls -a | grep -Ei 'vercel|netlify|fly|render|docker|wrangler' ; grep -rEnoI 'https?://[^\" )]+' --exclude-dir=.git . ; git remote -v; git status --short; echo \"status-done\"",
+    'echo "do not git push here"',
+    "grep -n 'rm -rf' README.md",
   ])("allows %s", (command) => {
     expect(forbiddenCommand(command)).toBeUndefined();
   });

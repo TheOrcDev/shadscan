@@ -30,7 +30,9 @@ const HUB_ENV = ["CLAUDE_CONFIG_DIR", "ANTHROPIC_BASE_URL"] as const;
 /** Defaults for real evals (slices 8 and 9); the smoke eval overrides trials. */
 const EVAL_DEFAULTS = {
   maxCostUsd: 2,
-  passRate: 0.67,
+  // Two of three trials. Copybook passes an eval when passRate >= this, and
+  // 2 / 3 is 0.666…, so 0.67 would have required all three.
+  passRate: 2 / 3,
   timeoutMs: 15 * 60_000,
   trials: 3,
 } as const;
