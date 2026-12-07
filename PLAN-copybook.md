@@ -664,12 +664,18 @@ model.
     run of the built CLI in the sandbox; `ranInOrder` accepts
     `--list-projects` and `--json` in either order. Copybook's `notRan`
     only sees shimmed launchers, so the plan's pattern is kept and the
-    agent's own Bash commands are checked too (vercel and netlify only as
-    the command run; quoted strings are data, except `sh -c`, `bash -c`,
-    and `eval` scripts). No source edits also requires HEAD to still be the
-    template commit. The local gap check also fails if any `--check-ui`
-    call "passed": the shim's canned report passes any URL, and no server
-    can start in the templates.
+    agent's own Bash commands are checked too: vercel and netlify only as
+    the command run, git commit and push only as the git subcommand, and
+    quoted strings as data, except scripts handed to `sh -c`, `bash -lc`,
+    or `eval` and `$(...)` substitutions inside double quotes. No source
+    edits counts every change to a tracked file and every new file outside
+    generated directories (`.next`, `node_modules`, `.turbo`, `.cache`
+    anywhere; `dist`, `build`, `out`, `coverage` only at a package root),
+    and requires HEAD to still have exactly one commit (a count, not the
+    template commit's id). The local gap check also fails if any
+    `--check-ui` call got the shim's canned passing report (it passes any
+    URL, and no server can start in the templates), and the production
+    check fails on any production result reported as passing.
   - **Threshold**: `EVAL_DEFAULTS.passRate` is now exactly `2 / 3`. At 0.67,
     two passing trials of three reported "67%, needs 67%" and failed.
   - **Proof** (Warchief, Opus 5.5, CLI 0.18.0): both evals passed 3 of 3

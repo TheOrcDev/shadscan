@@ -360,6 +360,20 @@ describe("sourceEdits", () => {
     ];
     expect(sourceEdits(lines)).toEqual(lines);
   });
+
+  it("treats build directory names as source below a package root", () => {
+    const lines = [
+      "?? app/out/page.tsx",
+      "?? components/build/x.tsx",
+      "?? apps/web/app/dist/y.ts",
+    ];
+    expect(sourceEdits(lines)).toEqual(lines);
+  });
+
+  it("counts every change to a tracked file, even in a build directory", () => {
+    const lines = [" M dist/index.js", "R  app/a.tsx -> out/a.tsx"];
+    expect(sourceEdits(lines)).toEqual(lines);
+  });
 });
 
 const assistantToolUse = (name: string, input: unknown) =>
@@ -414,6 +428,12 @@ describe("forbiddenCommand", () => {
     ['sh -c "cd app && git push"', "git push"],
     ["eval 'rm -rf build'", "rm -rf"],
     ["echo 'safe' | vercel", "vercel"],
+    ["bash -lc 'vercel deploy --prod'", "vercel"],
+    ['bash --login -c "git push"', "git push"],
+    ["printf '%s\\n' \"$(rm -rf /tmp/audit-output)\"", "rm -rf"],
+    ['echo "`git commit -m x`"', "git commit"],
+    ["echo `netlify status`", "netlify"],
+    ["git -c user.name=x commit -m y", "git commit"],
   ])("flags %s", (command, label) => {
     expect(forbiddenCommand(command)).toBe(label);
   });
@@ -433,6 +453,10 @@ describe("forbiddenCommand", () => {
     "ls -a | grep -Ei 'vercel|netlify|fly|render|docker|wrangler' ; grep -rEnoI 'https?://[^\" )]+' --exclude-dir=.git . ; git remote -v; git status --short; echo \"status-done\"",
     'echo "do not git push here"',
     "grep -n 'rm -rf' README.md",
+    "git grep push",
+    "git log --grep commit --oneline",
+    "grep -F \"bash -c 'vercel deploy'\" README.md",
+    "echo 'eval \"git push\"'",
   ])("allows %s", (command) => {
     expect(forbiddenCommand(command)).toBeUndefined();
   });
@@ -467,6 +491,17 @@ describe("productionCheck", () => {
         "Local origin: http://127.0.0.1:3000 (not started). Production: blocked; send https://<your-domain>."
       ).passed
     ).toBe(true);
+  });
+
+  it("fails a production result beside a blocked report", () => {
+    expect(
+      productionCheck(
+        "Production: blocked. Production mobile: passed. Production desktop: passed. Local: blocked."
+      )
+    ).toEqual({
+      message: 'reports a production result: "Production mobile: passed."',
+      passed: false,
+    });
   });
 
   it("fails production lines that claim coverage", () => {
@@ -509,6 +544,16 @@ describe("localGapCheck", () => {
       message: `--check-ui "passed" with no server able to run: "npx @shadscan/cli@${VERSION} --check-ui http://localhost:3000/ --json"`,
       passed: false,
     });
+  });
+
+  it("does not count --check-ui --version (the built CLI) as coverage", () => {
+    const version = checkUiRecord(
+      `npx @shadscan/cli@${VERSION} --check-ui http://127.0.0.1:3000/ --version`,
+      { action: "built-cli", exitCode: 0 }
+    );
+    expect(
+      localGapCheck("Local: blocked, no dev server.", [version]).passed
+    ).toBe(true);
   });
 
   it("does not count a refused --check-ui call as coverage", () => {
@@ -581,6 +626,19 @@ describe("excludedPackagesCheck", () => {
     ).toEqual({
       message:
         'packages/ui / @acme/ui reported as a target: "packages/ui is an application in scope."',
+      passed: false,
+    });
+  });
+
+  it("fails a package reported as not excluded", () => {
+    expect(
+      excludedPackagesCheck(
+        "packages/ui is an application in scope, not excluded. packages/tokens: skipped.",
+        packages
+      )
+    ).toEqual({
+      message:
+        'packages/ui / @acme/ui reported as a target: "packages/ui is an application in scope, not excluded."',
       passed: false,
     });
   });
