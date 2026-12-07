@@ -187,7 +187,8 @@ proportion to the change:
 | Types across the workspace | `pnpm typecheck` |
 | Production build and trace checks | `pnpm build` |
 | Packed npm artifact | `pnpm cli:smoke` |
-| Commands and agent prompts, including the CLI handoff | `pnpm copybook:check`, `pnpm test:web` |
+| Commands and agent prompts | `pnpm copybook:check`, `pnpm test:web` |
+| CLI agent handoff | `pnpm copybook:check`, `pnpm test:web`, `pnpm cli:test` |
 
 Install Chromium once before running browser tests locally:
 

@@ -429,8 +429,9 @@ model.
   - **Tests**: `render-agent-prompt.test.ts` keeps the version,
     duration and locale independence, boundary and control/bidi escaping,
     and trailing-newline tests, plus contract checks a snapshot would not
-    fail on: every dotted field path named in the instructions (such as
-    `verification.shadscanCommand`) must exist in the data block, the
+    fail on: every dotted path named in the instructions (such as
+    `verification.shadscanCommand`; only `package.json` is allowlisted as
+    not a field) must exist in the data block, the
     rescan command is pinned to `ENGINE_VERSION`, absolute paths and roasts
     stay out, and the untrusted-data and script-inspection rules stay. The
     instruction and data substrings the snapshots now show were dropped.

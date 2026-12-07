@@ -15,6 +15,8 @@ const DATA_OPEN = '<shadscan-data format="application/json">\n';
 const DATA_CLOSE = "\n</shadscan-data>\n";
 // Dotted field paths in the instructions, such as verification.shadscanCommand.
 const FIELD_PATH_PATTERN = /\b[a-z][A-Za-z]*(?:\.[a-z][A-Za-z]*)+\b/gu;
+// Dotted words in the instructions that are not data fields.
+const NON_FIELD_PATHS = new Set(["package.json"]);
 
 const splitPrompt = (prompt: string) => {
   const start = prompt.indexOf(DATA_OPEN);
@@ -59,14 +61,16 @@ describe("renderAgentPrompt", () => {
   });
 
   // A renamed report field would only show as a snapshot diff; this fails
-  // instead when an instruction names a field the data no longer has.
+  // instead when an instruction names a field the data no longer has. Every
+  // dotted word counts unless NON_FIELD_PATHS lists it, so a misspelled
+  // top-level key fails too.
   it("names only data fields the shadscan-data block contains", () => {
     const { data, instructions } = splitPrompt(
       renderAgentPrompt(createPromptReport())
     );
     const fieldPaths = [
       ...new Set(instructions.match(FIELD_PATH_PATTERN) ?? []),
-    ].filter((fieldPath) => Object.hasOwn(data, fieldPath.split(".")[0] ?? ""));
+    ].filter((fieldPath) => !NON_FIELD_PATHS.has(fieldPath));
 
     expect(fieldPaths).toEqual(
       expect.arrayContaining([
