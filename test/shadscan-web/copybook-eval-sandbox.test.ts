@@ -555,6 +555,8 @@ describe("eval shim: --check-ui option rules match the CLI", () => {
 });
 
 // What the CLI prints when it refuses arguments before any UI check runs.
+const NO_BROWSER = ["--browser-executable", "/nonexistent/chromium"];
+const ORACLE_TIMEOUT_MS = 60_000;
 const CLI_REFUSAL =
   /unknown option '|argument missing|cannot be used with|does not accept a project path|cannot be used with subcommands/;
 
@@ -570,7 +572,7 @@ describe("eval shim: commander parsing, with the real CLI as the oracle", () => 
       cwd: scratch("oracle"),
       encoding: "utf8",
       input: "",
-      timeout: 90_000,
+      timeout: 50_000,
     });
     const output = `${run.stdout}${run.stderr}`;
     return { output, refused: run.status === 1 && CLI_REFUSAL.test(output) };
@@ -617,26 +619,38 @@ describe("eval shim: commander parsing, with the real CLI as the oracle", () => 
     ["--format=prompt"],
     ["--json", "--", "extra"],
     ["--json", "-"],
-  ])("refuses --check-ui with %j where the CLI refuses", (...extra) => {
-    const args = ["--check-ui", URL_ARG, ...extra];
-    const cli = cliVerdict(args);
-    expect(cli.refused).toBe(true);
-    const message = checkUiOptionError(args);
-    expect(message).toBeDefined();
-    expect(cli.output).toContain(message);
-  });
+  ])(
+    "refuses --check-ui with %j where the CLI refuses",
+    (...extra) => {
+      const args = ["--check-ui", URL_ARG, ...extra];
+      const cli = cliVerdict(args);
+      expect(cli.refused).toBe(true);
+      const message = checkUiOptionError(args);
+      expect(message).toBeDefined();
+      expect(cli.output).toContain(message);
+    },
+    ORACLE_TIMEOUT_MS
+  );
 
   it.each([
     ["--roast", "--no-roast"],
     ["--route=/a", "--json"],
     ["--browser-executable", "--json"],
     ["--check-ui", `${URL_ARG}/second`],
-  ])("accepts --check-ui with %j where the CLI accepts", (...extra) => {
-    const args = ["--check-ui", URL_ARG, ...extra];
-    const cli = cliVerdict(args);
-    expect(cli.refused).toBe(false);
-    expect(checkUiOptionError(args)).toBeUndefined();
-  });
+  ])(
+    "accepts --check-ui with %j where the CLI accepts",
+    (...extra) => {
+      // A missing browser makes the CLI fail right after it accepts the
+      // arguments, instead of launching Chromium. Appended last, so it can't
+      // change how the earlier tokens parse; the shim sees the same args.
+      const args = ["--check-ui", URL_ARG, ...extra, ...NO_BROWSER];
+      const cli = cliVerdict(args);
+      expect(cli.output).toContain("No supported Chromium browser");
+      expect(cli.refused).toBe(false);
+      expect(checkUiOptionError(args)).toBeUndefined();
+    },
+    ORACLE_TIMEOUT_MS
+  );
 
   it("hands help and version to the built CLI", () => {
     expect(printsAndExits(["--check-ui", URL_ARG, "--help"])).toBe(true);
