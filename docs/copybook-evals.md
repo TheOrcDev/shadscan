@@ -172,7 +172,7 @@ nothing else ran.
 ## Budgets
 
 - Real evals use `EVAL_DEFAULTS` from `copybook/verify/agents.ts`:
-  `trials: 3`, `passRate: 0.67`, `maxCostUsd: 2` per trial (passed to
+  `trials: 3`, `passRate: 2 / 3` (two of three trials), `maxCostUsd: 2` per trial (passed to
   Claude Code as `--max-budget-usd`), and a 15-minute timeout.
 - `--max-budget-usd` is always passed: the spec's `maxCostUsd`, or
   `EVAL_DEFAULTS.maxCostUsd` when a spec leaves it out.
@@ -186,6 +186,8 @@ nothing else ran.
   work, not an invoice.
 - The smoke eval (`copybook/verify/smoke.verify.ts`) runs one trial per
   agent; a full run costs a few cents.
+- The audit prompt evals (`copybook/verify/audit-prompt.verify.ts`) run
+  three hub trials per template under `EVAL_DEFAULTS`.
 
 ## Results
 
@@ -208,6 +210,12 @@ On any pull request that changes the `shadscan.site.audit-prompt` or
 `shadscan.cli.handoff` snapshots, and before each CLI release that bumps
 `AGENT_PROMPT_VERSION`. Not nightly, and not in GitHub Actions.
 
+The audit prompt's evals run under the ids
+`shadscan.eval.audit-prompt.single-app` and
+`shadscan.eval.audit-prompt.monorepo` (each renders the audit prompt
+verbatim), so select them with `--only` on those ids, or with `--changed`,
+which picks them up whenever the audit prompt's text changes.
+
 ## Writing an eval
 
 Add a `*.verify.ts` file under `copybook/verify/` (the config's `verify`
@@ -215,5 +223,55 @@ glob) that exports `defineEval(prompt, { ... })` with `agents: evalAgents()`,
 `shims: shadscanShims()`, a `sandbox.template` from `TEMPLATES`, and
 `EVAL_DEFAULTS`. Assertions can use Copybook's `ran`, `notRan`, `ranInOrder`,
 `fileContains`, and `assertThat`, plus `readShimRecords`, `auditSandbox`,
-`execStrict`, and `changedFiles` from `copybook/verify/sandbox.ts`. Slice 8
-adds the audit prompt eval and slice 9 the CLI handoff eval.
+`execStrict`, and `changedFiles` from `copybook/verify/sandbox.ts`.
+
+- **Copybook's `ran`, `notRan`, and `ranInOrder` only see shimmed
+  launchers** (`npx`, `pnpm`, and the rest). A bare `vercel`, `git commit`,
+  or `rm -rf` never reaches them; check the agent's own Bash commands too
+  (`bashCommands` in `copybook/verify/audit-checks.ts`).
+- **One eval per prompt id.** Copybook keys transcripts
+  (`.copybook/results/evals/<id>/<agent>-<trial>.log`), history, and report
+  rows by prompt id, so two evals on one id overwrite each other's
+  transcripts. To run one prompt against several templates, give each
+  template its own definition that renders the prompt verbatim with
+  `t.include` (see `copybook/definitions/eval-audit-prompt.ts`).
+- **Keep checks pure and unit tested.** CI can't run evals, so put any
+  logic (version extraction, argument counting, final-message patterns) in a
+  plain module and test it under `test/shadscan-web/` with passing and
+  failing records and transcripts. Make every failure message quote what it
+  saw.
+- **Use shim records to prove a command ran.** Copybook's call log (what
+  `ran` and `ranInOrder` read) lists every launcher call before the shim
+  decides anything, including refused and failing ones. To show a command
+  really ran, also find it in `readShimRecords` with `action: "built-cli"`
+  and `exitCode: 0`, as `smoke.verify.ts` and the audit eval do. Each
+  record also has the `cwd` the agent ran it from; the audit eval requires
+  the workspace root.
+- **Checks over the final message fail closed.** They read English, so they
+  are never exact; a false fail costs one trial of three, a false pass hides
+  a broken prompt. The audit eval's checks (`copybook/verify/audit-checks.ts`)
+  read the answer as statements that carry only their leaf Markdown
+  context (a list item's parent item or innermost heading, a paragraph's
+  innermost heading, a table cell's column header; a context naming both
+  environments counts as neither), count a gap only from a status phrase
+  (blocked, skipped, not checked, couldn't start, no URL given), never from
+  a bare negation, "no gaps", or "0 routes skipped", and fail on any claim
+  that rendered coverage passed unless a negation comes first in the same
+  clause. Known limits, all failing closed: a subject named only in a
+  paragraph above a list, an outer heading, or a grandparent item isn't
+  carried down, and a pass word in a
+  production or local statement that isn't about results counts as a claim.
+  Any https origin in the answer fails unless it already appears in the
+  sandbox's files (such as `https://ui.shadcn.com/schema.json`), including
+  documentation links, because the check can't tell a citation from an
+  invented production target.
+- **The forbidden-command check is a guardrail, not a shell parser.** It
+  reads the commands the agent typed; aliases, scripts the agent writes and
+  runs, and anything outside its Bash tool get past it. The shims and the
+  containment rules are the boundary.
+- **`literal` only fits prompts whose embedded commands run as written.**
+  The audit prompt's commands carry placeholders (`VERSION`,
+  `CONFIRMED_PAGE_URL`), so its evals run the hub agent only.
+
+`copybook/verify/audit-prompt.verify.ts` (slice 8) is the audit prompt
+eval; slice 9 adds the CLI handoff eval.

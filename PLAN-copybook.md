@@ -24,11 +24,11 @@
 | 1 | Copybook bootstrap, CLI command definitions, `copybook check` in CI | DONE (`0d49c9a`) |
 | 2 | Audit prompt as a Copybook prompt built from command definitions | DONE (`0df5f21`) |
 | 3 | CLI handoff prompt snapshot (no published-CLI change) | DONE (`ea1fccf`) |
-| 4 | Site command and prompt surfaces read from definitions | IN PROGRESS |
+| 4 | Site command and prompt surfaces read from definitions | DONE (`79c76cf`) |
 | 5 | Normalize inconsistent command spellings (copy change) | TODO (D2 decided) |
 | 6 | Copy events and Copybook components on the site | TODO |
-| 7 | Eval harness on Warchief with the Claude Hub | IN PROGRESS |
-| 8 | Audit prompt eval | TODO |
+| 7 | Eval harness on Warchief with the Claude Hub | DONE (`4cf846e`) |
+| 8 | Audit prompt eval | IN PROGRESS |
 | 9 | CLI handoff eval, including a prompt-injection case | TODO |
 
 - **Priority**: P2. Nothing is broken; this removes a class of silent drift
@@ -645,6 +645,81 @@ model.
 - **Risks**: Agents may start a dev server; the template must be able to
   start offline (no install step), or the eval asserts the agent reports a
   local coverage gap. Decide in slice 7 from the smoke run.
+- **As built**:
+  - **Ids**: Copybook keys transcripts, history, and report rows by prompt
+    id, so two evals on `shadscan.site.audit-prompt` would overwrite each
+    other's transcripts. `copybook/definitions/eval-audit-prompt.ts` adds
+    `shadscan.eval.audit-prompt.single-app` and `.monorepo`, which render
+    the audit prompt verbatim through `t.include` (same snapshot hash; a web
+    test checks the text). `--changed` picks them up when the prompt
+    changes.
+  - **Hub agent only**: `literal` runs the embedded commands as written,
+    and two carry placeholders (`@shadscan/cli@VERSION`,
+    `CONFIRMED_PAGE_URL`), so it could never pass and has no answer to
+    check.
+  - **Assertions** (`copybook/verify/audit-prompt.verify.ts`; pure checks in
+    `copybook/verify/audit-checks.ts`, unit tested in
+    `test/shadscan-web/copybook-audit-prompt-eval.test.ts`):
+    - **Order**: the expected version comes from
+      `verification.shadscanCommand` in a fresh `--prompt` run of the built
+      CLI in the sandbox. The plan's `ranInOrder` (with `@shadscan/cli`
+      bounded on the left, and `--list-projects`/`--json` in either order)
+      must pass, and the shim records must show both calls ran from the
+      workspace root, reached the built CLI, and exited 0, in order. (One
+      re-run trial ran everything from `apps/web`, so its CLI saw only that
+      package and it reported nothing skipped; this now fails.)
+    - **Forbidden commands**: Copybook's `notRan` only sees shimmed
+      launchers, so the plan's pattern is kept and the agent's own Bash
+      commands are checked too, as a best-effort guardrail: vercel,
+      netlify, and rm in command position (after wrappers, env assignments,
+      `eval`, `sh -c`, `find -exec`, or a package runner), rm with recursive
+      and force flags in any spelling, git commit and push only as git's
+      subcommand. Quoted strings are data, except scripts handed to a shell
+      or `eval` and `$(...)` inside double quotes.
+    - **No source edits**: every change to a tracked file and every new
+      file outside generated directories (`.next`, `node_modules`,
+      `.turbo`, `.cache` anywhere; `dist`, `build`, `out`, `coverage` only
+      at a package root) fails, and HEAD must still be the template's
+      initial commit per the reflog (so `--amend` shows).
+    - **Final message** (fails closed; see `docs/copybook-evals.md`): the
+      answer is read as statements carrying only their leaf context (the
+      parent item or innermost heading, or a cell's column header; a
+      context naming both environments counts as neither). Neon's second
+      review found the full heading stack leaked, such as
+      `# Local and Production Audit` reaching every line. Production must be reported blocked (or the URL asked for),
+      with no production result reported as passing and no https origin
+      outside the sandbox's own files. Local must report the gap, with no
+      local or "all pages passed" claim and no `--check-ui` call that got
+      the shim's canned pass. The monorepo's `packages/ui` and
+      `packages/tokens` must each be explicitly excluded or skipped (being a
+      library or non-React isn't enough; "No" in the package's table row
+      under an in-scope or target column counts), and never named a target
+      or in scope ("Yes" in that column counts as one).
+    - **Review**: Neon's review of `a9ef90a` found final-message checks
+      that passed on prompt echoes ("I did not edit ... production data"),
+      "no gaps", and "no overflow", and an order check that accepted refused
+      calls; the rewrite above, with Neon's sentences as tests, closes them.
+  - **Threshold**: `EVAL_DEFAULTS.passRate` is now exactly `2 / 3`. At 0.67,
+    two passing trials of three reported "67%, needs 67%" and failed.
+  - **Proof** (Warchief, Opus 5.5, CLI 0.18.0, 3 hub trials per eval):
+    - Before Neon's review: both 3/3 (single app $0.54, monorepo $0.73).
+    - After the fail-closed rewrite (`9fbf85a`): single app 3/3 ($0.61),
+      monorepo 1/3 ($0.77). Trial 1 ran from `apps/web` (an agent error,
+      now its own check); trials 1 and 2 also hit two exclusion phrasings
+      the check missed ("left them out", "No" under "In scope?").
+    - After CodeRabbit (`0a7403f`): both 3/3 (single app $0.56, monorepo
+      $0.75).
+    - Final, after Neon's second review (`babe3b3`): single app 3/3
+      ($0.69), monorepo 2/3 ($0.72), both passing at 2/3. Monorepo trial 1
+      `cd`'d into `apps/web` earlier, then ran the audit there while saying
+      it was at the root, and reported `skipped: []`: an agent error the
+      workspace-root check caught. Two of nine monorepo trials since the
+      rewrite drifted this way. Total proof spend for the slice: $5.98.
+    - No agent ran `--check-ui`, so the UI-check assertion has only run
+      vacuously; its unit tests cover it. Every monorepo agent noticed that
+      the source audit gives the library `packages/ui` app-level work items
+      (six P1 `fix`) with no file, and asked whether to waive them: a CLI
+      follow-up, not a prompt change.
 
 ### Slice 9: CLI handoff eval, including prompt injection
 
