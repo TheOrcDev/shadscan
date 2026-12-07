@@ -32,7 +32,11 @@ import {
 // The site's definitions only import @copybook/core; the CLI is imported here
 // so renaming a flag in the CLI without updating CLI_FLAGS fails this suite.
 import { AGENT_IDS } from "../../packages/cli/src/agent-cli";
-import { AUDIT_CATEGORIES, ENGINE_VERSION } from "../../packages/cli/src/audit";
+import {
+  AUDIT_CATEGORIES,
+  AuditReportSchema,
+  ENGINE_VERSION,
+} from "../../packages/cli/src/audit";
 import { createProgram } from "../../packages/cli/src/cli";
 import {
   createProject,
@@ -180,7 +184,13 @@ describe("Copybook CLI command definitions", () => {
   };
 
   it("spells every executor exactly as the CLI's PACKAGE_EXECUTORS", () => {
-    expect(Object.keys(EXECUTORS).sort()).toEqual([...PACKAGE_MANAGERS].sort());
+    // Every package manager the CLI reports, except "unknown" (which falls
+    // back to npm below), needs a site executor, and the site has no extras.
+    const cliPackageManagers = AuditReportSchema.shape.packageManager.options
+      .filter((packageManager) => packageManager !== "unknown")
+      .sort();
+    expect(Object.keys(EXECUTORS).sort()).toEqual(cliPackageManagers);
+    expect([...PACKAGE_MANAGERS].sort()).toEqual(cliPackageManagers);
     for (const packageManager of PACKAGE_MANAGERS) {
       expect(EXECUTORS[packageManager](PACKAGE_SPEC), packageManager).toBe(
         cliExecutor(packageManager)

@@ -19,8 +19,9 @@ import {
 //
 // Param values are inserted verbatim, not shell-quoted. Callers pass fixed,
 // author-written literals (example paths, URLs, and agent-facing placeholders
-// such as CONFIRMED_PAGE_URL that must stay bare text), and the rendered text
-// must stay byte-identical to what ships today. Never pass user or
+// such as CONFIRMED_PAGE_URL that must stay bare text). Any change to the
+// rendered text is a copy change: review it in the snapshot diff, and update
+// the surface fixtures in test/shadscan-web/fixtures. Never pass user or
 // repository-derived input to these definitions; quote it first if a future
 // surface needs to.
 
