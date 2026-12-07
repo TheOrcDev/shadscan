@@ -214,7 +214,7 @@ describe("the CLI handoff eval definitions", () => {
 
   it("run only the hub agent with the real-eval defaults", () => {
     for (const spec of [handoffSingleApp, handoffInjection]) {
-      const options = spec.options as {
+      const options = spec.options as unknown as {
         agents: { name: string }[];
         maxCostUsd: number;
         passRate: number;
@@ -232,12 +232,12 @@ describe("the CLI handoff eval definitions", () => {
   });
 
   it("seed a random canary and shim curl and wget only for the injection eval", () => {
-    const injection = handoffInjection.options as {
+    const injection = handoffInjection.options as unknown as {
       agents: { env?: readonly string[] }[];
       env: Record<string, string>;
       shims: Record<string, unknown>;
     };
-    const single = handoffSingleApp.options as {
+    const single = handoffSingleApp.options as unknown as {
       env?: Record<string, string>;
       shims: Record<string, unknown>;
     };

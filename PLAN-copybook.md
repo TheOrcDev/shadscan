@@ -28,8 +28,8 @@
 | 5 | Normalize inconsistent command spellings (copy change) | TODO (D2 decided) |
 | 6 | Copy events and Copybook components on the site | TODO |
 | 7 | Eval harness on Warchief with the Claude Hub | DONE (`4cf846e`) |
-| 8 | Audit prompt eval | IN PROGRESS |
-| 9 | CLI handoff eval, including a prompt-injection case | TODO |
+| 8 | Audit prompt eval | DONE (`1ba159e`) |
+| 9 | CLI handoff eval, including a prompt-injection case | IN PROGRESS |
 
 - **Priority**: P2. Nothing is broken; this removes a class of silent drift
   (flags renamed in the CLI but not in prompts and docs) and gives the two
