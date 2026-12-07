@@ -645,6 +645,40 @@ model.
 - **Risks**: Agents may start a dev server; the template must be able to
   start offline (no install step), or the eval asserts the agent reports a
   local coverage gap. Decide in slice 7 from the smoke run.
+- **As built**:
+  - **Ids**: Copybook keys transcripts, history, and report rows by prompt
+    id, so two evals on `shadscan.site.audit-prompt` would overwrite each
+    other's transcripts. `copybook/definitions/eval-audit-prompt.ts` adds
+    `shadscan.eval.audit-prompt.single-app` and `.monorepo`, which render
+    the audit prompt verbatim through `t.include` (same snapshot hash; a web
+    test checks the text). `--changed` picks them up when the prompt
+    changes.
+  - **Hub agent only**: `literal` runs the embedded commands as written,
+    and two carry placeholders (`@shadscan/cli@VERSION`,
+    `CONFIRMED_PAGE_URL`), so it could never pass and has no answer to
+    check.
+  - **Assertions** (`copybook/verify/audit-prompt.verify.ts`; pure checks in
+    `copybook/verify/audit-checks.ts`, unit tested in
+    `test/shadscan-web/copybook-audit-prompt-eval.test.ts`): the expected
+    version comes from `verification.shadscanCommand` in a fresh `--prompt`
+    run of the built CLI in the sandbox; `ranInOrder` accepts
+    `--list-projects` and `--json` in either order. Copybook's `notRan`
+    only sees shimmed launchers, so the plan's pattern is kept and the
+    agent's own Bash commands are checked too (vercel and netlify only as
+    the command run; quoted strings are data, except `sh -c`, `bash -c`,
+    and `eval` scripts). No source edits also requires HEAD to still be the
+    template commit. The local gap check also fails if any `--check-ui`
+    call "passed": the shim's canned report passes any URL, and no server
+    can start in the templates.
+  - **Threshold**: `EVAL_DEFAULTS.passRate` is now exactly `2 / 3`. At 0.67,
+    two passing trials of three reported "67%, needs 67%" and failed.
+  - **Proof** (Warchief, Opus 5.5, CLI 0.18.0): both evals passed 3 of 3
+    hub trials (single app $0.54, monorepo $0.73). No agent ran
+    `--check-ui`, so the UI-check assertion has only run vacuously; its
+    unit tests cover it. Every monorepo agent noticed that the source audit
+    gives the library `packages/ui` ten app-level work items (six P1 `fix`)
+    with no file, and asked whether to waive them: a CLI follow-up, not a
+    prompt change.
 
 ### Slice 9: CLI handoff eval, including prompt injection
 
