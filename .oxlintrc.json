@@ -9,6 +9,9 @@
     // components/charts is vendored from the @bklit shadcn registry. It is
     // upstream code we do not author, so it is excluded here exactly as it is
     // in biome.jsonc.
-    "components/charts/"
+    "components/charts/",
+    // Copybook eval templates are sandbox fixture apps for coding agents, not
+    // this repo's code; excluded exactly as in biome.jsonc.
+    "copybook/evals/templates/"
   ]
 }

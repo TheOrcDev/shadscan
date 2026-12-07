@@ -11,11 +11,15 @@
   // Brand SVGs are generated and verified byte-for-byte by docs:check.
   // Copybook snapshots are written by `pnpm copybook:snapshot` and must stay
   // byte-for-byte what it wrote; `copybook check` fails on any edit.
+  // Copybook eval templates are sandbox fixture apps that agents are given
+  // (one fails a shadscan rule on purpose); they are not part of this repo's
+  // code.
   "files": {
     "includes": [
       "!**/components/charts",
       "!public/brand/*.svg",
-      "!copybook/snapshots"
+      "!copybook/snapshots",
+      "!copybook/evals/templates"
     ]
   },
   // Ultracite 7.10 enables these rules for existing code. Keep this dependency

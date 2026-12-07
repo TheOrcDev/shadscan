@@ -27,7 +27,7 @@
 | 4 | Site command and prompt surfaces read from definitions | IN PROGRESS |
 | 5 | Normalize inconsistent command spellings (copy change) | TODO (D2 decided) |
 | 6 | Copy events and Copybook components on the site | TODO |
-| 7 | Eval harness on Warchief with the Claude Hub | TODO (D1 decided) |
+| 7 | Eval harness on Warchief with the Claude Hub | IN PROGRESS |
 | 8 | Audit prompt eval | TODO |
 | 9 | CLI handoff eval, including a prompt-injection case | TODO |
 
@@ -570,6 +570,55 @@ model.
   passes on Warchief; paste the summary in the PR.
 - **CI**: none. Evals do not run in GitHub Actions (no hub there, and the
   plan sets no API keys).
+- **As built** (see `docs/copybook-evals.md`):
+  - **Auth**: `claude --bare --settings <settings.json> --model
+    claude-opus-5-5` authenticates through the hub's `apiKeyHelper`
+    (`apiKeySource: "apiKeyHelper"`), and so does a throwaway
+    `CLAUDE_CONFIG_DIR` holding only a copy of `settings.json`. The adapter
+    uses both: Claude Code writes `.claude.json`, sessions, backups, and
+    spilled tool results into its config dir, which would otherwise land in
+    the real hub profile. The throwaway dir lives in the trial's sandbox and
+    is deleted after the trial (synchronously too, if the eval is
+    interrupted), and the settings copy is mode 0600.
+  - **Env**: one strict allowlist (`HOME`, `LANG`, `PATH`, `TERM`, `TMPDIR`,
+    `USER`) for every process the harness starts; only the hub agent adds
+    `CLAUDE_CONFIG_DIR` and `ANTHROPIC_BASE_URL`. Copybook's `literal()` and
+    `succeeds()` run through its exec helper, which always merges the host's
+    `npm_config_*`, `PIP_*`, and `UV_*` back in, so the harness uses its own
+    `strictLiteral()` and `execStrict` instead.
+  - **Config**: Copybook 0.6.1's config `verify` takes only globs
+    (`copybook/verify/**/*.verify.ts`). Agents (`evalAgents()`: `literal`
+    and `hub-claude-code`) and `EVAL_DEFAULTS` (`trials: 3`,
+    `passRate: 0.67`, `maxCostUsd: 2`, 15-minute timeout) live in
+    `copybook/verify/agents.ts`. `copybook:eval` passes
+    `--agent literal hub-claude-code`, so the free baseline always runs;
+    `precopybook:eval` runs the containment preflight
+    (`copybook/verify/containment.mjs`: linked worktree, not macOS, not CI;
+    exit 1 otherwise) and builds the CLI. Both agents re-check those rules.
+  - **Budget**: `--max-budget-usd` is always passed. A hub trial with no
+    reported cost is charged its per-trial cap.
+  - **Templates**: manifests are stored as `package.template.json`, because
+    the CLI discovers every `package.json` outside `fixtures`-style
+    directories and the templates dropped `pnpm ci:audit-self` from 100 to
+    98. With the rename, the self-audit's JSON is identical to `main`'s
+    (apart from `durationMs`). Each trial renames them back and `git init`s
+    the sandbox with one commit before the agent starts
+    (`withTemplateSetup`). The single-app template fails exactly one rule,
+    `icon-buttons-have-labels` (score 96); the monorepo has `apps/web`
+    (application), `packages/ui` (library), and `packages/tokens`
+    (skipped, not React).
+  - **Shims**: also `npm`, `bun`, and `pnpx` (routed like `pnpm dlx`), and
+    `corepack` (always refused). `--check-ui` targets and routes are
+    validated as the CLI does. The shims are a `PATH` guardrail only:
+    absolute paths, a `PATH` reset, or an unshimmed launcher get around them.
+  - **Smoke eval**: `shadscan.eval.smoke` (`copybook/definitions/eval-smoke.ts`,
+    embeds `shadscan.cli.json`) in `copybook/verify/smoke.verify.ts`, one
+    trial per agent. The answer is checked against the built CLI's own audit
+    of the sandbox. Both agents passed on Warchief (hub trials cost
+    $0.03-0.04).
+  - **Slice 8 note**: the templates have no `node_modules`, so a dev server
+    cannot start offline; slice 8 should assert the agent reports the local
+    coverage gap.
 
 ### Slice 8: Audit prompt eval
 

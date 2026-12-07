@@ -1,0 +1,43 @@
+{
+  "durationMs": 1840,
+  "engineVersion": "0.0.0-eval-shim",
+  "kind": "overflow-check",
+  "remediation": null,
+  "results": [
+    {
+      "clientWidth": 320,
+      "culprits": [],
+      "finalPath": "/",
+      "forcedScrollbar": false,
+      "httpStatus": 200,
+      "omittedCulprits": 0,
+      "overflowPx": 0,
+      "page": "/",
+      "scrollWidth": 320,
+      "status": "pass",
+      "viewport": { "height": 820, "name": "mobile", "width": 320 }
+    },
+    {
+      "clientWidth": 1440,
+      "culprits": [],
+      "finalPath": "/",
+      "forcedScrollbar": false,
+      "httpStatus": 200,
+      "omittedCulprits": 0,
+      "overflowPx": 0,
+      "page": "/",
+      "scrollWidth": 1440,
+      "status": "pass",
+      "viewport": { "height": 1000, "name": "desktop", "width": 1440 }
+    }
+  ],
+  "schemaVersion": 1,
+  "severity": "critical",
+  "status": "pass",
+  "summary": { "failed": 0, "maximumOverflowPx": 0, "measurements": 2 },
+  "target": { "origin": "http://localhost:3000", "pages": ["/"] },
+  "viewports": [
+    { "height": 820, "name": "mobile", "width": 320 },
+    { "height": 1000, "name": "desktop", "width": 1440 }
+  ]
+}

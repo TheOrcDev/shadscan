@@ -65,6 +65,7 @@ surfaces.
 | Release automation | `.github/workflows`, `packages/cli/scripts` | `docs/releasing.md` |
 | Commands and agent prompts shown to people | `lib/copybook` (`cli.ts`, `docs.ts`, `prompts/audit.ts`, `prompts/pre-commit.ts`), `copybook.config.ts` | `copybook/snapshots`, `test/shadscan-web/copybook-cli-flags.test.ts`, `test/shadscan-web/copybook-*-surface.test.tsx`, `test/shadscan-web/agent-prompt.test.ts`, `PLAN-copybook.md` |
 | CLI agent handoff snapshot | `packages/cli/src/render-agent-prompt.ts`, `copybook/definitions/cli-handoff.ts`, `packages/cli/test/fixtures/prompt-report.ts` | `copybook/snapshots/shadscan.cli.handoff*.md`, `packages/cli/test/render-agent-prompt.test.ts`, `test/shadscan-web/copybook-cli-handoff.test.ts` |
+| Agent prompt evals (Warchief only, never CI) | `copybook/verify` (`agents.ts`, `sandbox.ts`, `containment.mjs`, `shims/`, `*.verify.ts`), `copybook/evals/templates`, `copybook/definitions/eval-smoke.ts` | `test/shadscan-web/copybook-eval-harness.test.ts`, `test/shadscan-web/copybook-eval-sandbox.test.ts`, `docs/copybook-evals.md` |
 
 The repository root is a private Next.js application. Only
 `packages/cli` is published to npm.
@@ -164,6 +165,16 @@ engine version) into the `shadscan.cli.handoff` and
 the report fields it serializes, run `pnpm copybook:snapshot`, review the
 snapshot diff, and bump `AGENT_PROMPT_VERSION` if the contract changed. A
 release does not change these snapshots.
+
+`pnpm copybook:eval` gives the agent prompts to real coding agents (Claude
+Code on Opus 5.5 through the Claude Hub, plus Copybook's `literal` baseline)
+in sandboxes copied from `copybook/evals/templates`, with package-manager
+shims that run the repository's built CLI and block installs. Run it only on
+Warchief, from a Claude Hub thread, in a disposable git worktree; it never
+runs in GitHub Actions. See [Copybook evals](docs/copybook-evals.md). The
+templates fail a rule on purpose and store their manifests as
+`package.template.json`; they are excluded from Biome, Oxlint, and
+TypeScript.
 
 ## Database Changes
 

@@ -1,0 +1,12 @@
+{
+  "name": "@acme/ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./badge": "./src/badge.tsx"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  }
+}
