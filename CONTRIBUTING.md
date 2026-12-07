@@ -63,7 +63,7 @@ surfaces.
 | Web repository scanner | `app/scan`, `lib/shadscan-web` | `test/shadscan-web`, `test/e2e`, `docs/web-scanner.md` |
 | Database schema and migrations | `lib/db`, `drizzle` | database contract tests and `docs/database-roles.md` |
 | Release automation | `.github/workflows`, `packages/cli/scripts` | `docs/releasing.md` |
-| Commands and agent prompts shown to people | `lib/copybook`, `copybook.config.ts` | `copybook/snapshots`, `test/shadscan-web/copybook-cli-flags.test.ts`, `PLAN-copybook.md` |
+| Commands and agent prompts shown to people | `lib/copybook`, `copybook.config.ts` | `copybook/snapshots`, `test/shadscan-web/copybook-cli-flags.test.ts`, `test/shadscan-web/agent-prompt.test.ts`, `PLAN-copybook.md` |
 
 The repository root is a private Next.js application. Only
 `packages/cli` is published to npm.
