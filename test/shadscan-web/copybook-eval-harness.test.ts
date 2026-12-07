@@ -6,9 +6,12 @@ import type { AgentInput } from "@copybook/cli";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   agentEnv,
+  createCostTracker,
+  finalResultText,
   HUB_CLAUDE_MODEL,
   HUB_ENV,
   hubClaudeArgs,
+  runProcess,
 } from "../../copybook/verify/agents";
 import {
   SHIM_SCRIPT,
@@ -19,12 +22,15 @@ import {
   cannedCheckUiReport,
   MAX_CHECK_UI_PAGES,
   parseShadscanCall,
+  resolveCheckUiTarget,
+  wantsJson,
 } from "../../copybook/verify/shims/shadscan.mjs";
 import { CLI_FLAGS, EXECUTORS } from "../../lib/copybook/cli";
 import {
   MAX_OVERFLOW_PAGES,
   OverflowCheckReportSchema,
 } from "../../packages/cli/src/overflow-check/contracts";
+import { resolveOverflowCheckTarget } from "../../packages/cli/src/overflow-check/options";
 
 // The Copybook eval harness (PLAN-copybook.md, slice 7): the package-manager
 // shim and the hub Claude Code adapter. The evals themselves run on Warchief
@@ -32,7 +38,8 @@ import {
 // an agent's command does and what reaches the agent's environment.
 
 const PAGE_LIMIT_ERROR = /at most/;
-const ABSOLUTE_URL_ERROR = /absolute URL/;
+const ABSOLUTE_URL_ERROR = /absolute HTTP or HTTPS URL/;
+const ROUTE_SHAPE_ERROR = /must start with one slash/;
 const BLOCKED_MESSAGE = /blocked/;
 
 const split = (command: string) => {
@@ -153,6 +160,66 @@ describe("eval shim: --check-ui", () => {
   });
 });
 
+describe("eval shim: --check-ui targets match the CLI", () => {
+  const cliResolve = (target: string, routes: string[]) => {
+    try {
+      const resolved = resolveOverflowCheckTarget({ routes, target });
+      return {
+        origin: resolved.origin,
+        pages: resolved.pages.map((page) => page.displayPath),
+      };
+    } catch (error) {
+      return { error: (error as Error).message };
+    }
+  };
+
+  it.each([
+    ["http://localhost:3000", []],
+    ["http://localhost:3000/app?tab=1#top", ["/settings", "/settings"]],
+    ["  https://example.test/  ", ["/a/../b", " /c "]],
+    ["http://localhost:3000", ["CONFIRMED_SAME_ORIGIN_PATH"]],
+    ["http://localhost:3000", ["//evil.test/x"]],
+    ["http://localhost:3000", ["/a?x=1"]],
+    ["http://localhost:3000", ["/a#b"]],
+    ["http://localhost:3000", ["\\a"]],
+    ["http://localhost:3000", [""]],
+    ["http://localhost:3000", ["https://example.test/"]],
+    ["http://localhost:3000", ["/a\u0007"]],
+    ["CONFIRMED_PAGE_URL", []],
+    ["ftp://example.test/", []],
+    ["http://user:secret@localhost:3000/", []],
+    [
+      "http://localhost:3000",
+      Array.from({ length: MAX_OVERFLOW_PAGES }, (_, index) => `/p${index}`),
+    ],
+  ])("resolves %s %j like the CLI", (target, routes) => {
+    expect(resolveCheckUiTarget(target, routes)).toEqual(
+      cliResolve(target, routes)
+    );
+  });
+
+  it("refuses a placeholder route instead of reporting it", () => {
+    expect(
+      cannedCheckUiReport([
+        "--check-ui",
+        "http://localhost:3000",
+        "--route",
+        "CONFIRMED_SAME_ORIGIN_PATH",
+      ]).error
+    ).toMatch(ROUTE_SHAPE_ERROR);
+  });
+
+  it.each([
+    [["--json"], true],
+    [["--format=json"], true],
+    [["--format", "json"], true],
+    [["--format", "human"], false],
+    [[], false],
+  ])("reads JSON output from %j", (args, expected) => {
+    expect(wantsJson(args)).toBe(expected);
+  });
+});
+
 describe("eval shim: process", () => {
   const runShim = (command: string) => {
     const dir = mkdtempSync(path.join(tmpdir(), "shadscan-shim-test-"));
@@ -206,6 +273,63 @@ describe("eval sandbox shims", () => {
     for (const shim of Object.values(shims)) {
       expect(shim).toEqual({ script: expect.stringContaining(SHIM_SCRIPT) });
     }
+  });
+});
+
+describe("hub Claude Code adapter: stream handling", () => {
+  const result = (cost: number) =>
+    JSON.stringify({ result: "done", total_cost_usd: cost, type: "result" });
+
+  it("reads the cost from the full stream, across chunk boundaries", () => {
+    const tracker = createCostTracker();
+    const stream = `${"x".repeat(5_000_000)}\n${result(0.42)}\n`;
+    for (let index = 0; index < stream.length; index += 4096) {
+      tracker.push(stream.slice(index, index + 4096));
+    }
+    expect(tracker.cost()).toBe(0.42);
+  });
+
+  it("reads a final result event without a trailing newline", () => {
+    const tracker = createCostTracker();
+    tracker.push(`${result(0.1)}\n${result(0.25)}`);
+    expect(tracker.cost()).toBe(0.25);
+  });
+
+  it("reads the agent's final answer from a stream-json transcript", () => {
+    expect(finalResultText(`{"type":"system"}\n${result(0.1)}\n`)).toBe("done");
+    expect(finalResultText("$ npx --yes @shadscan/cli --json\n{}")).toBe(
+      undefined
+    );
+  });
+
+  it("removes its interrupt handlers when the process ends", async () => {
+    const before = ["exit", "SIGINT", "SIGTERM", "SIGHUP"].map((event) =>
+      process.listenerCount(event)
+    );
+    const run = await runProcess(process.execPath, ["-e", "1"], {
+      cwd: process.cwd(),
+      env: { PATH: process.env.PATH ?? "" },
+      timeoutMs: 30_000,
+    });
+    expect(run.exitCode).toBe(0);
+    expect(
+      ["exit", "SIGINT", "SIGTERM", "SIGHUP"].map((event) =>
+        process.listenerCount(event)
+      )
+    ).toEqual(before);
+  });
+
+  it("kills the process group on timeout", async () => {
+    const run = await runProcess(
+      process.execPath,
+      ["-e", "setInterval(() => {}, 1000)"],
+      {
+        cwd: process.cwd(),
+        env: { PATH: process.env.PATH ?? "" },
+        timeoutMs: 200,
+      }
+    );
+    expect(run.timedOut).toBe(true);
   });
 });
 

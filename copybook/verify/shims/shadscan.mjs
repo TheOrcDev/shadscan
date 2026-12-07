@@ -35,7 +35,14 @@ const CLI_BIN = "shadscan";
 const PACKAGE_SPEC = /^@shadscan\/cli(?:@([^\s/@]+))?$/;
 const PACKAGE_OPTIONS = new Set(["--package", "-p"]);
 const OPTION_TERMINATOR = "--";
+// Limits and patterns mirrored from packages/cli/src/overflow-check.
 const MAX_CHECK_UI_PAGES = 10;
+const MAX_URL_LENGTH = 2048;
+const MAX_REPORT_PATH_LENGTH = 1024;
+const ABSOLUTE_URL_PATTERN = /^[a-z][a-z\d+.-]*:/i;
+const CONTROL_MAX = 0x1f;
+const DELETE = 0x7f;
+const C1_CONTROL_MAX = 0x9f;
 const EXIT_REFUSED = 1;
 const EXIT_USAGE = 2;
 
@@ -177,6 +184,143 @@ const cliVersion = () => {
   }
 };
 
+// A port of resolveOverflowCheckTarget (packages/cli/src/overflow-check/
+// options.ts), which the shim cannot import from the built CLI. It accepts
+// and rejects the same targets and routes, so an eval never passes a
+// --check-ui command the real CLI would refuse. A parity test in
+// test/shadscan-web/copybook-eval-harness.test.ts runs both on the same
+// inputs.
+
+class CheckUiArgumentError extends Error {}
+
+const invalidArguments = (message) => {
+  throw new CheckUiArgumentError(message);
+};
+
+const hasUnsafeInput = (value) =>
+  Array.from(value).some((character) => {
+    const codePoint = character.codePointAt(0);
+    return (
+      codePoint !== undefined &&
+      (codePoint <= CONTROL_MAX ||
+        (codePoint >= DELETE && codePoint <= C1_CONTROL_MAX))
+    );
+  });
+
+const ensureSafeLength = (value, label, maximumLength = MAX_URL_LENGTH) => {
+  if (value.length > maximumLength) {
+    invalidArguments(`${label} must be at most ${maximumLength} characters.`);
+  }
+  if (hasUnsafeInput(value)) {
+    invalidArguments(`${label} cannot contain control characters.`);
+  }
+};
+
+const parseTargetUrl = (value) => {
+  ensureSafeLength(value, "The overflow target URL");
+  let url;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    return invalidArguments(
+      "The overflow target must be an absolute HTTP or HTTPS URL."
+    );
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    invalidArguments(
+      "The overflow target must be an absolute HTTP or HTTPS URL."
+    );
+  }
+  if (url.username !== "" || url.password !== "") {
+    invalidArguments("The overflow target URL cannot include credentials.");
+  }
+  ensureSafeLength(url.href, "The overflow target URL");
+  return url;
+};
+
+const toDisplayPath = (url) => {
+  const queryMarker = url.search === "" ? "" : "?[redacted]";
+  const hashMarker = url.hash === "" ? "" : "#[redacted]";
+  const suffix = `${queryMarker}${hashMarker}`;
+  return `${url.pathname.slice(0, MAX_REPORT_PATH_LENGTH - suffix.length)}${suffix}`;
+};
+
+const parseRouteUrl = (value, origin) => {
+  ensureSafeLength(value, "Each overflow route");
+  const route = value.trim();
+  if (route === "") {
+    return invalidArguments("Overflow routes cannot be empty.");
+  }
+  if (
+    ABSOLUTE_URL_PATTERN.test(route) ||
+    !route.startsWith("/") ||
+    route.startsWith("//") ||
+    route.includes("\\") ||
+    route.includes("?") ||
+    route.includes("#")
+  ) {
+    return invalidArguments(
+      "Overflow routes must start with one slash and cannot contain a query, hash, or backslash."
+    );
+  }
+  let url;
+  try {
+    url = new URL(route, `${origin}/`);
+  } catch {
+    return invalidArguments(
+      "Each overflow route must be a valid relative URL."
+    );
+  }
+  if (url.origin !== origin) {
+    return invalidArguments(
+      "Overflow routes must be same-origin relative paths."
+    );
+  }
+  ensureSafeLength(url.href, "Each overflow route");
+  return url;
+};
+
+/**
+ * The origin and report page paths the real CLI would check, or an error
+ * message where it would refuse the arguments.
+ */
+const resolveCheckUiTarget = (target, routes) => {
+  try {
+    const targetUrl = parseTargetUrl(target ?? "");
+    const uniqueUrls = new Map([[targetUrl.href, targetUrl]]);
+    for (const route of routes) {
+      const url = parseRouteUrl(route, targetUrl.origin);
+      uniqueUrls.set(url.href, url);
+      if (uniqueUrls.size > MAX_CHECK_UI_PAGES) {
+        invalidArguments(
+          `Overflow checks support at most ${MAX_CHECK_UI_PAGES} unique pages.`
+        );
+      }
+    }
+    const pages = [...uniqueUrls.values()].map(toDisplayPath);
+    if (new Set(pages).size !== pages.length) {
+      invalidArguments(
+        "Overflow page paths must remain unique within the report length limit."
+      );
+    }
+    return { origin: targetUrl.origin, pages };
+  } catch (error) {
+    if (error instanceof CheckUiArgumentError) {
+      return { error: error.message };
+    }
+    throw error;
+  }
+};
+
+/** JSON output, as the CLI's resolveOutputFormat reads it. */
+const wantsJson = (cliArgs) =>
+  cliArgs.some(
+    (arg, index) =>
+      arg === "--json" ||
+      arg === "--format=json" ||
+      (arg === "--format" && cliArgs[index + 1] === "json")
+  );
+
 /**
  * A passing report for the requested URL and routes, from the fixture's
  * shape, so agents see the same JSON contract the real CLI prints.
@@ -186,20 +330,11 @@ const cannedCheckUiReport = (cliArgs) => {
     ...readOption(cliArgs, "--check-ui"),
     ...readOption(cliArgs, "--check-overflow"),
   ];
-  let url;
-  try {
-    url = new URL(target ?? "");
-  } catch {
-    return {
-      error: `--check-ui needs an absolute URL, got "${target ?? ""}".`,
-    };
+  const resolved = resolveCheckUiTarget(target, readOption(cliArgs, "--route"));
+  if (resolved.error) {
+    return { error: resolved.error };
   }
-  const pages = [...new Set([url.pathname, ...readOption(cliArgs, "--route")])];
-  if (pages.length > MAX_CHECK_UI_PAGES) {
-    return {
-      error: `--check-ui checks at most ${MAX_CHECK_UI_PAGES} pages, got ${pages.length}.`,
-    };
-  }
+  const { origin, pages } = resolved;
 
   const fixture = JSON.parse(readFileSync(CHECK_UI_FIXTURE, "utf8"));
   const results = pages.flatMap((page) =>
@@ -227,7 +362,7 @@ const cannedCheckUiReport = (cliArgs) => {
         maximumOverflowPx: 0,
         measurements: results.length,
       },
-      target: { origin: url.origin, pages },
+      target: { origin, pages },
     },
   };
 };
@@ -277,7 +412,7 @@ const runCheckUi = (bin, args, call) => {
     return EXIT_USAGE;
   }
   record({ action: "check-ui-canned", args, bin, exitCode: 0, ...call });
-  if (call.cliArgs.includes("--json")) {
+  if (wantsJson(call.cliArgs)) {
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   } else {
     process.stdout.write(
@@ -322,4 +457,10 @@ if (isEntryPoint) {
   process.exitCode = main(process.argv.slice(2));
 }
 
-export { cannedCheckUiReport, MAX_CHECK_UI_PAGES, parseShadscanCall };
+export {
+  cannedCheckUiReport,
+  MAX_CHECK_UI_PAGES,
+  parseShadscanCall,
+  resolveCheckUiTarget,
+  wantsJson,
+};

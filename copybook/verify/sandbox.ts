@@ -172,8 +172,46 @@ const changedFiles = (context: AssertContext): string[] =>
     .split("\n")
     .filter((line) => line !== "");
 
-export type { ShimRecord };
+const BUILT_CLI = path.join(REPO_ROOT, "packages/cli/dist/cli.js");
+
+interface AuditSummary {
+  /** Ids of findings whose status is "fail", sorted. */
+  failing: string[];
+  score: number;
+}
+
+interface AuditJson {
+  findings: { id: string; status: string }[];
+  score: number;
+}
+
+const summarizeAudit = (report: AuditJson): AuditSummary => ({
+  failing: report.findings
+    .filter((finding) => finding.status === "fail")
+    .map((finding) => finding.id)
+    .sort(),
+  score: report.score,
+});
+
+/**
+ * The sandbox's audit as the built CLI reports it now, as the ground truth an
+ * agent's answer is checked against. The CLI is read-only.
+ */
+const auditSandbox = (context: AssertContext): AuditSummary =>
+  summarizeAudit(
+    JSON.parse(
+      execFileSync(process.execPath, [BUILT_CLI, "--json"], {
+        cwd: context.cwd,
+        encoding: "utf8",
+        env: processEnv(context.env),
+        maxBuffer: 16 * 1024 * 1024,
+      })
+    ) as AuditJson
+  );
+
+export type { AuditSummary, ShimRecord };
 export {
+  auditSandbox,
   changedFiles,
   prepareTemplate,
   processEnv,
@@ -182,6 +220,7 @@ export {
   SHIM_SCRIPT,
   SHIMMED_EXECUTORS,
   shadscanShims,
+  summarizeAudit,
   TEMPLATE_MANIFEST,
   TEMPLATES,
 };

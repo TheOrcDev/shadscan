@@ -141,12 +141,11 @@ const hubClaudeArgs = (input: AgentInput, configDir: string): string[] => [
     : ["--max-budget-usd", String(input.maxCostUsd)]),
 ];
 
-/** total_cost_usd from the stream's final result event, when reported. */
-const resultCost = (stdout: string): number | undefined => {
-  const line = stdout
-    .split("\n")
-    .findLast((item) => item.includes('"type":"result"'));
-  if (!line) {
+const RESULT_EVENT_MARKER = '"type":"result"';
+
+/** total_cost_usd from one stream-json line, if it is a result event. */
+const lineCost = (line: string): number | undefined => {
+  if (!line.includes(RESULT_EVENT_MARKER)) {
     return undefined;
   }
   try {
@@ -157,6 +156,33 @@ const resultCost = (stdout: string): number | undefined => {
   } catch {
     return undefined;
   }
+};
+
+/**
+ * Reads total_cost_usd from the full stream as it arrives, so the cost is
+ * known even when the kept transcript is capped before the result event.
+ * Copybook counts a missing cost as zero against the run budget.
+ */
+const createCostTracker = () => {
+  let pending = "";
+  let cost: number | undefined;
+  const take = (line: string) => {
+    cost = lineCost(line) ?? cost;
+  };
+  return {
+    cost: (): number | undefined => {
+      take(pending);
+      pending = "";
+      return cost;
+    },
+    push: (chunk: string): void => {
+      const lines = `${pending}${chunk}`.split("\n");
+      pending = lines.pop() ?? "";
+      for (const line of lines) {
+        take(line);
+      }
+    },
+  };
 };
 
 interface ProcessResult {
@@ -172,11 +198,50 @@ const appendCapped = (current: string, chunk: string): string =>
     ? current
     : current + chunk.slice(0, MAX_TRANSCRIPT_BYTES - current.length);
 
-/** Runs a command in its own process group, killing the group on timeout. */
+const INTERRUPT_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+
+/**
+ * Kills a detached process group if this process exits or is interrupted
+ * before the group finishes. Copybook's own cleanup only covers children it
+ * spawned. Returns the function that removes the handlers.
+ */
+const killGroupOnInterrupt = (
+  killGroup: (signal: NodeJS.Signals) => void
+): (() => void) => {
+  const onExit = () => killGroup("SIGKILL");
+  const onSignal = (signal: NodeJS.Signals) => {
+    killGroup("SIGKILL");
+    remove();
+    // Re-raise so the default behavior (or Copybook's handler) still ends
+    // the process, as Copybook's own handler does.
+    process.kill(process.pid, signal);
+  };
+  const remove = () => {
+    process.removeListener("exit", onExit);
+    for (const signal of INTERRUPT_SIGNALS) {
+      process.removeListener(signal, onSignal);
+    }
+  };
+  process.once("exit", onExit);
+  for (const signal of INTERRUPT_SIGNALS) {
+    process.once(signal, onSignal);
+  }
+  return remove;
+};
+
+/**
+ * Runs a command in its own process group, killing the group on timeout or
+ * when the eval is interrupted.
+ */
 const runProcess = (
   command: string,
   args: readonly string[],
-  options: { cwd: string; env: Record<string, string>; timeoutMs: number }
+  options: {
+    cwd: string;
+    env: Record<string, string>;
+    onStdout?: (chunk: string) => void;
+    timeoutMs: number;
+  }
 ): Promise<ProcessResult> =>
   new Promise((resolve) => {
     const started = performance.now();
@@ -192,6 +257,7 @@ const runProcess = (
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
+      options.onStdout?.(chunk);
       stdout = appendCapped(stdout, chunk);
     });
     child.stderr.on("data", (chunk: string) => {
@@ -208,6 +274,7 @@ const runProcess = (
         // Already gone.
       }
     };
+    const removeInterruptHandlers = killGroupOnInterrupt(killGroup);
     const timer = setTimeout(() => {
       timedOut = true;
       killGroup("SIGTERM");
@@ -216,6 +283,7 @@ const runProcess = (
 
     const finish = (exitCode: number | null, error?: Error) => {
       clearTimeout(timer);
+      removeInterruptHandlers();
       resolve({
         durationMs: Math.round(performance.now() - started),
         exitCode,
@@ -254,17 +322,19 @@ const hubClaudeCode = (): AgentAdapter => ({
       };
     }
     const configDir = await throwawayConfigDir(input.cwd, profileDir);
+    const costTracker = createCostTracker();
     let result: ProcessResult;
     try {
       result = await runProcess("claude", hubClaudeArgs(input, configDir), {
         cwd: input.cwd,
         env: { ...agentEnv(input.env), CLAUDE_CONFIG_DIR: configDir },
+        onStdout: costTracker.push,
         timeoutMs: input.timeoutMs,
       });
     } finally {
       await rm(configDir, { force: true, recursive: true });
     }
-    const costUsd = resultCost(result.stdout);
+    const costUsd = costTracker.cost();
     return {
       ...(costUsd === undefined ? {} : { costUsd }),
       durationMs: result.durationMs,
@@ -315,14 +385,37 @@ const evalAgents = (): AgentAdapter[] => [
   withTemplateSetup(hubClaudeCode()),
 ];
 
+/**
+ * The agent's final answer: the `result` text of the last result event in a
+ * stream-json transcript, or undefined for a transcript without one (such as
+ * the literal agent's command output).
+ */
+const finalResultText = (transcript: string): string | undefined => {
+  const line = transcript
+    .split("\n")
+    .findLast((item) => item.includes(RESULT_EVENT_MARKER));
+  if (!line) {
+    return undefined;
+  }
+  try {
+    const event = JSON.parse(line) as { result?: unknown };
+    return typeof event.result === "string" ? event.result : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 export {
   agentEnv,
+  createCostTracker,
   EVAL_DEFAULTS,
   evalAgents,
+  finalResultText,
   HUB_CLAUDE_MODEL,
   HUB_CLAUDE_NAME,
   HUB_ENV,
   hubClaudeArgs,
   hubClaudeCode,
+  runProcess,
   withTemplateSetup,
 };

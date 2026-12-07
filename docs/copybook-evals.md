@@ -13,10 +13,13 @@ CI job for them.
 
 From a Claude Hub worker thread on Warchief (started with `--account hub`, so
 `CLAUDE_CONFIG_DIR` points at the hub profile), in a **disposable git
-worktree**:
+worktree** checked out at the revision you want to evaluate. Commit the
+prompt or CLI change first: the worktree sees only committed work. For a
+pull request, use its branch head (here `HEAD` of your PR branch); use
+`origin/main` only to evaluate `main`.
 
 ```bash
-git worktree add ../shadscan-eval-<topic> origin/main
+git worktree add --detach ../shadscan-eval-<topic> HEAD
 cd ../shadscan-eval-<topic>
 pnpm install --frozen-lockfile
 pnpm copybook:eval
