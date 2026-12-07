@@ -14,5 +14,8 @@ export default defineConfig({
       description: "--prompt, --apply, post-scan menu, GitHub Action issue",
     },
   },
-  usage: { include: ["app/**/*.tsx", "components/**/*.tsx"] },
+  // lib/agent-prompt.ts renders the audit prompt for the site components.
+  usage: {
+    include: ["app/**/*.tsx", "components/**/*.tsx", "lib/agent-prompt.ts"],
+  },
 });

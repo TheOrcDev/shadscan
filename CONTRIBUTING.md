@@ -63,7 +63,7 @@ surfaces.
 | Web repository scanner | `app/scan`, `lib/shadscan-web` | `test/shadscan-web`, `test/e2e`, `docs/web-scanner.md` |
 | Database schema and migrations | `lib/db`, `drizzle` | database contract tests and `docs/database-roles.md` |
 | Release automation | `.github/workflows`, `packages/cli/scripts` | `docs/releasing.md` |
-| Commands and agent prompts shown to people | `lib/copybook`, `copybook.config.ts` | `copybook/snapshots`, `test/shadscan-web/copybook-cli-flags.test.ts`, `PLAN-copybook.md` |
+| Commands and agent prompts shown to people | `lib/copybook`, `copybook.config.ts` | `copybook/snapshots`, `test/shadscan-web/copybook-cli-flags.test.ts`, `test/shadscan-web/agent-prompt.test.ts`, `PLAN-copybook.md` |
 
 The repository root is a private Next.js application. Only
 `packages/cli` is published to npm.
@@ -120,12 +120,13 @@ pnpm docs:check
 
 The copy-paste commands and coding-agent prompts the site shows are moving
 into [Copybook](https://copybook.dev) definitions in `lib/copybook` (see
-`PLAN-copybook.md`). The migration is in progress: until it lands, the site
-still renders from the existing sources, so edit those for a visible change.
-The audit prompt lives in `lib/agent-prompt.ts`; the other commands are
-string literals in `components/get-started.tsx`, `app/docs/page.tsx`,
-`components/command-menu.tsx`, and `app/scan/repository-scanner.tsx`. Keep
-the matching definition in `lib/copybook` in step.
+`PLAN-copybook.md`). The audit prompt is already rendered from its
+definition, `lib/copybook/prompts/audit.ts` (`lib/agent-prompt.ts` exports
+the rendered text). The other commands are still string literals in
+`components/get-started.tsx`, `app/docs/page.tsx`,
+`components/command-menu.tsx`, and `app/scan/repository-scanner.tsx` until
+the migration lands; edit those for a visible change, and keep the matching
+definition in `lib/copybook` in step.
 
 CLI flag spellings and package-manager executors live in
 `lib/copybook/cli.ts`; a test fails if a flag there is not registered by the

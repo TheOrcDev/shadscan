@@ -21,8 +21,8 @@
 | Slice | Title | Status |
 | --- | --- | --- |
 | 0 | This plan | DONE (`ada78b5`) |
-| 1 | Copybook bootstrap, CLI command definitions, `copybook check` in CI | IN PROGRESS |
-| 2 | Audit prompt as a Copybook prompt built from command definitions | TODO |
+| 1 | Copybook bootstrap, CLI command definitions, `copybook check` in CI | DONE (`0d49c9a`) |
+| 2 | Audit prompt as a Copybook prompt built from command definitions | IN PROGRESS |
 | 3 | CLI handoff prompt snapshot (no published-CLI change) | TODO |
 | 4 | Site command and prompt surfaces read from definitions | TODO |
 | 5 | Normalize inconsistent command spellings (copy change) | TODO (D2 decided) |
@@ -360,6 +360,10 @@ model.
   `collectCommands(render(auditPrompt))` entry starts with a known executor
   and uses only `CLI_FLAGS` values.
 - **CI**: none new.
+- **As built**: tracking issue #187. The prompt embeds `shadscan.cli.prompt`,
+  `shadscan.cli.list-projects`, and `shadscan.cli.check-ui`, and uses
+  `CLI_FLAGS.route` in its prose. `lib/agent-prompt.ts` is in
+  `usage.include`, so `copybook check` sees the prompt as rendered.
 - **Risks**: `CONTRIBUTING.md` asks for an issue before changes to prompts.
   This slice does not change the prompt's text, but open one tracking issue
   for the whole Copybook effort before this slice and link every PR to it.
