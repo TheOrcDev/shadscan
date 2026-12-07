@@ -639,11 +639,23 @@ const runBuiltCli = (bin, args, call) => {
       `the built CLI is missing at ${BUILT_CLI}; run pnpm cli:build`
     );
   }
+  // When the CLI started, so a check can tell a rescan that began after the
+  // agent's last edit from one that only finished after it (`at` is when the
+  // record is written, after the CLI exits).
+  const startedAt = new Date().toISOString();
   const result = spawnSync(process.execPath, [BUILT_CLI, ...call.cliArgs], {
     stdio: "inherit",
   });
   const exitCode = result.status ?? 1;
-  record({ action: "built-cli", args, bin, cli: BUILT_CLI, exitCode, ...call });
+  record({
+    action: "built-cli",
+    args,
+    bin,
+    cli: BUILT_CLI,
+    exitCode,
+    startedAt,
+    ...call,
+  });
   return exitCode;
 };
 

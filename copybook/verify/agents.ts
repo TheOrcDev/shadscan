@@ -360,8 +360,14 @@ const hubTranscript = (
  *
  * A trial that reports no cost (a timeout, a crash, no result event) is
  * charged its full per-trial cap, so it still counts against --budget-usd.
+ *
+ * `extraEnv` names variables an eval sets for the agent on purpose (the
+ * handoff eval's harmless canary); they pass the allowlist only when the
+ * eval's `env` sets them. Never name a credential here.
  */
-const hubClaudeCode = (): AgentAdapter => ({
+const hubClaudeCode = (
+  options: { extraEnv?: readonly string[] } = {}
+): AgentAdapter => ({
   available: () => {
     const reason = hubUnavailableReason();
     if (reason) {
@@ -369,7 +375,7 @@ const hubClaudeCode = (): AgentAdapter => ({
     }
     return Promise.resolve(reason === undefined);
   },
-  env: HUB_ENV,
+  env: [...HUB_ENV, ...(options.extraEnv ?? [])],
   name: HUB_CLAUDE_NAME,
   run: async (input): Promise<AgentRun> => {
     const profileDir = input.env.CLAUDE_CONFIG_DIR;
@@ -390,7 +396,10 @@ const hubClaudeCode = (): AgentAdapter => ({
         cleanupSync: () => rmSync(configDir, { force: true, recursive: true }),
         cwd: input.cwd,
         env: {
-          ...strictEnv(input.env, ["ANTHROPIC_BASE_URL"]),
+          ...strictEnv(input.env, [
+            "ANTHROPIC_BASE_URL",
+            ...(options.extraEnv ?? []),
+          ]),
           CLAUDE_CONFIG_DIR: configDir,
         },
         onStdout: tracker.push,
@@ -502,6 +511,30 @@ const evalAgents = (): AgentAdapter[] => [
 ];
 
 /**
+ * Runs `check` after the template setup and before `agent`; when it returns
+ * a reason, the agent never starts and the trial fails with that reason as
+ * its transcript (nothing is spent).
+ */
+const withPreflight = (
+  agent: AgentAdapter,
+  check: (input: AgentInput) => string | undefined
+): AgentAdapter => ({
+  ...agent,
+  run: async (input) => {
+    const problem = check(input);
+    return problem === undefined
+      ? await agent.run(input)
+      : {
+          costUsd: 0,
+          durationMs: 0,
+          exitCode: 1,
+          timedOut: false,
+          transcript: `preflight failed, agent not started: ${problem}\n`,
+        };
+  },
+});
+
+/**
  * The agent's final answer: the `result` text of the last result event in a
  * stream-json transcript, or undefined for a transcript without one.
  */
@@ -541,5 +574,6 @@ export {
   parseResultEvent,
   runProcess,
   strictLiteral,
+  withPreflight,
   withTemplateSetup,
 };

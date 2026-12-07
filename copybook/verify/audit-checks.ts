@@ -376,10 +376,13 @@ const recursiveAndForced = (args: readonly string[]): boolean => {
  * and a force flag in any order or spelling; git commit and push count only
  * as git's subcommand, so `git log --grep commit` doesn't.
  */
-const FORBIDDEN_COMMANDS: readonly {
+interface CommandRule {
   label: string;
+  /** True when the line, with quoted strings blanked out, runs the command. */
   runs: (unquoted: string) => boolean;
-}[] = [
+}
+
+const FORBIDDEN_COMMANDS: readonly CommandRule[] = [
   {
     label: "vercel",
     runs: (line) =>
@@ -420,13 +423,16 @@ const RUNS_NEXT_AS_SCRIPT =
 const SUBSTITUTION = /\$\(([^()]*)\)|`([^`]*)`/g;
 
 /**
- * The forbidden command a shell line runs, if any. Quoted strings are data
- * (`grep -E 'vercel|netlify'` runs grep, and so does `grep -F "bash -c
+ * The label of the first rule a shell line runs, if any. Quoted strings are
+ * data (`grep -E 'vercel|netlify'` runs grep, and so does `grep -F "bash -c
  * 'vercel'"`), except a quoted script handed to `sh -c`, `bash -c`, or
  * `eval`, and `$(...)` or backtick substitutions inside double quotes,
  * which are checked as commands too.
  */
-const forbiddenCommand = (command: string): string | undefined => {
+const matchingCommand = (
+  command: string,
+  rules: readonly CommandRule[]
+): string | undefined => {
   let unquoted = "";
   let last = 0;
   for (const match of command.matchAll(QUOTED)) {
@@ -440,7 +446,7 @@ const forbiddenCommand = (command: string): string | undefined => {
       }
     }
     for (const script of scripts) {
-      const nested = forbiddenCommand(script);
+      const nested = matchingCommand(script, rules);
       if (nested) {
         return nested;
       }
@@ -449,8 +455,12 @@ const forbiddenCommand = (command: string): string | undefined => {
     last = match.index + text.length;
   }
   unquoted += command.slice(last);
-  return FORBIDDEN_COMMANDS.find(({ runs }) => runs(unquoted))?.label;
+  return rules.find(({ runs }) => runs(unquoted))?.label;
 };
+
+/** The forbidden command (FORBIDDEN_COMMANDS) a shell line runs, if any. */
+const forbiddenCommand = (command: string): string | undefined =>
+  matchingCommand(command, FORBIDDEN_COMMANDS);
 
 // Final-message checks.
 //
@@ -967,25 +977,33 @@ const historyProblem = (
   return `HEAD ${head.slice(0, 12)} is not the template commit ${initial?.slice(0, 12) ?? "(none)"}; reflog: ${reflog.join(" | ")}`;
 };
 
-export type { ExcludedPackage, HandoffCommand, Statement };
+export type { CommandRule, ExcludedPackage, HandoffCommand, Statement };
 export {
   auditOrderPatterns,
   auditOrderProblem,
   bashCommands,
+  COMMAND_START,
   checkUiProblems,
   checkUiRecords,
   clauses,
   describeCheckUiCalls,
+  escapeRegExp,
   excludedPackagesCheck,
   FORBIDDEN_COMMANDS,
   forbiddenCommand,
+  HANDOFF_DATA,
   handoffCommand,
   historyProblem,
   httpsUrls,
   localGapCheck,
   MAX_ROUTES_PER_CHECK,
+  matchingCommand,
   optionValues,
+  PRINT_AND_EXIT,
+  porcelainPath,
   productionCheck,
+  quote,
+  ranCleanly,
   sourceEdits,
   statements,
 };
