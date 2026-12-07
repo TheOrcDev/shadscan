@@ -157,7 +157,9 @@ to the `publish.yml` run that staged it.
 8. Bump every exact pin that advertises a version to the new one. These go
    stale silently because nothing else references them: the CI example and
    GitHub Action `version:` input in `README.md`, the Action input in
-   `app/docs/page.tsx`, and the Consumer Guidance line below.
+   `lib/copybook/docs.ts` (then run `pnpm copybook:snapshot` so
+   `copybook/snapshots/shadscan.docs.github-action.md` stays in sync), and
+   the Consumer Guidance line below.
 
 ## Consumer Guidance
 

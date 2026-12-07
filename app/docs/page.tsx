@@ -1,8 +1,6 @@
 import { render, toText } from "@copybook/core";
 import Link from "next/link";
 import { CodeBlockCommand } from "@/components/code-block-command";
-import { CollapsibleCode } from "@/components/collapsible-code";
-import { CopyButton } from "@/components/copy-button";
 import { DocsOnThisPage } from "@/components/docs-on-this-page";
 import { AGENT_AUDIT_PROMPT } from "@/lib/agent-prompt";
 import {
@@ -28,6 +26,7 @@ import {
 } from "@/lib/copybook/prompts/pre-commit";
 import { DOCS_SECTIONS } from "@/lib/docs-sections";
 import { createPageMetadata } from "@/lib/site-metadata";
+import { DocsCodeBlock } from "./docs-code-block";
 
 const AGENT_PROMPT = toText(render(preCommitAgentPrompt));
 const GITHUB_ACTION_WORKFLOW = toText(render(githubAction));
@@ -122,53 +121,6 @@ const CLI_OPTIONS = [
     option: "--version",
   },
 ] as const;
-
-interface DocsCodeBlockProps {
-  code: string;
-  collapsible?: boolean;
-  label: string;
-  language: "bash" | "markdown" | "text";
-}
-
-function DocsCodeBlock({
-  code,
-  collapsible = false,
-  label,
-  language,
-}: DocsCodeBlockProps) {
-  return (
-    <div className="not-typeset relative mt-4 overflow-hidden border bg-code">
-      <div className="flex h-10 items-center justify-between border-b px-4">
-        <span className="font-mono text-muted-foreground text-xs">{label}</span>
-        <CopyButton
-          aria-label={`Copy ${label}`}
-          className="size-7 rounded-none"
-          size="icon-sm"
-          text={code}
-          variant="ghost"
-        />
-      </div>
-      {collapsible ? (
-        <CollapsibleCode
-          className="whitespace-pre-wrap break-words font-mono text-code-foreground"
-          code={code}
-          language={language}
-          preClassName="p-4 text-sm leading-6"
-        />
-      ) : (
-        <pre className="whitespace-pre-wrap break-words p-4 text-sm leading-6">
-          <code
-            className="font-mono text-code-foreground"
-            data-language={language}
-            data-slot="code-block"
-          >
-            {code}
-          </code>
-        </pre>
-      )}
-    </div>
-  );
-}
 
 export const metadata = createPageMetadata({
   description:

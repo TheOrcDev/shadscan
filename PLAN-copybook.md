@@ -474,7 +474,7 @@ model.
   repository-derived `projectPath` to the scan command. Render the base
   command from `shadscan.cli.run` without `path`, and keep appending
   `projectPath` where it is today, with its validation
-  (`PortableSubdirectorySchema` in `lib/shadscan-web/normalize-repository.ts`)
+  (`PortableSubdirectorySchema` in `lib/shadscan-api/contracts.ts`)
   and any quoting. Never pass it as a definition param: params are inserted
   verbatim.
 - **As built**: `lib/copybook/docs.ts` adds `shadscan.docs.skills-add`,
@@ -490,11 +490,15 @@ model.
   `localScanCommand` to `RepositoryScanner` while `CliFallback` keeps
   appending the validated `projectPath`), keeping `@copybook/core` out of
   client bundles. `scripts/verify-version-pins.mjs` now checks
-  `lib/copybook/docs.ts` for the GitHub Action `version:` pin. All 16
-  site/docs/CLI definitions are tracked by `usage.include`, leaving only the
-  two expected `shadscan.cli.handoff*` warnings. Four `origin/main` fixtures
-  and per-page unit tests (`test/shadscan-web/copybook-*-surface.test.tsx`)
-  prove byte-identity alongside the unchanged e2e specs.
+  `lib/copybook/docs.ts` for the GitHub Action `version:` pin, and
+  `docs/releasing.md` and `.claude/skills/shadscan-release/SKILL.md` point
+  release authors to `lib/copybook/docs.ts` plus `pnpm copybook:snapshot`.
+  `copybook.config.ts` needed no changes: its existing `usage.include` globs
+  (`app/**/*.tsx`, `components/**/*.tsx`, `lib/agent-prompt.ts`) already
+  cover the four server-rendered surfaces, leaving only the two expected
+  `shadscan.cli.handoff*` warnings. Four `origin/main` fixtures and per-page
+  unit tests (`test/shadscan-web/copybook-*-surface.test.tsx`) prove
+  byte-identity alongside the unchanged e2e specs.
 
 ### Slice 5: One spelling per package manager (copy change)
 

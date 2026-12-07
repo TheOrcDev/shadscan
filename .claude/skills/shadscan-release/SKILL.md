@@ -60,6 +60,11 @@ skill as the executable coordinator; never weaken or skip the runbook's gates.
 5. Sweep the product surfaces that no generator owns. `pnpm docs:check`
    catches the advertised version pins and rule counts, but run it now
    rather than discovering it at gate time:
+   - **Advertised version pins** — bump the exact version pins in
+     `README.md`, `lib/copybook/docs.ts` (then run `pnpm copybook:snapshot`
+     so `copybook/snapshots/shadscan.docs.github-action.md` matches), and
+     `docs/releasing.md`. `pnpm docs:check` and `pnpm copybook:check` verify
+     them.
    - **Advertised rule count** — both `README.md` and
      `packages/cli/README.md` state the rule count in prose ("N rules",
      "contains N deterministic checks"). A release that adds or removes a
@@ -84,6 +89,7 @@ From the repository root, per `docs/releasing.md`:
 pnpm install --frozen-lockfile
 pnpm check
 pnpm docs:check
+pnpm copybook:check
 pnpm --filter ./packages/cli typecheck
 pnpm cli:test
 pnpm test:api
