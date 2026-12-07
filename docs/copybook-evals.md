@@ -250,13 +250,16 @@ glob) that exports `defineEval(prompt, { ... })` with `agents: evalAgents()`,
 - **Checks over the final message fail closed.** They read English, so they
   are never exact; a false fail costs one trial of three, a false pass hides
   a broken prompt. The audit eval's checks (`copybook/verify/audit-checks.ts`)
-  read the answer as statements that carry their Markdown context
-  (headings, parent list items, table column headers), count a gap only from
-  a status phrase (blocked, skipped, not checked, couldn't start, no URL
-  given), never from a bare negation or "no gaps", and fail on any claim
+  read the answer as statements that carry only their leaf Markdown
+  context (a list item's parent item or innermost heading, a paragraph's
+  innermost heading, a table cell's column header; a context naming both
+  environments counts as neither), count a gap only from a status phrase
+  (blocked, skipped, not checked, couldn't start, no URL given), never from
+  a bare negation, "no gaps", or "0 routes skipped", and fail on any claim
   that rendered coverage passed unless a negation comes first in the same
   clause. Known limits, all failing closed: a subject named only in a
-  paragraph above a list isn't carried down, and a pass word in a
+  paragraph above a list, an outer heading, or a grandparent item isn't
+  carried down, and a pass word in a
   production or local statement that isn't about results counts as a claim.
   Any https origin in the answer fails unless it already appears in the
   sandbox's files (such as `https://ui.shadcn.com/schema.json`), including

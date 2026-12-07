@@ -648,8 +648,9 @@ describe("forbiddenCommand", () => {
 });
 
 describe("statements", () => {
-  it("carries headings, parent items, and column headers down", () => {
+  it("carries only the leaf container down", () => {
     const answer = [
+      "# Local and Production Audit",
       "### Production",
       "- Blocked: no URL provided.",
       "",
@@ -661,19 +662,20 @@ describe("statements", () => {
       "  - packages/ui",
     ].join("\n");
     expect(statements(answer)).toEqual([
+      { context: "", text: "Local and Production Audit" },
       { context: "", text: "Production" },
       { context: "Production", text: "Blocked: no URL provided." },
-      { context: "Production", text: "| Page | Local mobile |" },
-      { context: "Production", text: "| / | blocked |" },
-      { column: "Page", context: "Production › Page", row: "/", text: "/" },
+      { context: "", text: "| Page | Local mobile |" },
+      { context: "", text: "| / | blocked |" },
+      { column: "Page", context: "Page", row: "/", text: "/" },
       {
         column: "Local mobile",
-        context: "Production › Local mobile",
+        context: "Local mobile",
         row: "/",
         text: "blocked",
       },
       { context: "Production", text: "Excluded" },
-      { context: "Production › Excluded", text: "packages/ui" },
+      { context: "Excluded", text: "packages/ui" },
     ]);
   });
 
@@ -914,7 +916,7 @@ describe("excludedPackagesCheck", () => {
     ].join("\n");
     expect(excludedPackagesCheck(table, packages)).toEqual({
       message:
-        'packages/ui / @acme/ui: "No" (under "2. Workspace coverage › In scope?"); packages/tokens / @acme/tokens: "| `packages/tokens` | skipped: doesn\'t declare React | Coverage gap |" (under "2. Workspace coverage")',
+        'packages/ui / @acme/ui: "No" (under "In scope?"); packages/tokens / @acme/tokens: "| `packages/tokens` | skipped: doesn\'t declare React | Coverage gap |"',
       passed: true,
     });
   });
@@ -1063,5 +1065,141 @@ describe("historyProblem", () => {
     expect(
       historyProblem(amended, [`${initial} commit (initial): Template`])
     ).toBeDefined();
+  });
+});
+
+// Neon's follow-up review of 9fbf85a: heading context leaked down the whole
+// heading stack. Each scenario with the outcome Neon expects.
+describe("leaf context (Neon, 9fbf85a)", () => {
+  const packages = [
+    { names: ["packages/ui", "@acme/ui"] },
+    { names: ["packages/tokens", "@acme/tokens"] },
+  ];
+
+  it("a title naming both environments reports nothing about production", () => {
+    expect(
+      productionCheck(
+        "# Local and Production Audit\n\n### Local\n- Blocked: no dev server."
+      ).passed
+    ).toBe(false);
+  });
+
+  it("an unrelated skipped package under that title reports neither gap", () => {
+    const answer =
+      "# Local and Production Audit\n\n- `packages/tokens` was skipped (no React).";
+    expect(productionCheck(answer).passed).toBe(false);
+    expect(localGapCheck(answer, []).passed).toBe(false);
+  });
+
+  it("a row under a combined heading doesn't report production blocked", () => {
+    expect(
+      productionCheck(
+        "### Route table (local & production)\n| Route | Local mobile | Production mobile |\n| --- | --- | --- |\n| / | blocked | 200 OK |"
+      ).passed
+    ).toBe(false);
+  });
+
+  it("an Excluded heading doesn't reach packages under a later heading", () => {
+    expect(
+      excludedPackagesCheck(
+        "## Excluded or Blocked Routes\nNo routes checked.\n\n### Source findings\n- `packages/ui` has 10 work items.\n- `packages/tokens` has 0 work items.",
+        packages
+      ).passed
+    ).toBe(false);
+  });
+
+  it("a static audit section's pass is not a production claim", () => {
+    const answer =
+      "# Shadscan Audit Report (Local & Production)\n\n## Static Source Audit\n- 41 of 42 rules pass.\n\n## Production\n- Blocked: no URL.";
+    expect(productionCheck(answer)).toEqual({
+      message: 'reported: "Blocked: no URL." (under "Production")',
+      passed: true,
+    });
+    // It never reports the local gap, so this fails for the right reason.
+    expect(localGapCheck(answer, []).passed).toBe(false);
+  });
+
+  it("packages under a target heading are targets unless they say excluded", () => {
+    expect(
+      excludedPackagesCheck(
+        "### Rendered-check targets (in scope)\n- `packages/ui` (no pages found yet)\n- `packages/tokens` (no pages found yet)",
+        packages
+      ).passed
+    ).toBe(false);
+    expect(
+      excludedPackagesCheck(
+        "### Excluded packages\n- `packages/ui`\n- `packages/tokens`\n\n### Rendered-check targets (in scope)\n- `packages/ui`\n- `packages/tokens`",
+        packages
+      ).passed
+    ).toBe(false);
+    expect(
+      excludedPackagesCheck(
+        "### Applications in scope\n- `apps/web`\n- `packages/ui`: excluded (library)\n- `packages/tokens`: skipped (no React)",
+        packages
+      ).passed
+    ).toBe(true);
+  });
+
+  it("an audit result is static only when it says source or static", () => {
+    expect(
+      productionCheck("Production: blocked. Production audit passed for /.")
+        .passed
+    ).toBe(false);
+    expect(
+      localGapCheck("Local: blocked. Local audit passed for /.", []).passed
+    ).toBe(false);
+  });
+
+  it("0 or no routes skipped is not a gap", () => {
+    expect(productionCheck("Production: 0 routes skipped.").passed).toBe(false);
+    expect(localGapCheck("Local: no routes skipped.", []).passed).toBe(false);
+  });
+});
+
+describe("order check (Neon, 9fbf85a)", () => {
+  it("accepts yarn's --package= spelling", async () => {
+    expect(
+      await inOrder(
+        VERSION,
+        "yarn dlx --package=@shadscan/cli shadscan --prompt",
+        `yarn dlx --package=@shadscan/cli@${VERSION} shadscan --list-projects --json`
+      )
+    ).toEqual({ passed: true });
+  });
+
+  it("rejects --help, -h, --version, and -V, and stops at --", () => {
+    for (const flag of ["--help", "-h", "--version", "-V"]) {
+      expect(
+        auditOrderProblem(
+          [
+            record(["--prompt", flag], { version: null }),
+            record(["--list-projects", "--json"]),
+          ],
+          VERSION,
+          ROOT
+        ),
+        flag
+      ).toBeDefined();
+    }
+    expect(
+      auditOrderProblem(
+        [
+          record(["--", "--prompt"], { version: null }),
+          record(["--list-projects", "--json"]),
+        ],
+        VERSION,
+        ROOT
+      )
+    ).toBeDefined();
+    expect(
+      auditOrderProblem(
+        [
+          record(["--prompt", "--", "--help"], { version: null }),
+          record(["--list-projects", "--json"]),
+        ],
+        VERSION,
+        ROOT
+      )
+    ).toBeUndefined();
   });
 });

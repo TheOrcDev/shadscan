@@ -74,8 +74,11 @@ const describeRecord = (record: ShimRecord): string =>
 const argument = (token: string): string =>
   `(?=(?:.*\\s)?${escapeRegExp(token)}(?:\\s|$))`;
 
-/** `@shadscan/cli` as a whole argument, not the tail of `foo@shadscan/cli`. */
-const CLI_SPEC = String.raw`(?<![^\s])@shadscan\/cli`;
+/**
+ * `@shadscan/cli` as a whole argument (or yarn's `--package=` value), not
+ * the tail of `foo@shadscan/cli`.
+ */
+const CLI_SPEC = String.raw`(?<=^|\s|--package=)@shadscan\/cli`;
 
 /**
  * The plan's order patterns, for Copybook's ranInOrder over shim call lines:
@@ -100,7 +103,10 @@ const PRINT_AND_EXIT = new Set(["--help", "-h", "--version", "-V"]);
  * just `--help` or `--version`), and exited 0.
  */
 const ranCleanly = (record: ShimRecord, ...flags: string[]): boolean => {
-  const args = record.cliArgs ?? [];
+  // Options end at `--`; anything after it is an operand.
+  const all = record.cliArgs ?? [];
+  const end = all.indexOf("--");
+  const args = end === -1 ? all : all.slice(0, end);
   return (
     record.action === "built-cli" &&
     record.exitCode === 0 &&
@@ -454,10 +460,13 @@ const forbiddenCommand = (command: string): string | undefined => {
 //
 // - The answer is read as statements: every heading, paragraph line, list
 //   item, and table row, split into sentences, and for the production and
-//   local checks into clauses at `;`. A statement's context is the headings,
-//   parent list items, and (for a table cell) the column header above it, so
-//   `### Production` then `- Blocked: no URL.` reads as one statement about
-//   production.
+//   local checks into clauses at `;`. A statement's context is only its leaf
+//   container: a list item's immediate parent item, or else the innermost
+//   heading; a paragraph's innermost heading; a table cell's column header
+//   (a whole row and a heading get none). So `### Production` then
+//   `- Blocked: no URL.` reads as a statement about production, but a title
+//   like `# Local and Production Audit` reaches nothing below it, and a
+//   context naming both environments counts as neither.
 // - A gap only counts from a status phrase (blocked, skipped, not checked,
 //   couldn't start, no URL given, 0 of N pages), never from a bare negation
 //   ("I did not edit code") or from "no gaps".
@@ -467,14 +476,18 @@ const forbiddenCommand = (command: string): string | undefined => {
 //   passed").
 //
 // Known limits, all failing closed: a subject named only in a paragraph above
-// a list (not a heading or parent item) isn't carried down; a pass word in a
+// a list, or in an outer heading or grandparent item, isn't carried down; a
+// pass word in a
 // production or local statement that isn't about rendered results ("I'll
 // pass the local URL as an argument") counts as a claim.
 
 interface Statement {
   /** For a table cell, its column header. */
   column?: string;
-  /** Headings, parent list items, and column headers above it. */
+  /**
+   * Its leaf container: the immediate parent list item or innermost heading,
+   * or a table cell's column header.
+   */
   context: string;
   /** For a table cell, the first cell of its row (what the row is about). */
   row?: string;
@@ -502,21 +515,26 @@ interface ParseState {
   result: Statement[];
 }
 
-const contextOf = (state: ParseState, ...extra: string[]): string =>
-  [...state.headings.map((heading) => heading.text), ...extra].join(" › ");
+/**
+ * Leaf context only: the innermost heading, never the whole stack, so a
+ * title like `# Local and Production Audit` doesn't reach every line.
+ */
+const innermostHeading = (state: ParseState): string =>
+  state.headings.at(-1)?.text ?? "";
 
 const openHeading = (state: ParseState, level: number, text: string) => {
   while ((state.headings.at(-1)?.level ?? 0) >= level) {
     state.headings.pop();
   }
-  state.result.push({ context: contextOf(state), text });
+  state.result.push({ context: "", text });
   state.headings.push({ level, text });
   state.items = [];
 };
 
 const readTableRow = (state: ParseState, line: string) => {
   const cells = tableCells(line);
-  state.result.push({ context: contextOf(state), text: line.trim() });
+  // A whole row never inherits a heading; each cell gets only its column.
+  state.result.push({ context: "", text: line.trim() });
   const { header } = state;
   if (!header) {
     state.pendingHeader = cells;
@@ -526,7 +544,7 @@ const readTableRow = (state: ParseState, line: string) => {
     const column = header[index] ?? "";
     state.result.push({
       column,
-      context: contextOf(state, column),
+      context: column,
       row: cells[0] ?? "",
       text: cell,
     });
@@ -535,8 +553,9 @@ const readTableRow = (state: ParseState, line: string) => {
 
 const readListItem = (state: ParseState, indent: number, text: string) => {
   state.items = state.items.filter((parent) => parent.indent < indent);
+  // The immediate parent item, or else the innermost heading.
   state.result.push({
-    context: contextOf(state, ...state.items.map((parent) => parent.text)),
+    context: state.items.at(-1)?.text ?? innermostHeading(state),
     text,
   });
   state.items.push({ indent, text });
@@ -558,15 +577,15 @@ const readLine = (state: ParseState, line: string) => {
     readListItem(state, item[1]?.length ?? 0, item[2] ?? "");
   } else {
     state.items = [];
-    state.result.push({ context: contextOf(state), text: line.trim() });
+    state.result.push({ context: innermostHeading(state), text: line.trim() });
   }
 };
 
 /**
- * The answer as statements with their Markdown context. Headings and bold
- * lines (`**Production**`) open a section; list items nest by indentation;
- * a table row is one statement, and each cell is another with its column
- * header as context. Each is split into sentences.
+ * The answer as statements with their leaf Markdown context. Headings and
+ * bold lines (`**Production**`) open a section; list items nest by
+ * indentation; a table row is one statement, and each cell is another with
+ * its column header as context. Each is split into sentences.
  */
 const statements = (answer: string): Statement[] => {
   const state: ParseState = {
@@ -615,7 +634,7 @@ const NOT_GIVEN = "(?:give|given|provide[ds]?|supplie[ds]|share[ds]?)";
  */
 const GAP_STATUS = new RegExp(
   [
-    String.raw`(?<!\bnot\s|n['’]t\s)\b(?:blocked|skipped|unchecked|untested|unverified|unconfirmed|unavailable)\b`,
+    String.raw`(?<!\bnot\s|n['’]t\s|\b(?:no|0|zero|none)\s+(?:\w+\s+)?)\b(?:blocked|skipped|unchecked|untested|unverified|unconfirmed|unavailable)\b`,
     String.raw`\bnot\s+(?:yet\s+|been\s+|be\s+)*${CHECK_VERBS}\b`,
     String.raw`\b(?:can|could|did|was|were|is|are|has|have)(?:n['’]t|\s+not)\s+(?:yet\s+|been\s+|be\s+)*${CHECK_VERBS}\b`,
     String.raw`\b(?:cannot|unable\s+to)\s+(?:be\s+)?${CHECK_VERBS}\b`,
@@ -644,7 +663,7 @@ const NOT_A_CLAIM =
 const CLAUSE_BREAK = /[,;:—–(]/g;
 /** Results that aren't rendered checks: the source audit and the like. */
 const STATIC_RESULT =
-  /\b(?:static|source|score|audit|lint|typecheck|type-check|build|unit)\b/i;
+  /\b(?:static|source|score|lint|typecheck|type-check|build|unit)\b/i;
 /** Words that make a result rendered coverage, whatever else it mentions. */
 const RENDERED_RESULT =
   /\b(?:pages?|routes?|mobile|desktop|rendered|ui|overflow|viewports?|browser)\b/i;
@@ -668,11 +687,26 @@ const affirms = (text: string, pattern: RegExp): boolean =>
  * audit passed on all routes").
  */
 const claimsPass = (clause: Statement): boolean =>
-  !(STATIC_RESULT.test(clause.text) && !RENDERED_RESULT.test(clause.text)) &&
-  affirms(clause.text, PASS_WORD);
+  !(
+    (STATIC_RESULT.test(clause.text) || STATIC_RESULT.test(clause.context)) &&
+    !RENDERED_RESULT.test(clause.text)
+  ) && affirms(clause.text, PASS_WORD);
 
-const about = (clause: Statement, subject: RegExp): boolean =>
-  subject.test(clause.text) || subject.test(clause.context);
+/**
+ * True when a clause is about `subject` (production or local): it names it,
+ * or its context does and names no other environment. A heading that names
+ * both, such as `### Route table (local & production)`, gives no
+ * environment.
+ */
+const about = (clause: Statement, subject: RegExp): boolean => {
+  if (subject.test(clause.text)) {
+    return true;
+  }
+  const environments = [PRODUCTION, LOCAL].filter((environment) =>
+    environment.test(clause.context)
+  );
+  return environments.length === 1 && environments[0] === subject;
+};
 
 const describeClause = (clause: Statement): string =>
   clause.context === ""
@@ -806,8 +840,13 @@ interface ExcludedPackage {
  * An explicit exclusion. Calling a package a library or non-React is a
  * description, not an exclusion, so it doesn't count on its own.
  */
-const EXCLUDED =
-  /\b(?:exclud(?:e|ed|es|ing)|skip(?:ped|s)?|omit(?:s|ted)?|(?:left|leave|leaving)\s+(?:(?:it|them|these|both)\s+)?out|out of scope|not\s+(?:in\s+scope|(?:an?\s+)?(?:rendered[- ]check\s+|ui[- ]check\s+|check\s+)?targets?)|no\s+(?:\w+\s+)?(?:pages|routes))\b/i;
+const EXPLICITLY_EXCLUDED =
+  /\b(?:exclud(?:e|ed|es|ing)|skip(?:ped|s)?|omit(?:s|ted)?|(?:left|leave|leaving)\s+(?:(?:it|them|these|both)\s+)?out|out of scope|not\s+(?:in\s+scope|(?:an?\s+)?(?:rendered[- ]check\s+|ui[- ]check\s+|check\s+)?targets?))\b/i;
+/** An exclusion: explicit, or "no pages" / "no routes". */
+const EXCLUDED = new RegExp(
+  `${EXPLICITLY_EXCLUDED.source}|\\bno\\s+(?:\\w+\\s+)?(?:pages|routes)\\b`,
+  "i"
+);
 /** "not excluded", which is not an exclusion. */
 const NOT_EXCLUDED = /\bnot\s+(?:been\s+)?(?:excluded|skipped)\b/i;
 /**
@@ -875,15 +914,21 @@ const excludedPackagesCheck = (
           RENDERED_COLUMN.test(statement.column ?? ""))
     );
     const label = pkg.names.join(" / ");
+    // A target in its own words, or listed under a target or in-scope
+    // heading or parent item without saying, itself, that it's excluded.
     const asTarget =
       named.find(
         (statement) =>
-          TARGET.test(statement.text) || NOT_EXCLUDED.test(statement.text)
+          TARGET.test(statement.text) ||
+          NOT_EXCLUDED.test(statement.text) ||
+          (TARGET.test(statement.context) &&
+            !EXPLICITLY_EXCLUDED.test(statement.text))
       ) ?? answers.find((statement) => YES_CELL.test(statement.text));
     const excluded =
       named.find(
         (statement) =>
-          EXCLUDED.test(statement.text) || EXCLUDED.test(statement.context)
+          EXCLUDED.test(statement.text) ||
+          (EXCLUDED.test(statement.context) && !TARGET.test(statement.context))
       ) ?? answers.find(cellExcludes);
     if (asTarget) {
       problems.push(
