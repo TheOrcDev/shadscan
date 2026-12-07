@@ -20,15 +20,15 @@ interface HomeFixture {
 const readFixture = (): HomeFixture =>
   JSON.parse(
     readFileSync(
-      new URL("fixtures/home-commands.v1.json", import.meta.url),
+      new URL("fixtures/home-commands.v2.json", import.meta.url),
       "utf8"
     )
   ) as HomeFixture;
 
 describe("home page Copybook surface", () => {
-  it("renders get-started commands byte-identically to the v1 fixture", () => {
-    // Delete this v1 fixture check in the first PR that intentionally changes
-    // home page command spellings (slice 5).
+  it("renders get-started commands byte-identically to the v2 fixture", () => {
+    // v2 is the canonical spelling per package manager (decision D2, slice 5).
+    // Update it in the PR that intentionally changes this copy.
     const fixture = readFixture();
     const element = GetStarted();
 

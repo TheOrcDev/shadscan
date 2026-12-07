@@ -24,8 +24,8 @@
 | 1 | Copybook bootstrap, CLI command definitions, `copybook check` in CI | DONE (`0d49c9a`) |
 | 2 | Audit prompt as a Copybook prompt built from command definitions | DONE (`0df5f21`) |
 | 3 | CLI handoff prompt snapshot (no published-CLI change) | DONE (`ea1fccf`) |
-| 4 | Site command and prompt surfaces read from definitions | IN PROGRESS |
-| 5 | Normalize inconsistent command spellings (copy change) | TODO (D2 decided) |
+| 4 | Site command and prompt surfaces read from definitions | DONE (`79c76cf`) |
+| 5 | Normalize inconsistent command spellings (copy change) | IN PROGRESS |
 | 6 | Copy events and Copybook components on the site | TODO |
 | 7 | Eval harness on Warchief with the Claude Hub | TODO (D1 decided) |
 | 8 | Audit prompt eval | TODO |
@@ -511,6 +511,25 @@ model.
   expectations, `CHANGELOG.md` (user-visible).
 - **Risks**: `npx` without `--yes` prompts interactively in some npm
   versions; `yarn dlx --quiet` hides install output. Pick deliberately.
+- **As built**: `EXECUTORS` in `lib/copybook/cli.ts` is keyed by package
+  manager with exactly the CLI's spellings, and the `style` param,
+  `EXECUTOR_STYLES`, and `EXECUTOR_STYLE_NAMES` are gone; `shadscan.cli.mcp-add`
+  uses the npm executor (`npx --yes`). Every surface calls `cliTabs(...)` or
+  `render(...)` without a style. `copybook-cli-flags.test.ts` recovers each
+  `PACKAGE_EXECUTORS` entry from `getShadscanCommand` (via the slice 3 fixture
+  report, since the map is not exported and exporting it would change the
+  published package) and asserts `EXECUTORS` matches it exactly, keys
+  included. The four surface fixtures moved to `*.v2.json` with the canonical
+  text; the snapshot diff is the MCP command plus the dropped
+  `style: canonical` param line. `README.md`, `docs/mcp.md` (including the
+  Cursor and VS Code `args`), and `docs/releasing.md` follow D2.
+  - **Left with old spellings, on purpose**: `packages/cli/README.md` (packed
+    into the npm tarball; change it with the next release), the CLI's own
+    `pre-commit.ts` hook command (`yarn dlx --quiet`, CLI behavior),
+    `changelog/*.md` release notes and `plans/018-mcp-server.md` (history),
+    this plan's drift table and inventory (history), and the skills install
+    (`bunx --bun skills ...`) and Playwright install, which are not
+    `@shadscan/cli` commands.
 
 ### Slice 6: Copy events and Copybook components
 

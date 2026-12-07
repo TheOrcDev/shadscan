@@ -7,9 +7,9 @@ placements:
   - site/docs
 params: {}
 embeds: []
-hash: sha256:fa5c13671b6c7d90
+hash: sha256:20b84ea7a962275a
 ---
 
 ```sh
-claude mcp add shadscan -- npx -y @shadscan/cli mcp
+claude mcp add shadscan -- npx --yes @shadscan/cli mcp
 ```

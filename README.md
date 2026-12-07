@@ -258,7 +258,7 @@ Protocol on stdio, so coding agents can query results as typed tool calls
 instead of parsing output:
 
 ```bash
-claude mcp add shadscan -- npx -y @shadscan/cli mcp
+claude mcp add shadscan -- npx --yes @shadscan/cli mcp
 ```
 
 Three read-only tools: `scan` (score plus filterable actionables — by

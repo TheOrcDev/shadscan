@@ -4,9 +4,7 @@ import { run } from "@/lib/copybook/cli";
 import { createPageMetadata } from "@/lib/site-metadata";
 import { RepositoryScanner } from "./repository-scanner";
 
-const LOCAL_SCAN_COMMAND = toText(
-  render(run, { packageManager: "npm", style: "home" })
-);
+const LOCAL_SCAN_COMMAND = toText(render(run, { packageManager: "npm" }));
 
 export const runtime = "nodejs";
 export const maxDuration = 30;

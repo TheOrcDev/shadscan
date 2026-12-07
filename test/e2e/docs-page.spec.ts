@@ -212,7 +212,7 @@ test("documents the CLI before the optional agent workflow", async ({
   );
   await agentPrompt.getByRole("tab", { name: "yarn", exact: true }).click();
   await expect(agentPrompt.locator('[data-slot="code-block"]')).toContainText(
-    "yarn dlx --quiet --package @shadscan/cli shadscan --prompt"
+    "yarn dlx --package @shadscan/cli shadscan --prompt"
   );
 
   await expect(page.locator("#apply")).toContainText("--apply --agent codex");

@@ -153,7 +153,7 @@ export default function DocsPage() {
           </div>
           <h1>Shadscan CLI</h1>
           <div className="not-typeset mt-5">
-            <CodeBlockCommand {...cliTabs(run, { style: "docs" })} />
+            <CodeBlockCommand {...cliTabs(run)} />
           </div>
           <p>
             Run this from the root of a React shadcn app. The one-shot command
@@ -195,7 +195,7 @@ export default function DocsPage() {
           </p>
           <h3>Hand the results off to an agent</h3>
           <div className="not-typeset mt-4">
-            <CodeBlockCommand {...cliTabs(prompt, { style: "docs" })} />
+            <CodeBlockCommand {...cliTabs(prompt)} />
           </div>
           <p>
             After a scan, <code>--prompt</code> turns the results into a
@@ -236,9 +236,7 @@ export default function DocsPage() {
           </ul>
           <h3>Scan another directory</h3>
           <div className="not-typeset mt-4">
-            <CodeBlockCommand
-              {...cliTabs(run, { path: "../my-shadcn-app", style: "docs" })}
-            />
+            <CodeBlockCommand {...cliTabs(run, { path: "../my-shadcn-app" })} />
           </div>
           <p>
             The default human report leads with an overall progress bar, then
@@ -257,7 +255,6 @@ export default function DocsPage() {
             <CodeBlockCommand
               {...cliTabs(checkUi, {
                 route: "/dashboard",
-                style: "docs",
                 url: "http://localhost:3000",
               })}
             />
@@ -323,7 +320,6 @@ export default function DocsPage() {
             <CodeBlockCommand
               {...cliTabs(checkUi, {
                 json: true,
-                style: "docs",
                 url: "https://preview.example.com",
               })}
             />
@@ -385,7 +381,7 @@ export default function DocsPage() {
         <section id="agent-prompt">
           <h2>Create an agent prompt</h2>
           <div className="not-typeset mt-4">
-            <CodeBlockCommand {...cliTabs(prompt, { style: "docs" })} />
+            <CodeBlockCommand {...cliTabs(prompt)} />
           </div>
           <p>
             <code>--prompt</code> is an alias for <code>--format prompt</code>.
@@ -410,9 +406,7 @@ export default function DocsPage() {
         <section id="apply">
           <h2>Apply with an installed agent</h2>
           <div className="not-typeset mt-4">
-            <CodeBlockCommand
-              {...cliTabs(apply, { agent: "codex", style: "docs" })}
-            />
+            <CodeBlockCommand {...cliTabs(apply, { agent: "codex" })} />
           </div>
           <p>
             <code>--apply</code> prints the report, creates the same neutral
@@ -440,7 +434,7 @@ export default function DocsPage() {
           <h2>Use JSON and score gates</h2>
           <h3>Read the complete report</h3>
           <div className="not-typeset mt-4">
-            <CodeBlockCommand {...cliTabs(json, { style: "docs" })} />
+            <CodeBlockCommand {...cliTabs(json)} />
           </div>
           <p>
             JSON output includes the score, category summaries, every rule
@@ -449,9 +443,7 @@ export default function DocsPage() {
           </p>
           <h3>Fail CI below a score</h3>
           <div className="not-typeset mt-4">
-            <CodeBlockCommand
-              {...cliTabs(failUnder, { score: 80, style: "docs" })}
-            />
+            <CodeBlockCommand {...cliTabs(failUnder, { score: 80 })} />
           </div>
           <p>
             Findings normally exit with status <code>0</code>. With{" "}
@@ -464,7 +456,6 @@ export default function DocsPage() {
             <CodeBlockCommand
               {...cliTabs(category, {
                 category: "accessibility",
-                style: "docs",
               })}
             />
           </div>
@@ -519,14 +510,12 @@ export default function DocsPage() {
           <h3>Preview the exact hook plan</h3>
           <div className="not-typeset mt-4">
             <CodeBlockCommand
-              {...cliTabs(setupPreCommit, { mode: "dry-run", style: "docs" })}
+              {...cliTabs(setupPreCommit, { mode: "dry-run" })}
             />
           </div>
           <h3>Apply a reviewed plan without another prompt</h3>
           <div className="not-typeset mt-4">
-            <CodeBlockCommand
-              {...cliTabs(setupPreCommit, { mode: "yes", style: "docs" })}
-            />
+            <CodeBlockCommand {...cliTabs(setupPreCommit, { mode: "yes" })} />
           </div>
           <p>
             The plan pins the exact Shadscan version and uses the current

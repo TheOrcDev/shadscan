@@ -83,7 +83,6 @@ const COMMAND_MENU_SOURCE_COMMAND = toText(
   render(run, {
     packageManager: "npm",
     path: "/path/to/app",
-    style: "home",
   })
 );
 
