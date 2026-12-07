@@ -63,7 +63,7 @@ surfaces.
 | Web repository scanner | `app/scan`, `lib/shadscan-web` | `test/shadscan-web`, `test/e2e`, `docs/web-scanner.md` |
 | Database schema and migrations | `lib/db`, `drizzle` | database contract tests and `docs/database-roles.md` |
 | Release automation | `.github/workflows`, `packages/cli/scripts` | `docs/releasing.md` |
-| Commands and agent prompts shown to people | `lib/copybook`, `copybook.config.ts` | `copybook/snapshots`, `test/shadscan-web/copybook-cli-flags.test.ts`, `test/shadscan-web/agent-prompt.test.ts`, `PLAN-copybook.md` |
+| Commands and agent prompts shown to people | `lib/copybook` (`cli.ts`, `docs.ts`, `prompts/audit.ts`, `prompts/pre-commit.ts`), `copybook.config.ts` | `copybook/snapshots`, `test/shadscan-web/copybook-cli-flags.test.ts`, `test/shadscan-web/copybook-*-surface.test.tsx`, `test/shadscan-web/agent-prompt.test.ts`, `PLAN-copybook.md` |
 | CLI agent handoff snapshot | `packages/cli/src/render-agent-prompt.ts`, `copybook/definitions/cli-handoff.ts`, `packages/cli/test/fixtures/prompt-report.ts` | `copybook/snapshots/shadscan.cli.handoff*.md`, `packages/cli/test/render-agent-prompt.test.ts`, `test/shadscan-web/copybook-cli-handoff.test.ts` |
 
 The repository root is a private Next.js application. Only
@@ -119,19 +119,25 @@ pnpm docs:check
 
 ## Commands and Agent Prompts
 
-The copy-paste commands and coding-agent prompts the site shows are moving
-into [Copybook](https://copybook.dev) definitions in `lib/copybook` (see
-`PLAN-copybook.md`). The audit prompt is already rendered from its
-definition, `lib/copybook/prompts/audit.ts` (`lib/agent-prompt.ts` exports
-the rendered text). The other commands are still string literals in
-`components/get-started.tsx`, `app/docs/page.tsx`,
-`components/command-menu.tsx`, and `app/scan/repository-scanner.tsx` until
-the migration lands; edit those for a visible change, and keep the matching
-definition in `lib/copybook` in step.
+The copy-paste commands, coding-agent prompts, and GitHub Action workflow
+snippet the site shows are rendered from [Copybook](https://copybook.dev)
+definitions in `lib/copybook` (see `PLAN-copybook.md`):
 
-CLI flag spellings and package-manager executors live in
-`lib/copybook/cli.ts`; a test fails if a flag there is not registered by the
-CLI. To change a definition:
+- `lib/copybook/cli.ts`: CLI flag spellings, package-manager executors,
+  `shadscan.cli.*` commands, and the `cliTabs` helper for `CodeBlockCommand`.
+- `lib/copybook/docs.ts`: `/docs`-only commands (`skills`, Playwright) and
+  the GitHub Action workflow snippet (whose `version:` pin is checked by
+  `scripts/verify-version-pins.mjs`).
+- `lib/copybook/prompts/audit.ts`: the paste-ready audit prompt
+  (`lib/agent-prompt.ts` exports the rendered text).
+- `lib/copybook/prompts/pre-commit.ts`: the `/docs` pre-commit skill prompt
+  and `AGENTS.md` project rule.
+
+The home page (`components/get-started.tsx`), `/docs` (`app/docs/page.tsx`),
+command menu (`app/layout.tsx` -> `components/command-menu.tsx`), and `/scan`
+CLI fallback (`app/scan/page.tsx` -> `app/scan/repository-scanner.tsx`) all
+render from these definitions on the server. A test fails if a flag in
+`lib/copybook/cli.ts` is not registered by the CLI. To change a definition:
 
 1. Edit the definition in `lib/copybook`.
 2. Regenerate the snapshots with `pnpm copybook:snapshot`.

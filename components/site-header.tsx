@@ -18,16 +18,22 @@ const NAV_LINKS = [
 ] as const;
 
 interface SiteHeaderProps {
+  agentAuditPrompt: string;
   githubRepository: {
     name: string;
     stargazersCount: number;
   };
+  sourceCommand: string;
 }
 
 const isActivePath = (pathname: string | null, href: string): boolean =>
   pathname !== null && (pathname === href || pathname.startsWith(`${href}/`));
 
-function SiteHeader({ githubRepository }: SiteHeaderProps) {
+function SiteHeader({
+  agentAuditPrompt,
+  githubRepository,
+  sourceCommand,
+}: SiteHeaderProps) {
   const pathname = usePathname();
 
   return (
@@ -67,7 +73,9 @@ function SiteHeader({ githubRepository }: SiteHeaderProps) {
         </div>
         <div className="flex items-center gap-1 sm:gap-2">
           <CommandMenu
+            agentAuditPrompt={agentAuditPrompt}
             repositoryUrl={`https://github.com/${githubRepository.name}`}
+            sourceCommand={sourceCommand}
           />
           <div className="hidden lg:block">
             <GitHubStars

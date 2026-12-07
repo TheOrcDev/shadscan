@@ -1,41 +1,39 @@
+import { render, toText } from "@copybook/core";
 import Link from "next/link";
 import { CodeBlockCommand } from "@/components/code-block-command";
-import { CollapsibleCode } from "@/components/collapsible-code";
-import { CopyButton } from "@/components/copy-button";
 import { DocsOnThisPage } from "@/components/docs-on-this-page";
 import { AGENT_AUDIT_PROMPT } from "@/lib/agent-prompt";
+import {
+  apply,
+  category,
+  checkUi,
+  cliTabs,
+  failUnder,
+  json,
+  mcpAdd,
+  prompt,
+  run,
+  setupPreCommit,
+} from "@/lib/copybook/cli";
+import {
+  githubAction,
+  playwrightInstall,
+  skillsAdd,
+} from "@/lib/copybook/docs";
+import {
+  preCommitAgentPrompt,
+  preCommitProjectRule,
+} from "@/lib/copybook/prompts/pre-commit";
 import { DOCS_SECTIONS } from "@/lib/docs-sections";
 import { createPageMetadata } from "@/lib/site-metadata";
+import { DocsCodeBlock } from "./docs-code-block";
 
-const CLI_PACKAGE = "@shadscan/cli";
-
-const AGENT_PROMPT =
-  "Use $shadscan-pre-commit for this task. Establish the current score before editing, run Shadscan immediately before every commit, and do not commit if the audit is unassessed or below the task floor.";
-
-const GITHUB_ACTION_WORKFLOW = `name: shadscan
-on:
-  push:
-    branches: [main]
-
-permissions:
-  contents: read
-  issues: write # only needed with create-issue
-
-jobs:
-  audit:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: TheOrcDev/shadscan@main
-        with:
-          path: .
-          version: 0.18.0 # pin an exact CLI version
-          fail-under: "80"
-          create-issue: "true"`;
-
-const PROJECT_RULE = `## Shadscan
-
-Before creating any commit, use $shadscan-pre-commit. Establish the current score when work begins, run Shadscan immediately before each commit, and do not commit if the score is unassessed or below the task floor.`;
+const AGENT_PROMPT = toText(render(preCommitAgentPrompt));
+const GITHUB_ACTION_WORKFLOW = toText(render(githubAction));
+const PROJECT_RULE = toText(render(preCommitProjectRule));
+const PLAYWRIGHT_INSTALL_COMMAND = toText(render(playwrightInstall));
+const MCP_ADD_COMMAND = toText(render(mcpAdd));
+const SKILLS_ADD_COMMANDS = cliTabs(skillsAdd);
 
 const CLI_OPTIONS = [
   {
@@ -124,64 +122,6 @@ const CLI_OPTIONS = [
   },
 ] as const;
 
-interface DocsCodeBlockProps {
-  code: string;
-  collapsible?: boolean;
-  label: string;
-  language: "bash" | "markdown" | "text";
-}
-
-const getCliCommands = (cliArguments = "") => {
-  const suffix = cliArguments ? ` ${cliArguments}` : "";
-
-  return {
-    bun: `bunx ${CLI_PACKAGE}${suffix}`,
-    npm: `npx --yes ${CLI_PACKAGE}${suffix}`,
-    pnpm: `pnpm dlx ${CLI_PACKAGE}${suffix}`,
-    yarn: `yarn dlx --quiet --package ${CLI_PACKAGE} shadscan${suffix}`,
-  } as const;
-};
-
-function DocsCodeBlock({
-  code,
-  collapsible = false,
-  label,
-  language,
-}: DocsCodeBlockProps) {
-  return (
-    <div className="not-typeset relative mt-4 overflow-hidden border bg-code">
-      <div className="flex h-10 items-center justify-between border-b px-4">
-        <span className="font-mono text-muted-foreground text-xs">{label}</span>
-        <CopyButton
-          aria-label={`Copy ${label}`}
-          className="size-7 rounded-none"
-          size="icon-sm"
-          text={code}
-          variant="ghost"
-        />
-      </div>
-      {collapsible ? (
-        <CollapsibleCode
-          className="whitespace-pre-wrap break-words font-mono text-code-foreground"
-          code={code}
-          language={language}
-          preClassName="p-4 text-sm leading-6"
-        />
-      ) : (
-        <pre className="whitespace-pre-wrap break-words p-4 text-sm leading-6">
-          <code
-            className="font-mono text-code-foreground"
-            data-language={language}
-            data-slot="code-block"
-          >
-            {code}
-          </code>
-        </pre>
-      )}
-    </div>
-  );
-}
-
 export const metadata = createPageMetadata({
   description:
     "Run Shadscan, check rendered UI at mobile and desktop widths, inspect a progress-bar score, launch a coding agent, and enforce score thresholds.",
@@ -213,7 +153,7 @@ export default function DocsPage() {
           </div>
           <h1>Shadscan CLI</h1>
           <div className="not-typeset mt-5">
-            <CodeBlockCommand {...getCliCommands()} />
+            <CodeBlockCommand {...cliTabs(run, { style: "docs" })} />
           </div>
           <p>
             Run this from the root of a React shadcn app. The one-shot command
@@ -255,7 +195,7 @@ export default function DocsPage() {
           </p>
           <h3>Hand the results off to an agent</h3>
           <div className="not-typeset mt-4">
-            <CodeBlockCommand {...getCliCommands("--prompt")} />
+            <CodeBlockCommand {...cliTabs(prompt, { style: "docs" })} />
           </div>
           <p>
             After a scan, <code>--prompt</code> turns the results into a
@@ -296,7 +236,9 @@ export default function DocsPage() {
           </ul>
           <h3>Scan another directory</h3>
           <div className="not-typeset mt-4">
-            <CodeBlockCommand {...getCliCommands("../my-shadcn-app")} />
+            <CodeBlockCommand
+              {...cliTabs(run, { path: "../my-shadcn-app", style: "docs" })}
+            />
           </div>
           <p>
             The default human report leads with an overall progress bar, then
@@ -313,9 +255,11 @@ export default function DocsPage() {
           <h2>Check rendered UI</h2>
           <div className="not-typeset mt-4">
             <CodeBlockCommand
-              {...getCliCommands(
-                "--check-ui http://localhost:3000 --route /dashboard"
-              )}
+              {...cliTabs(checkUi, {
+                route: "/dashboard",
+                style: "docs",
+                url: "http://localhost:3000",
+              })}
             />
           </div>
           <p>
@@ -377,9 +321,11 @@ export default function DocsPage() {
           <h3>Use it in automation</h3>
           <div className="not-typeset mt-4">
             <CodeBlockCommand
-              {...getCliCommands(
-                "--check-ui https://preview.example.com --json"
-              )}
+              {...cliTabs(checkUi, {
+                json: true,
+                style: "docs",
+                url: "https://preview.example.com",
+              })}
             />
           </div>
           <p>
@@ -391,7 +337,7 @@ export default function DocsPage() {
           </p>
           <h3>Install Chromium if needed</h3>
           <DocsCodeBlock
-            code="pnpm dlx playwright-core@1.61.1 install chromium"
+            code={PLAYWRIGHT_INSTALL_COMMAND}
             label="Browser install"
             language="bash"
           />
@@ -439,7 +385,7 @@ export default function DocsPage() {
         <section id="agent-prompt">
           <h2>Create an agent prompt</h2>
           <div className="not-typeset mt-4">
-            <CodeBlockCommand {...getCliCommands("--prompt")} />
+            <CodeBlockCommand {...cliTabs(prompt, { style: "docs" })} />
           </div>
           <p>
             <code>--prompt</code> is an alias for <code>--format prompt</code>.
@@ -464,7 +410,9 @@ export default function DocsPage() {
         <section id="apply">
           <h2>Apply with an installed agent</h2>
           <div className="not-typeset mt-4">
-            <CodeBlockCommand {...getCliCommands("--apply --agent codex")} />
+            <CodeBlockCommand
+              {...cliTabs(apply, { agent: "codex", style: "docs" })}
+            />
           </div>
           <p>
             <code>--apply</code> prints the report, creates the same neutral
@@ -492,7 +440,7 @@ export default function DocsPage() {
           <h2>Use JSON and score gates</h2>
           <h3>Read the complete report</h3>
           <div className="not-typeset mt-4">
-            <CodeBlockCommand {...getCliCommands("--json")} />
+            <CodeBlockCommand {...cliTabs(json, { style: "docs" })} />
           </div>
           <p>
             JSON output includes the score, category summaries, every rule
@@ -501,7 +449,9 @@ export default function DocsPage() {
           </p>
           <h3>Fail CI below a score</h3>
           <div className="not-typeset mt-4">
-            <CodeBlockCommand {...getCliCommands("--json --fail-under 80")} />
+            <CodeBlockCommand
+              {...cliTabs(failUnder, { score: 80, style: "docs" })}
+            />
           </div>
           <p>
             Findings normally exit with status <code>0</code>. With{" "}
@@ -511,7 +461,12 @@ export default function DocsPage() {
           </p>
           <h3>Run one category</h3>
           <div className="not-typeset mt-4">
-            <CodeBlockCommand {...getCliCommands("--category accessibility")} />
+            <CodeBlockCommand
+              {...cliTabs(category, {
+                category: "accessibility",
+                style: "docs",
+              })}
+            />
           </div>
         </section>
 
@@ -564,12 +519,14 @@ export default function DocsPage() {
           <h3>Preview the exact hook plan</h3>
           <div className="not-typeset mt-4">
             <CodeBlockCommand
-              {...getCliCommands("setup --pre-commit --dry-run")}
+              {...cliTabs(setupPreCommit, { mode: "dry-run", style: "docs" })}
             />
           </div>
           <h3>Apply a reviewed plan without another prompt</h3>
           <div className="not-typeset mt-4">
-            <CodeBlockCommand {...getCliCommands("setup --pre-commit --yes")} />
+            <CodeBlockCommand
+              {...cliTabs(setupPreCommit, { mode: "yes", style: "docs" })}
+            />
           </div>
           <p>
             The plan pins the exact Shadscan version and uses the current
@@ -595,12 +552,7 @@ export default function DocsPage() {
             repository hook.
           </p>
           <div className="not-typeset mt-4">
-            <CodeBlockCommand
-              bun="bunx --bun skills add TheOrcDev/skills --skill shadscan-pre-commit --global"
-              npm="npx skills add TheOrcDev/skills --skill shadscan-pre-commit --global"
-              pnpm="pnpm dlx skills add TheOrcDev/skills --skill shadscan-pre-commit --global"
-              yarn="yarn dlx skills add TheOrcDev/skills --skill shadscan-pre-commit --global"
-            />
+            <CodeBlockCommand {...SKILLS_ADD_COMMANDS} />
           </div>
           <DocsCodeBlock
             code={AGENT_PROMPT}
@@ -623,7 +575,7 @@ export default function DocsPage() {
             roots it was started with.
           </p>
           <DocsCodeBlock
-            code="claude mcp add shadscan -- npx -y @shadscan/cli mcp"
+            code={MCP_ADD_COMMAND}
             label="Claude Code"
             language="bash"
           />

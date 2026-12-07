@@ -1,0 +1,87 @@
+{
+  "cli": {
+    "header": {
+      "bun": "bunx @shadscan/cli",
+      "npm": "npx --yes @shadscan/cli",
+      "pnpm": "pnpm dlx @shadscan/cli",
+      "yarn": "yarn dlx --quiet --package @shadscan/cli shadscan"
+    },
+    "usagePrompt": {
+      "bun": "bunx @shadscan/cli --prompt",
+      "npm": "npx --yes @shadscan/cli --prompt",
+      "pnpm": "pnpm dlx @shadscan/cli --prompt",
+      "yarn": "yarn dlx --quiet --package @shadscan/cli shadscan --prompt"
+    },
+    "scanDirectory": {
+      "bun": "bunx @shadscan/cli ../my-shadcn-app",
+      "npm": "npx --yes @shadscan/cli ../my-shadcn-app",
+      "pnpm": "pnpm dlx @shadscan/cli ../my-shadcn-app",
+      "yarn": "yarn dlx --quiet --package @shadscan/cli shadscan ../my-shadcn-app"
+    },
+    "checkUiLocal": {
+      "bun": "bunx @shadscan/cli --check-ui http://localhost:3000 --route /dashboard",
+      "npm": "npx --yes @shadscan/cli --check-ui http://localhost:3000 --route /dashboard",
+      "pnpm": "pnpm dlx @shadscan/cli --check-ui http://localhost:3000 --route /dashboard",
+      "yarn": "yarn dlx --quiet --package @shadscan/cli shadscan --check-ui http://localhost:3000 --route /dashboard"
+    },
+    "checkUiAutomation": {
+      "bun": "bunx @shadscan/cli --check-ui https://preview.example.com --json",
+      "npm": "npx --yes @shadscan/cli --check-ui https://preview.example.com --json",
+      "pnpm": "pnpm dlx @shadscan/cli --check-ui https://preview.example.com --json",
+      "yarn": "yarn dlx --quiet --package @shadscan/cli shadscan --check-ui https://preview.example.com --json"
+    },
+    "agentPrompt": {
+      "bun": "bunx @shadscan/cli --prompt",
+      "npm": "npx --yes @shadscan/cli --prompt",
+      "pnpm": "pnpm dlx @shadscan/cli --prompt",
+      "yarn": "yarn dlx --quiet --package @shadscan/cli shadscan --prompt"
+    },
+    "applyCodex": {
+      "bun": "bunx @shadscan/cli --apply --agent codex",
+      "npm": "npx --yes @shadscan/cli --apply --agent codex",
+      "pnpm": "pnpm dlx @shadscan/cli --apply --agent codex",
+      "yarn": "yarn dlx --quiet --package @shadscan/cli shadscan --apply --agent codex"
+    },
+    "json": {
+      "bun": "bunx @shadscan/cli --json",
+      "npm": "npx --yes @shadscan/cli --json",
+      "pnpm": "pnpm dlx @shadscan/cli --json",
+      "yarn": "yarn dlx --quiet --package @shadscan/cli shadscan --json"
+    },
+    "failUnder": {
+      "bun": "bunx @shadscan/cli --json --fail-under 80",
+      "npm": "npx --yes @shadscan/cli --json --fail-under 80",
+      "pnpm": "pnpm dlx @shadscan/cli --json --fail-under 80",
+      "yarn": "yarn dlx --quiet --package @shadscan/cli shadscan --json --fail-under 80"
+    },
+    "category": {
+      "bun": "bunx @shadscan/cli --category accessibility",
+      "npm": "npx --yes @shadscan/cli --category accessibility",
+      "pnpm": "pnpm dlx @shadscan/cli --category accessibility",
+      "yarn": "yarn dlx --quiet --package @shadscan/cli shadscan --category accessibility"
+    },
+    "setupPreCommitDryRun": {
+      "bun": "bunx @shadscan/cli setup --pre-commit --dry-run",
+      "npm": "npx --yes @shadscan/cli setup --pre-commit --dry-run",
+      "pnpm": "pnpm dlx @shadscan/cli setup --pre-commit --dry-run",
+      "yarn": "yarn dlx --quiet --package @shadscan/cli shadscan setup --pre-commit --dry-run"
+    },
+    "setupPreCommitYes": {
+      "bun": "bunx @shadscan/cli setup --pre-commit --yes",
+      "npm": "npx --yes @shadscan/cli setup --pre-commit --yes",
+      "pnpm": "pnpm dlx @shadscan/cli setup --pre-commit --yes",
+      "yarn": "yarn dlx --quiet --package @shadscan/cli shadscan setup --pre-commit --yes"
+    }
+  },
+  "githubActionWorkflow": "name: shadscan\non:\n  push:\n    branches: [main]\n\npermissions:\n  contents: read\n  issues: write # only needed with create-issue\n\njobs:\n  audit:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: TheOrcDev/shadscan@main\n        with:\n          path: .\n          version: 0.18.0 # pin an exact CLI version\n          fail-under: \"80\"\n          create-issue: \"true\"",
+  "mcpAdd": "claude mcp add shadscan -- npx -y @shadscan/cli mcp",
+  "playwrightInstall": "pnpm dlx playwright-core@1.61.1 install chromium",
+  "preCommitAgentPrompt": "Use $shadscan-pre-commit for this task. Establish the current score before editing, run Shadscan immediately before every commit, and do not commit if the audit is unassessed or below the task floor.",
+  "preCommitProjectRule": "## Shadscan\n\nBefore creating any commit, use $shadscan-pre-commit. Establish the current score when work begins, run Shadscan immediately before each commit, and do not commit if the score is unassessed or below the task floor.",
+  "skillsAdd": {
+    "bun": "bunx --bun skills add TheOrcDev/skills --skill shadscan-pre-commit --global",
+    "npm": "npx skills add TheOrcDev/skills --skill shadscan-pre-commit --global",
+    "pnpm": "pnpm dlx skills add TheOrcDev/skills --skill shadscan-pre-commit --global",
+    "yarn": "yarn dlx skills add TheOrcDev/skills --skill shadscan-pre-commit --global"
+  }
+}

@@ -16,6 +16,7 @@ import {
   CLI_SUBCOMMANDS,
   category,
   checkUi,
+  cliTabs,
   EXECUTOR_STYLE_NAMES,
   failUnder,
   json,
@@ -214,5 +215,20 @@ describe("Copybook CLI command definitions", () => {
     ).toBe(
       "npx --yes @shadscan/cli@VERSION --check-ui CONFIRMED_PAGE_URL --route CONFIRMED_SAME_ORIGIN_PATH --json"
     );
+  });
+
+  it("renders all four package-manager tabs with cliTabs", () => {
+    expect(cliTabs(run, { style: "home" })).toEqual({
+      bun: "bunx @shadscan/cli",
+      npm: "npx @shadscan/cli",
+      pnpm: "pnpm dlx @shadscan/cli",
+      yarn: "yarn dlx --package @shadscan/cli shadscan",
+    });
+    expect(cliTabs(failUnder, { score: 80, style: "docs" })).toEqual({
+      bun: "bunx @shadscan/cli --json --fail-under 80",
+      npm: "npx --yes @shadscan/cli --json --fail-under 80",
+      pnpm: "pnpm dlx @shadscan/cli --json --fail-under 80",
+      yarn: "yarn dlx --quiet --package @shadscan/cli shadscan --json --fail-under 80",
+    });
   });
 });

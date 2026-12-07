@@ -33,7 +33,7 @@ const PIN_SOURCES = [
         pattern: /version:\s*(\d+\.\d+\.\d+)/g,
       },
     ],
-    path: "app/docs/page.tsx",
+    path: "lib/copybook/docs.ts",
   },
   {
     patterns: [

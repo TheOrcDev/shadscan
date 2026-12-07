@@ -23,8 +23,8 @@
 | 0 | This plan | DONE (`ada78b5`) |
 | 1 | Copybook bootstrap, CLI command definitions, `copybook check` in CI | DONE (`0d49c9a`) |
 | 2 | Audit prompt as a Copybook prompt built from command definitions | DONE (`0df5f21`) |
-| 3 | CLI handoff prompt snapshot (no published-CLI change) | IN PROGRESS |
-| 4 | Site command and prompt surfaces read from definitions | TODO |
+| 3 | CLI handoff prompt snapshot (no published-CLI change) | DONE (`ea1fccf`) |
+| 4 | Site command and prompt surfaces read from definitions | IN PROGRESS |
 | 5 | Normalize inconsistent command spellings (copy change) | TODO (D2 decided) |
 | 6 | Copy events and Copybook components on the site | TODO |
 | 7 | Eval harness on Warchief with the Claude Hub | TODO (D1 decided) |
@@ -474,9 +474,31 @@ model.
   repository-derived `projectPath` to the scan command. Render the base
   command from `shadscan.cli.run` without `path`, and keep appending
   `projectPath` where it is today, with its validation
-  (`PortableSubdirectorySchema` in `lib/shadscan-web/normalize-repository.ts`)
+  (`PortableSubdirectorySchema` in `lib/shadscan-api/contracts.ts`)
   and any quoting. Never pass it as a definition param: params are inserted
   verbatim.
+- **As built**: `lib/copybook/docs.ts` adds `shadscan.docs.skills-add`,
+  `shadscan.docs.playwright-install`, and `shadscan.docs.github-action`;
+  `lib/copybook/prompts/pre-commit.ts` adds
+  `shadscan.docs.pre-commit.agent-prompt` and
+  `shadscan.docs.pre-commit.project-rule`; `lib/copybook/cli.ts` exports
+  `cliTabs(definition, values)`. Every surface renders on the server and
+  passes plain strings to client components (`components/get-started.tsx`
+  dropped `"use client"`; `app/docs/page.tsx` renders directly;
+  `app/layout.tsx` passes `sourceCommand` and `agentAuditPrompt` through
+  `SiteHeader` to `CommandMenu`; `app/scan/page.tsx` passes the base
+  `localScanCommand` to `RepositoryScanner` while `CliFallback` keeps
+  appending the validated `projectPath`), keeping `@copybook/core` out of
+  client bundles. `scripts/verify-version-pins.mjs` now checks
+  `lib/copybook/docs.ts` for the GitHub Action `version:` pin, and
+  `docs/releasing.md` and `.claude/skills/shadscan-release/SKILL.md` point
+  release authors to `lib/copybook/docs.ts` plus `pnpm copybook:snapshot`.
+  `copybook.config.ts` needed no changes: its existing `usage.include` globs
+  (`app/**/*.tsx`, `components/**/*.tsx`, `lib/agent-prompt.ts`) already
+  cover the four server-rendered surfaces, leaving only the two expected
+  `shadscan.cli.handoff*` warnings. Four `origin/main` fixtures and per-page
+  unit tests (`test/shadscan-web/copybook-*-surface.test.tsx`) prove
+  byte-identity alongside the unchanged e2e specs.
 
 ### Slice 5: One spelling per package manager (copy change)
 

@@ -1,4 +1,15 @@
-import { defineCommand, type Fragment, p } from "@copybook/core";
+import {
+  type CommandDefinition,
+  defineCommand,
+  type Fragment,
+  type InputValues,
+  type Param,
+  type ParamsShape,
+  p,
+  type Rendered,
+  render,
+  toText,
+} from "@copybook/core";
 
 // Copybook definitions for the @shadscan/cli commands the site shows people.
 // This module owns flag spellings and package-manager executors; every
@@ -269,7 +280,54 @@ const mcpAdd = defineCommand({
     t`claude mcp add ${CLI_BIN} -- ${EXECUTORS["npx -y"](CLI_PACKAGE)} ${CLI_SUBCOMMANDS.mcp}`,
 });
 
-export type { Executor, ExecutorStyle, PackageManager };
+type CliTabProps = Record<PackageManager, string>;
+
+type RequiredKeys<T> = {
+  [K in keyof T]-?: object extends Pick<T, K> ? never : K;
+}[keyof T];
+
+type ParamsWithPackageManager = ParamsShape & {
+  readonly packageManager: Param<
+    PackageManager,
+    "optional" | "required",
+    "present"
+  >;
+};
+
+type CliTabValues<S extends ParamsWithPackageManager> = Omit<
+  InputValues<S>,
+  "packageManager"
+>;
+
+type CliTabsArgs<S extends ParamsWithPackageManager> =
+  RequiredKeys<CliTabValues<S>> extends never
+    ? [values?: CliTabValues<S>]
+    : [values: CliTabValues<S>];
+
+/**
+ * Renders a package-manager-aware command definition into the
+ * `{ bun, npm, pnpm, yarn }` props `CodeBlockCommand` expects.
+ */
+const cliTabs = <S extends ParamsWithPackageManager>(
+  definition: CommandDefinition<S>,
+  ...[values]: CliTabsArgs<S>
+): CliTabProps => {
+  const renderCommand = render as (
+    target: CommandDefinition<S>,
+    input: Readonly<Record<string, unknown>>
+  ) => Rendered;
+  const renderFor = (pm: PackageManager) =>
+    toText(renderCommand(definition, { ...values, packageManager: pm }));
+
+  return {
+    bun: renderFor("bun"),
+    npm: renderFor("npm"),
+    pnpm: renderFor("pnpm"),
+    yarn: renderFor("yarn"),
+  };
+};
+
+export type { CliTabProps, Executor, ExecutorStyle, PackageManager };
 // Export each definition by name only; an array of them would become the
 // snapshot `source` and hide the export names.
 export {
@@ -282,6 +340,7 @@ export {
   CLI_SUBCOMMANDS,
   category,
   checkUi,
+  cliTabs,
   EXECUTOR_STYLE_NAMES,
   EXECUTOR_STYLES,
   EXECUTORS,

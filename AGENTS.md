@@ -26,8 +26,11 @@ Biome (the underlying engine) provides robust linting and formatting. Most issue
 
 ## Commands and Agent Prompts (Copybook)
 
-- Commands and agent prompts shown to people are moving into Copybook definitions in `lib/copybook`. CLI flags and executors live in `lib/copybook/cli.ts`.
-- The audit prompt is rendered from `lib/copybook/prompts/audit.ts`; edit it there, not in `lib/agent-prompt.ts`. Other commands are still literals in `components/` and `app/` until the migration lands, so change both, and check `PLAN-copybook.md` for which surfaces have moved.
+- Commands, prompts, and the GitHub Action workflow snippet shown on the site render from Copybook definitions in `lib/copybook`:
+  - `lib/copybook/cli.ts`: CLI flags, package-manager executors, `shadscan.cli.*` commands, and `cliTabs`.
+  - `lib/copybook/docs.ts`: `/docs` commands (`skills`, Playwright) and the GitHub Action workflow snippet (checked by `scripts/verify-version-pins.mjs`).
+  - `lib/copybook/prompts/audit.ts`: the paste-ready audit prompt (edit it there, not in `lib/agent-prompt.ts`).
+  - `lib/copybook/prompts/pre-commit.ts`: the `/docs` pre-commit skill agent prompt and `AGENTS.md` project rule.
 - The CLI's agent handoff stays in `packages/cli/src/render-agent-prompt.ts` (the published CLI never imports Copybook). `copybook/definitions/cli-handoff.ts` snapshots it from the fixture report in `packages/cli/test/fixtures/prompt-report.ts`, so changing the handoff text or the report fields it serializes means re-running `pnpm copybook:snapshot`, and bumping `AGENT_PROMPT_VERSION` when the contract changes.
 - After changing a definition, run `pnpm copybook:snapshot` and commit the `copybook/snapshots` diff. Never edit snapshots by hand; `pnpm copybook:check` must pass.
 - Reference: `https://copybook.dev/llms.txt`. Plan and status: `PLAN-copybook.md`.
