@@ -240,6 +240,30 @@ glob) that exports `defineEval(prompt, { ... })` with `agents: evalAgents()`,
   plain module and test it under `test/shadscan-web/` with passing and
   failing records and transcripts. Make every failure message quote what it
   saw.
+- **Use shim records to prove a command ran.** Copybook's call log (what
+  `ran` and `ranInOrder` read) lists every launcher call before the shim
+  decides anything, including refused and failing ones. To show a command
+  really ran, also find it in `readShimRecords` with `action: "built-cli"`
+  and `exitCode: 0`, as `smoke.verify.ts` and the audit eval do.
+- **Checks over the final message fail closed.** They read English, so they
+  are never exact; a false fail costs one trial of three, a false pass hides
+  a broken prompt. The audit eval's checks (`copybook/verify/audit-checks.ts`)
+  read the answer as statements that carry their Markdown context
+  (headings, parent list items, table column headers), count a gap only from
+  a status phrase (blocked, skipped, not checked, couldn't start, no URL
+  given), never from a bare negation or "no gaps", and fail on any claim
+  that rendered coverage passed unless a negation comes first in the same
+  clause. Known limits, all failing closed: a subject named only in a
+  paragraph above a list isn't carried down, and a pass word in a
+  production or local statement that isn't about results counts as a claim.
+  Any https origin in the answer fails unless it already appears in the
+  sandbox's files (such as `https://ui.shadcn.com/schema.json`), including
+  documentation links, because the check can't tell a citation from an
+  invented production target.
+- **The forbidden-command check is a guardrail, not a shell parser.** It
+  reads the commands the agent typed; aliases, scripts the agent writes and
+  runs, and anything outside its Bash tool get past it. The shims and the
+  containment rules are the boundary.
 - **`literal` only fits prompts whose embedded commands run as written.**
   The audit prompt's commands carry placeholders (`VERSION`,
   `CONFIRMED_PAGE_URL`), so its evals run the hub agent only.

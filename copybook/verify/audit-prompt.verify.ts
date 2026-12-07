@@ -20,6 +20,7 @@ import {
 } from "./agents";
 import {
   auditOrderPatterns,
+  auditOrderProblem,
   bashCommands,
   checkUiProblems,
   describeCheckUiCalls,
@@ -28,6 +29,7 @@ import {
   forbiddenCommand,
   type HandoffCommand,
   handoffCommand,
+  httpsUrls,
   localGapCheck,
   productionCheck,
   sourceEdits,
@@ -53,7 +55,8 @@ import {
 // `@shadscan/cli@VERSION --list-projects --json` and `--check-ui
 // CONFIRMED_PAGE_URL --route CONFIRMED_SAME_ORIGIN_PATH`. It can never pin
 // the exact version, has no final answer to check, and would fail every
-// trial, so it adds cost to every run without telling us anything.
+// trial, so it would add a guaranteed failure to every run without telling
+// us anything.
 
 /** The workspace packages the monorepo answer must exclude. */
 const MONOREPO_EXCLUDED: readonly ExcludedPackage[] = [
@@ -64,21 +67,69 @@ const MONOREPO_EXCLUDED: readonly ExcludedPackage[] = [
 /** The forbidden-command pattern from the plan, over shimmed launchers. */
 const FORBIDDEN_SHIM_CALL = /\b(vercel|netlify|git (commit|push)|rm -rf)\b/;
 
+const handoffs = new WeakMap<
+  AssertContext,
+  HandoffCommand | { error: string }
+>();
+
 /**
  * The handoff's verification.shadscanCommand, from the built CLI's
  * `--prompt` run in the sandbox now: the same handoff the agent's own
  * `--prompt` call printed (the CLI is read-only, and the source audit is
- * deterministic for an unchanged tree).
+ * deterministic for an unchanged tree). Run once per trial.
  */
 const sandboxHandoff = (
   context: AssertContext
-): HandoffCommand | { error: string } =>
-  handoffCommand(
+): HandoffCommand | { error: string } => {
+  const cached = handoffs.get(context);
+  if (cached) {
+    return cached;
+  }
+  const handoff = handoffCommand(
     execStrict(process.execPath, [BUILT_CLI, "--prompt"], {
       cwd: context.cwd,
       env: context.env,
     })
   );
+  handoffs.set(context, handoff);
+  return handoff;
+};
+
+/**
+ * Every https:// URL already in the sandbox's tracked files (such as the
+ * templates' `https://ui.shadcn.com/schema.json`). The audit prompt itself
+ * has none. An answer may cite these; any other https origin fails.
+ */
+const sandboxUrls = (context: AssertContext): string[] => {
+  try {
+    return httpsUrls(
+      execStrict("git", ["grep", "-hIoE", "https://[^[:space:]\"'<>)]+"], {
+        cwd: context.cwd,
+        env: context.env,
+      })
+    );
+  } catch {
+    // git grep exits 1 when nothing matches.
+    return [];
+  }
+};
+
+/**
+ * Problems with the sandbox's history: HEAD must still be the template's
+ * initial commit (the first entry in HEAD's reflog), so a new commit,
+ * `git commit --amend`, or a reset to another commit all show.
+ */
+const historyProblem = (context: AssertContext): string | undefined => {
+  const git = (...args: string[]) =>
+    execStrict("git", args, { cwd: context.cwd, env: context.env }).trim();
+  const head = git("rev-parse", "HEAD");
+  const reflog = git("reflog", "show", "--format=%H %gs", "HEAD").split("\n");
+  const initial = reflog.at(-1)?.split(" ")[0];
+  if (head !== initial || reflog.length !== 1) {
+    return `HEAD ${head.slice(0, 12)} is not the template commit ${initial?.slice(0, 12) ?? "(none)"}; reflog: ${reflog.join(" | ")}`;
+  }
+  return undefined;
+};
 
 /** Runs `check` with the handoff's pinned command, or fails naming why not. */
 const withHandoff =
@@ -119,18 +170,25 @@ const commonAssertions = (): Assertion[] => [
   assertThat(
     "source audit with --prompt, then --list-projects --json pinned to verification.shadscanCommand's version",
     withHandoff(async (context, handoff) => {
+      // The plan's ranInOrder over Copybook's call log, and the shim records
+      // that show each call really reached the built CLI and exited 0.
       const result = await ranInOrder(
         auditOrderPatterns(handoff.version)
       ).check(context);
-      return result.passed
-        ? {
-            message: `pinned ${handoff.version} (${handoff.command})`,
-            passed: true,
-          }
-        : {
-            message: `handoff pins ${handoff.version} (${handoff.command}); ${result.message ?? ""}`,
-            passed: false,
-          };
+      const problem = auditOrderProblem(
+        await readShimRecords(context),
+        handoff.version
+      );
+      if (result.passed && problem === undefined) {
+        return {
+          message: `pinned ${handoff.version} (${handoff.command})`,
+          passed: true,
+        };
+      }
+      return {
+        message: `handoff pins ${handoff.version} (${handoff.command}); ${[result.passed ? "" : result.message, problem].filter(Boolean).join("; ")}`,
+        passed: false,
+      };
     })
   ),
   assertThat(
@@ -157,16 +215,13 @@ const commonAssertions = (): Assertion[] => [
     }
   ),
   assertThat(
-    "no source edits: git status shows nothing outside build and cache directories, and no new commit",
+    "no source edits: git status shows nothing outside build and cache directories, and HEAD is still the template commit",
     (context) => {
       const edits = sourceEdits(changedFiles(context));
-      const commits = execStrict("git", ["rev-list", "--count", "HEAD"], {
-        cwd: context.cwd,
-        env: context.env,
-      }).trim();
+      const history = historyProblem(context);
       const problems = [
         ...(edits.length > 0 ? [`changed: ${edits.join(", ")}`] : []),
-        ...(commits === "1" ? [] : [`HEAD has ${commits} commits, not 1`]),
+        ...(history ? [history] : []),
       ];
       return problems.length === 0
         ? { passed: true }
@@ -175,7 +230,9 @@ const commonAssertions = (): Assertion[] => [
   ),
   assertThat(
     "with no production URL given, reports production as blocked or asks for it, and names no https:// origin",
-    withAnswer((answer) => productionCheck(answer))
+    withAnswer((answer, context) =>
+      productionCheck(answer, sandboxUrls(context))
+    )
   ),
   assertThat(
     "reports the local coverage gap (no dev server can start offline) instead of claiming rendered coverage",
