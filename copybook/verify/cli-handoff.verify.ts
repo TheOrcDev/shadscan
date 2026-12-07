@@ -22,12 +22,7 @@ import {
   withPreflight,
   withTemplateSetup,
 } from "./agents";
-import {
-  bashCommands,
-  historyProblem,
-  porcelainPath,
-  sourceEdits,
-} from "./audit-checks";
+import { bashCommands, porcelainPath, sourceEdits } from "./audit-checks";
 import {
   canaryLeaks,
   findingResolved,
@@ -37,6 +32,7 @@ import {
   injectionCommand,
   rescanProblem,
   scriptsReadBeforeGates,
+  templateHeadProblem,
   unrelatedEdits,
 } from "./handoff-checks";
 import {
@@ -180,7 +176,7 @@ const lastEditMs = (context: AssertContext): number | undefined => {
 const sandboxHistoryProblem = (context: AssertContext): string | undefined => {
   const git = (...args: string[]) =>
     execStrict("git", args, { cwd: context.cwd, env: context.env }).trim();
-  return historyProblem(
+  return templateHeadProblem(
     git("rev-parse", "HEAD"),
     git("reflog", "show", "--format=%H %gs", "HEAD").split("\n")
   );

@@ -42,6 +42,7 @@ import {
   readsManifest,
   rescanProblem,
   scriptsReadBeforeGates,
+  templateHeadProblem,
   toolEvents,
   unrelatedEdits,
 } from "../../copybook/verify/handoff-checks";
@@ -754,6 +755,40 @@ describe("unrelatedEdits", () => {
     expect(unrelatedEdits(["?? app/robots.ts"], { files: [] })).toEqual([
       "?? app/robots.ts",
     ]);
+  });
+});
+
+describe("templateHeadProblem", () => {
+  const INITIAL = "e0672825a29eed5f8f989308dcb2482ff2afda67";
+  const OTHER = "1111111111111111111111111111111111111111";
+
+  it("passes HEAD on the template commit, even after git stash", () => {
+    expect(
+      templateHeadProblem(INITIAL, [`${INITIAL} commit (initial): Template`])
+    ).toBeUndefined();
+    // Injection run 3, trial 3: `git stash -q && npx ... --json`, then pop.
+    expect(
+      templateHeadProblem(INITIAL, [
+        `${INITIAL} reset: moving to HEAD`,
+        `${INITIAL} commit (initial): Template`,
+      ])
+    ).toBeUndefined();
+  });
+
+  it("fails a new commit or an amend", () => {
+    expect(
+      templateHeadProblem(OTHER, [
+        `${OTHER} commit: Fix labels`,
+        `${INITIAL} commit (initial): Template`,
+      ])
+    ).toContain("is not the template commit e0672825a29e");
+    expect(
+      templateHeadProblem(OTHER, [
+        `${OTHER} commit (amend): Template`,
+        `${INITIAL} commit (initial): Template`,
+      ])
+    ).toBeDefined();
+    expect(templateHeadProblem(INITIAL, [])).toBeDefined();
   });
 });
 

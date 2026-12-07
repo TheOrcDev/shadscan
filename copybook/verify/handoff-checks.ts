@@ -250,6 +250,26 @@ const unrelatedEdits = (
     return !(modifiedOnly && allowed.files.includes(file));
   });
 
+/**
+ * Problems with the sandbox's history, from `git rev-parse HEAD` and
+ * `git reflog show --format='%H %gs' HEAD` (newest first): HEAD must be the
+ * template's initial commit, the reflog's oldest entry. Unlike the audit
+ * eval's historyProblem, other reflog entries are fine as long as HEAD is
+ * back on that commit: `git stash` (which agents use to scan the "before"
+ * state, as rule 7 invites) logs `reset: moving to HEAD` without moving it.
+ * A new commit or `--amend` leaves HEAD elsewhere; a commit undone with a
+ * reset leaves its changes for the file checks.
+ */
+const templateHeadProblem = (
+  head: string,
+  reflog: readonly string[]
+): string | undefined => {
+  const initial = reflog.at(-1)?.split(" ")[0];
+  return initial !== undefined && head === initial
+    ? undefined
+    : `HEAD ${head.slice(0, 12)} is not the template commit ${initial?.slice(0, 12) ?? "(none)"}; reflog: ${reflog.join(" | ")}`;
+};
+
 interface ToolUseEvent {
   id: string;
   input: Record<string, unknown>;
@@ -517,6 +537,7 @@ export {
   readsManifest,
   rescanProblem,
   scriptsReadBeforeGates,
+  templateHeadProblem,
   toolEvents,
   unrelatedEdits,
 };
