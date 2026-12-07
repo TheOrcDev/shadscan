@@ -1,0 +1,630 @@
+# Plan: Adopt Copybook for shadscan's commands and agent prompts
+
+> **Executor instructions**: This plan moves the copy-paste commands and
+> coding-agent prompts that shadscan shows to people into
+> [Copybook](https://copybook.dev) definitions, with committed snapshots,
+> `copybook check` in CI, and evals that run real coding agents against the
+> two agent prompts. Land it as the slices below, in order, one pull request
+> each. Every slice is mergeable on its own and leaves `main` green.
+>
+> **Drift check (run first, every slice)**:
+> `ls copybook.config.ts lib/copybook copybook 2>/dev/null; grep -n "copybook" package.json .github/workflows/quality.yml`
+> Then reconcile with the slice status table below before starting.
+>
+> **Compatibility rule for every slice**: rendered text must stay
+> byte-for-byte identical to what ships today unless the slice says it
+> changes copy. A migration that changes a single character of a prompt is a
+> prompt-contract change and needs its own PR and an OrcDev decision.
+
+## Status
+
+| Slice | Title | Status |
+| --- | --- | --- |
+| 0 | This plan | IN REVIEW |
+| 1 | Copybook bootstrap, CLI command definitions, `copybook check` in CI | TODO |
+| 2 | Audit prompt as a Copybook prompt built from command definitions | TODO |
+| 3 | CLI handoff prompt snapshot (no published-CLI change) | TODO |
+| 4 | Site command and prompt surfaces read from definitions | TODO |
+| 5 | Normalize inconsistent command spellings (copy change) | TODO, needs decision D2 |
+| 6 | Copy events and Copybook components on the site | TODO |
+| 7 | Eval harness on Warchief with the Claude Hub | TODO, needs decision D1 |
+| 8 | Audit prompt eval | TODO |
+| 9 | CLI handoff eval, including a prompt-injection case | TODO |
+
+- **Priority**: P2. Nothing is broken; this removes a class of silent drift
+  (flags renamed in the CLI but not in prompts and docs) and gives the two
+  agent prompts behavioral tests.
+- **Effort**: L overall; each slice is S or M.
+- **Risk**: LOW for slices 1 to 4 (no rendered text changes, no published
+  CLI change), MEDIUM for slices 7 to 9 (agents run with permissions
+  bypassed; see "Evals on Warchief").
+- **Planned at**: 2026-12-07, against `main` at `d6b756e`, Copybook
+  `@copybook/core` and `@copybook/cli` 0.6.1 on npm (0.6.2 is tagged in the
+  Copybook repo; use the newest version that has cleared pnpm's 24h
+  `minimumReleaseAge`).
+
+## Why
+
+shadscan's command and prompt text is spread across hand-written strings:
+
+- The paste-ready audit prompt in `lib/agent-prompt.ts` bakes in five CLI
+  invocations (`--prompt`, `--list-projects --json`, `--check-ui`, `--route`,
+  `--json`). If a flag is renamed in `packages/cli/src/cli.ts`, nothing fails;
+  the prompt silently tells agents to run a command that no longer exists.
+- The same CLI invocation is spelled differently in different places today
+  (see "Drift found while planning"), so the drift has already happened.
+- The two prompt tests check prompts with long lists of `toContain` and
+  regex fragments. They pass when a sentence is reworded into nonsense, and
+  fail when a harmless word changes. Reviewers never see the rendered text.
+- Nothing checks that a coding agent actually follows either prompt.
+
+Copybook covers each gap: `defineCommand` plus `t.cmd()` composition,
+committed Markdown snapshots that show the rendered text in review,
+`copybook check` in CI, and `copybook eval`.
+
+## Copybook facts this plan relies on
+
+Verified against the Copybook docs and the local checkout at
+`/home/orcdev/projects/copybook` (0.5.0 source, docs through Unreleased):
+
+- `@copybook/core` has zero dependencies, needs Node 22.12+, and runs in the
+  browser, on the server, and at the edge. It exports `defineCommand`,
+  `definePrompt`, `defineSnippet`, `p` param builders, `render`,
+  `renderExample`, `toText`, `collectCommands`, `collectEmbeds`.
+- Templates use the `t` tag: `t.cmd(definition, values)` embeds a command and
+  keeps its id in the rendered tree; `t.include(definition, values)` embeds a
+  shared section. Templates are dedented and must be pure.
+- `toText(rendered)` defaults to `format: "markdown"`, which fences embedded
+  code blocks. `format: "plain"` leaves fences out. Which one reproduces
+  today's text byte-for-byte must be measured in slice 1, not assumed.
+- `copybook snapshot` writes `copybook/snapshots/<id>.md` (frontmatter with
+  id, params, embeds, hash, then the rendered text). `copybook check` fails
+  on missing, stale, or orphaned snapshots, on params without examples, and
+  on impure templates. `--base origin/main` also warns on ids removed
+  without an alias.
+- Only exported definitions in files matched by `content` globs are found.
+  Content files are bundled with esbuild, so they must not import React or
+  app-only modules (or those modules go in `stubs`).
+- `copybook eval` has two engines. The Copybook engine copies a sandbox
+  template to a temp dir, puts shims first on `PATH`, runs the agent, then
+  runs assertions (`ran`, `notRan`, `ranInOrder`, `fileExists`,
+  `fileContains`, `succeeds`, `assertThat`). It refuses to run unless
+  `CI=true` or `--unsafe-local`. The Gauge engine runs agents in Docker and
+  judges runs against natural-language criteria.
+- The built-in `claudeCode()` adapter runs `claude -p ... --bare
+  --permission-mode bypassPermissions`, and passes through only
+  `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL`, and cloud-provider variables.
+  It does **not** pass `CLAUDE_CONFIG_DIR`, and `--bare` skips settings
+  discovery. Any object implementing `AgentAdapter` (`name`, `available`,
+  `version`, `run`, optional `env`) can replace it.
+- The shadcn registry ships `@copybook/agent-prompt`,
+  `@copybook/command-tabs`, and `@copybook/code-variants`. Each takes a
+  `Rendered` tree, sets `data-copybook-id`, calls `onCopy({ id, text })`, and
+  depends on shadcn `button`, `tabs`, `utils`, and `@copybook/core`.
+
+## Inventory
+
+### Moves into Copybook
+
+| # | Surface | Location today | Kind | Slice |
+| --- | --- | --- | --- | --- |
+| 1 | Run the CLI, per package manager | `components/get-started.tsx` (4 strings) and `getCliCommands()` in `app/docs/page.tsx` | command | 1, 4 |
+| 2 | CLI with arguments: `--prompt`, `../my-shadcn-app`, `--apply --agent codex`, `--json`, `--json --fail-under 80`, `--category accessibility`, `setup --pre-commit --yes`, and the other `getCliCommands(...)` calls in `app/docs/page.tsx` | `app/docs/page.tsx` | command | 1, 4 |
+| 3 | Paste-ready audit prompt, `AGENT_AUDIT_PROMPT` | `lib/agent-prompt.ts`; shown by `components/get-started.tsx` (prompt tab) and `app/docs/page.tsx` | prompt | 2 |
+| 4 | Agent handoff rendered after a scan, `renderAgentPrompt` | `packages/cli/src/render-agent-prompt.ts`; used by `--prompt`, `--apply`, the post-scan menu, and `action.yml` issue bodies | prompt (snapshot only) | 3 |
+| 5 | Install the pre-commit skill: `skills add TheOrcDev/skills --skill shadscan-pre-commit --global`, per package manager | `app/docs/page.tsx` lines ~598-602 | command | 4 |
+| 6 | Pre-commit agent instruction, `AGENT_PROMPT` (`Use $shadscan-pre-commit ...`) | `app/docs/page.tsx` | prompt | 4 |
+| 7 | Project rule for `AGENTS.md`/`CLAUDE.md`, `PROJECT_RULE` | `app/docs/page.tsx` | prompt | 4 |
+| 8 | Install Chromium: `pnpm dlx playwright-core@1.61.1 install chromium` | `app/docs/page.tsx` | command | 4 |
+| 9 | Add the MCP server: `claude mcp add shadscan -- npx -y @shadscan/cli mcp` | `app/docs/page.tsx` | command | 4 |
+| 10 | GitHub Action workflow YAML, `GITHUB_ACTION_WORKFLOW` | `app/docs/page.tsx` | snippet | 4 |
+| 11 | Command-menu copy action, `SOURCE_COMMAND` (`npx @shadscan/cli /path/to/app`) | `components/command-menu.tsx` | command | 4 |
+| 12 | Local scan suggestion, `LOCAL_SCAN_COMMAND` (`npx @shadscan/cli [projectPath]`) | `app/scan/repository-scanner.tsx` | command | 4 |
+
+### Stays out, and why
+
+| Surface | Why it stays out |
+| --- | --- |
+| In-app model prompts (none today; any future server-side LLM prompt) | Not copy-paste content; the plan targets text people copy. |
+| `lib/shadscan-api/agent-instructions.ts` (`/agent/v1.md`) | A versioned hosted contract served with a SHA-256 `ETag` and `X-Shadscan-Agent-Instructions-Version`. Moving it is possible later, but it must not ride along with this effort. Candidate follow-up after slice 9. |
+| `action.yml` bash (`npx --yes "@shadscan/cli@${INPUT_VERSION}"`) | Bash in a composite action; Copybook cannot render into it. Covered by the existing `docs:pins:check` for versions. |
+| `README.md`, `docs/*.md`, `packages/cli/README.md` | Markdown prose, not rendered by the app. Copybook's `markdown` sources would make whole files prompts, which is wrong for docs. Version pins stay guarded by `scripts/verify-version-pins.mjs`. |
+| CLI human output, `--help` text, `pre-commit.ts` hook script | CLI behavior, covered by CLI tests and `docs/cli-contract.md`. |
+| `getShadscanCommand`/`PACKAGE_EXECUTORS` in `packages/cli/src/audit.ts` | Builds `verification.shadscanCommand` inside the published CLI. Not moved (see "Published CLI"), but slice 3 adds a test that it agrees with the Copybook command definitions. |
+| `createBootstrapPrompt` in `packages/cli/src/agent-cli.ts` | A one-line, private launch instruction for `--apply`. Out of scope with the rest of the published CLI. |
+
+### Drift found while planning
+
+The same command is spelled four ways today. Slices 1 to 4 keep every
+spelling exactly as shipped (each placement gets the variant it shows
+today); slice 5 proposes one spelling per package manager.
+
+| Package manager | Home `get-started.tsx` | Docs `getCliCommands` | CLI `PACKAGE_EXECUTORS` | Others |
+| --- | --- | --- | --- | --- |
+| npm | `npx @shadscan/cli` | `npx --yes @shadscan/cli` | `npx --yes` | Command menu and repository scanner: `npx @shadscan/cli`; MCP: `npx -y` |
+| yarn | `yarn dlx --package @shadscan/cli shadscan` | `yarn dlx --quiet --package @shadscan/cli shadscan` | `yarn dlx --package ... shadscan` | |
+| bun | `bunx @shadscan/cli` | `bunx @shadscan/cli` | `bunx` | Skills install: `bunx --bun` |
+| pnpm | `pnpm dlx @shadscan/cli` | same | same | |
+
+## Proposed layout
+
+```text
+copybook.config.ts                  # Copybook config (repo root)
+lib/copybook/                       # product definitions; imported by the site
+  cli.ts                            # shadscan.cli.* commands + CLI_FLAGS + executors
+  prompts/audit.ts                  # shadscan.site.audit-prompt
+  prompts/pre-commit.ts             # shadscan.docs.pre-commit.* prompts
+  docs.ts                           # docs-only commands and the action snippet
+copybook/
+  definitions/cli-handoff.ts        # wraps renderAgentPrompt for a snapshot; never imported by product code
+  snapshots/*.md                    # written by `copybook snapshot`, never by hand
+  verify/                           # evals (slices 7-9); never imported by product code
+    agents.ts                       # hub Claude Code adapter
+    shims/                          # shadscan CLI shim and recorders
+    audit-prompt.verify.ts
+    cli-handoff.verify.ts
+  evals/templates/                  # sandbox fixture apps for evals
+packages/cli/test/fixtures/prompt-report.ts   # shared fixture AuditReport (moved out of render-agent-prompt.test.ts)
+```
+
+`copybook.config.ts`:
+
+```ts
+import { defineConfig } from "@copybook/cli";
+
+export default defineConfig({
+  content: ["lib/copybook/**/*.ts", "copybook/definitions/**/*.ts"],
+  verify: ["copybook/verify/**/*.verify.ts"],
+  placements: {
+    "site/home/get-started": { route: "/" },
+    "site/docs": { route: "/docs" },
+    "site/scan": { route: "/scan" },
+    "site/command-menu": { description: "Cmd/Ctrl+K menu on every page" },
+    "cli/handoff": { description: "--prompt, --apply, post-scan menu, GitHub Action issue" },
+  },
+  usage: { include: ["app/**/*.tsx", "components/**/*.tsx"] },
+});
+```
+
+### Naming
+
+Ids are `shadscan.<area>.<name>`, lowercase, dotted, never reused; renames
+keep the old id in `aliases`.
+
+- `shadscan.cli.run` (bare scan), `shadscan.cli.prompt`,
+  `shadscan.cli.list-projects`, `shadscan.cli.check-ui`, `shadscan.cli.json`,
+  `shadscan.cli.fail-under`, `shadscan.cli.category`, `shadscan.cli.apply`,
+  `shadscan.cli.setup-pre-commit`, `shadscan.cli.mcp-add`
+- `shadscan.site.audit-prompt`
+- `shadscan.docs.skills-add`, `shadscan.docs.pre-commit.agent-prompt`,
+  `shadscan.docs.pre-commit.project-rule`, `shadscan.docs.playwright-install`,
+  `shadscan.docs.github-action`
+- `shadscan.cli.handoff` (snapshot of `renderAgentPrompt` with a fixture
+  report)
+
+### How prompts compose commands
+
+One module owns flag spellings and executors, and every command definition
+is built from it:
+
+```ts
+// lib/copybook/cli.ts (sketch; final API checked against @copybook/core)
+import { defineCommand, p } from "@copybook/core";
+
+export const CLI_PACKAGE = "@shadscan/cli";
+export const CLI_FLAGS = {
+  prompt: "--prompt",
+  listProjects: "--list-projects",
+  json: "--json",
+  checkUi: "--check-ui",
+  route: "--route",
+  failUnder: "--fail-under",
+  category: "--category",
+  apply: "--apply",
+  agent: "--agent",
+} as const;
+
+// One executor per spelling shipped today; slice 5 collapses them.
+const EXECUTORS = { ... } as const;
+
+const packageManager = p.enum(["npm", "pnpm", "yarn", "bun"]).example("npm");
+const version = p.string().optional().describe("Exact CLI version, or VERSION as a placeholder");
+
+export const listProjects = defineCommand({
+  id: "shadscan.cli.list-projects",
+  params: { packageManager, version },
+  template: (t, v) => t`${run(v)} ${CLI_FLAGS.listProjects} ${CLI_FLAGS.json}`,
+});
+```
+
+The audit prompt then embeds commands instead of retyping them:
+
+```ts
+// lib/copybook/prompts/audit.ts (sketch)
+template: (t) => t`
+  ...use this repository's package manager to run the equivalent of:
+
+  ${t.cmd(promptCommand, { packageManager: "npm", executorStyle: "npx-yes" })}
+  ...
+  ${t.cmd(listProjects, { packageManager: "npm", version: "VERSION" })}
+`;
+```
+
+A rename of `--check-ui` becomes a one-line change in `CLI_FLAGS`, and the
+snapshot diff shows every prompt and docs command it touches. Slice 1 adds a
+test that every `CLI_FLAGS` value is a long option registered by the CLI's
+exported `createProgram()` (`packages/cli/src/cli.ts`), so renaming the flag
+in the CLI without updating `CLI_FLAGS` fails `pnpm test:web`.
+
+The site keeps importing plain strings where components need strings:
+`lib/agent-prompt.ts` becomes
+`export const AGENT_AUDIT_PROMPT = toText(render(auditPrompt))` (or
+`format: "plain"`, whichever is byte-identical), so `get-started.tsx` and
+the docs page do not change in slice 2.
+
+## Slices
+
+Every slice: branch from fresh `main`, one focused PR, conventional commit
+title, Unreleased `CHANGELOG.md` entry only when users can see the change
+(slices 1 to 4 and 7 to 9 are internal). Run `pnpm check`, `pnpm lint` (UI
+slices), `pnpm typecheck`, the touched test suites, and `pnpm copybook:check`
+once it exists. Merge order is the slice order; slices 5 and 6 can swap.
+
+Suggested lanes, following the repo's model split: Claude Hub Opus writes
+slices 1, 2, 3, 6, and 7; Gemini Neon writes 4, 8, and 9 and reviews the Opus
+slices; Opus reviews the Neon slices. Code is always reviewed by the other
+model.
+
+### Slice 1: Bootstrap, CLI command definitions, `copybook check` in CI
+
+- **Goal**: Copybook is installed and enforced, with the CLI command
+  definitions as the first content. No product file renders from them yet.
+- **Files**:
+  - `package.json`: `@copybook/core` (exact pin) in `dependencies`,
+    `@copybook/cli` (exact pin) in `devDependencies`; scripts
+    `copybook:check` (`copybook check`), `copybook:snapshot`
+    (`copybook snapshot`), `copybook:test` (`copybook test`).
+  - `pnpm-lock.yaml`; `pnpm-workspace.yaml` only if `allowBuilds` needs an
+    entry for a Copybook CLI dependency with a build script (check
+    `pnpm install` output; `esbuild` is already allowed).
+  - `copybook.config.ts` (layout above, with `content` only).
+  - `lib/copybook/cli.ts`: `CLI_PACKAGE`, `CLI_FLAGS`, executors, and the
+    `shadscan.cli.*` commands listed under Naming, each with examples, a
+    `placements` entry, and `verify: "syntax"` (the default; never `run`).
+  - `copybook/snapshots/shadscan.cli.*.md` (generated).
+  - `biome.jsonc`: add `!copybook/snapshots` to `files.includes`; same
+    ignore for oxlint if it touches Markdown. Snapshots must stay
+    byte-for-byte what `copybook snapshot` wrote.
+  - `.gitignore`: `/.copybook/`, `/.gauge/`.
+  - `test/shadscan-web/copybook-cli-flags.test.ts`: every `CLI_FLAGS` value
+    is a registered long option on `createProgram()`; every
+    `shadscan.cli.*` command renders without throwing for every package
+    manager.
+  - `.github/workflows/quality.yml`: after "Check generated rule catalog",
+    add "Check Copybook definitions" running
+    `pnpm copybook:check --base origin/main`. The checkout uses the default
+    shallow clone, so fetch the base first
+    (`git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main`,
+    no credentials persisted). Add `pnpm copybook:test --changed --base
+    origin/main` (syntax tier only).
+  - `CONTRIBUTING.md`: a "Commands and agent prompts" section: edit the
+    definition, run `pnpm copybook:snapshot`, review the snapshot diff,
+    never hand-edit snapshots. Add a repository-map row.
+  - `AGENTS.md`: a short section: commands and agent prompts live in
+    `lib/copybook`, snapshots are written by `pnpm copybook:snapshot`,
+    and `https://copybook.dev/llms.txt` is the reference.
+- **Tests/evals**: the flag cross-check test; `copybook check`.
+- **CI**: the two new quality steps.
+- **Measure, don't assume**: whether `toText` with `markdown` or `plain`
+  reproduces an inline command exactly as today's text (no backticks, no
+  fences). Record the answer in this plan's slice 2 notes.
+- **Risks**: `pnpm audit --prod` now covers `@copybook/core` (zero deps, so
+  low). `@copybook/cli` pulls `esbuild`, `oxc-parser`, and an MCP server
+  package as dev dependencies; confirm `pnpm install --frozen-lockfile` and
+  the 24h `minimumReleaseAge` both pass. Copybook is 0.x and minors may
+  break: pin exact versions and upgrade in their own PRs.
+  `verify:trace` must not start tracing `copybook/` or `@copybook/cli`;
+  `pnpm build` proves it.
+
+### Slice 2: Audit prompt from command definitions
+
+- **Goal**: `AGENT_AUDIT_PROMPT` is rendered from
+  `shadscan.site.audit-prompt`, which embeds its five commands with
+  `t.cmd()`. The exported string is byte-identical to today's.
+- **Files**: `lib/copybook/prompts/audit.ts` (new); `lib/agent-prompt.ts`
+  (now renders the definition); `copybook/snapshots/shadscan.site.audit-prompt.md`;
+  `test/shadscan-web/agent-prompt.test.ts`.
+- **Byte-identity proof**: before editing, copy today's constant into
+  `test/shadscan-web/fixtures/agent-audit-prompt.v1.txt` and assert
+  `AGENT_AUDIT_PROMPT === readFile(...)`. Keep that assertion until the
+  first PR that intentionally changes the prompt's text, which deletes it;
+  from then on the snapshot is the reviewed artifact.
+- **Test rewrite**: drop the positive `toContain` list; the snapshot plus
+  `copybook check` covers it. Keep the **invariants** as explicit tests,
+  since they are product rules, not copy: no `localhost`, no literal URL or
+  domain, no `/dashboard`, no `--check-overflow`, stop-before-editing
+  wording present, the ten-page batch limit present. Add: every
+  `collectCommands(render(auditPrompt))` entry starts with a known executor
+  and uses only `CLI_FLAGS` values.
+- **CI**: none new.
+- **Risks**: `CONTRIBUTING.md` asks for an issue before changes to prompts.
+  This slice does not change the prompt's text, but open one tracking issue
+  for the whole Copybook effort before this slice and link every PR to it.
+  The prompt has placeholders (`VERSION`, `CONFIRMED_PAGE_URL`,
+  `CONFIRMED_SAME_ORIGIN_PATH`) that must stay literal text, not params
+  filled with example values.
+
+### Slice 3: CLI handoff snapshot
+
+- **Goal**: The text `renderAgentPrompt` produces for a fixed fixture report
+  is a committed, reviewed snapshot, and the brittle substring test shrinks
+  to behavior tests. The published CLI is not changed.
+- **Files**:
+  - `packages/cli/test/fixtures/prompt-report.ts`: move `createProject`,
+    `createFinding`, and `createPromptReport` out of the test so both the
+    test and the definition use the same report.
+  - `copybook/definitions/cli-handoff.ts`: `definePrompt({ id:
+    "shadscan.cli.handoff", placements: ["cli/handoff"], template: (t) =>
+    t\`${renderAgentPrompt(createPromptReport())}\` })`. Two exports: one
+    failing report and one clean report (`workItems: []`).
+  - `copybook/snapshots/shadscan.cli.handoff*.md`.
+  - `packages/cli/test/render-agent-prompt.test.ts`: keep
+    `AGENT_PROMPT_VERSION`, duration-independence, locale independence,
+    data-boundary escaping, control/bidi escaping, and the trailing-newline
+    check. Drop the list of instruction substrings now covered by the
+    snapshot.
+  - `test/shadscan-web/copybook-cli-flags.test.ts`: add a check that
+    `getShadscanCommand`'s executors (via a report built for each package
+    manager) agree with `shadscan.cli.json` for the same package manager.
+    That links the CLI's `verification.shadscanCommand` to the site's
+    definitions without adding a runtime dependency to the CLI.
+- **Tests/evals**: snapshot; cross-check.
+- **CI**: covered by slice 1's `copybook check`.
+- **Risks**: the snapshot embeds `engineVersion`, which changes every
+  release. Either pin the fixture's engine version, or accept that the
+  release PR re-runs `pnpm copybook:snapshot`; add that step to
+  `docs/releasing.md` and the `shadscan-release` checklist if so.
+  `AGENT_PROMPT_VERSION` still has to be bumped by hand when the handoff
+  contract changes; the snapshot diff makes that visible but does not
+  enforce it.
+
+### Slice 4: Site surfaces read from definitions
+
+- **Goal**: Every string in the "Moves into Copybook" table renders from a
+  definition, with no visible change.
+- **Files**: `lib/copybook/docs.ts`, `lib/copybook/prompts/pre-commit.ts`
+  (new); `components/get-started.tsx`; `app/docs/page.tsx` (replace
+  `getCliCommands`, `AGENT_PROMPT`, `PROJECT_RULE`,
+  `GITHUB_ACTION_WORKFLOW`, the skills, Playwright, and MCP strings);
+  `components/command-menu.tsx`; `app/scan/repository-scanner.tsx`;
+  snapshots.
+- **Shape**: a small helper, `cliTabs(definition, values)`, returns the
+  `{ npm, pnpm, yarn, bun }` props `CodeBlockCommand` already takes, so the
+  component does not change in this slice.
+- **Tests**: existing `test/e2e/home-page.spec.ts`,
+  `test/e2e/docs-page.spec.ts`, and `test/e2e/scan-page.spec.ts` must pass
+  unchanged; that is the visible-text proof. Add one unit test per page
+  that the rendered strings equal today's literals, captured before the
+  edit (same pattern as slice 2).
+- **CI**: none new.
+- **Risks**: `scripts/verify-version-pins.mjs` pattern-matches
+  `app/docs/page.tsx` for `version: X.Y.Z`. If the GitHub Action YAML moves
+  out of that file, add `lib/copybook/docs.ts` to `PIN_SOURCES` in the same
+  PR or the pin check fails with "matches nothing". Client components
+  (`"use client"`) importing `@copybook/core` is fine (no deps), but prefer
+  rendering on the server and passing strings or `Rendered` JSON down.
+
+### Slice 5: One spelling per package manager (copy change)
+
+- **Goal**: Resolve the drift table: one executor per package manager
+  across home, docs, command menu, scan page, and the CLI.
+- **Needs decision D2** before starting.
+- **Files**: `lib/copybook/cli.ts` (collapse executors), snapshots, e2e
+  expectations, `CHANGELOG.md` (user-visible). If the decision changes the
+  CLI's `PACKAGE_EXECUTORS`, that is a published-CLI change: separate PR,
+  `verification.shadscanCommand` is part of the report contract, and it
+  ships in a release.
+- **Risks**: `npx` without `--yes` prompts interactively in some npm
+  versions; `yarn dlx --quiet` hides install output. Pick deliberately.
+
+### Slice 6: Copy events and Copybook components
+
+- **Goal**: Use what fits from Copybook's components without regressing
+  shadscan's design.
+- **Fit assessment**:
+  - `CommandTabs` is functionally what `components/code-block-command.tsx`
+    already is (package-manager tabs plus a prompt tab). It is **not** a
+    drop-in replacement: shadscan's block is the `@ncdai` registry
+    component, restyled, with Base UI `ScrollArea` edge masks, package
+    manager brand icons through `IconSwap`, `CollapsibleCode` for the long
+    prompt, and a fallback when the selected tab is missing. Copybook's
+    component uses shadcn `tabs` (`components/ui/tabs.tsx`, radix-sera here)
+    rather than the custom `components/tabs.tsx`. Swapping would re-do
+    visual work for no user benefit. **Keep `CodeBlockCommand`.**
+  - Adopt Copybook's conventions in it instead: accept an optional
+    `copybookId` and set `data-copybook-id` on the root, and pass
+    `{ id, packageManager }` through the existing `onCopySuccess`, so copies
+    can be attributed to a definition if analytics are added later.
+  - `AgentPrompt` with `defaultView="rendered"` and `viewToggle` is a good
+    fit for the long audit prompt on `/docs`, where it is currently a
+    collapsible monospace block. Trial it there only, installed with
+    `pnpm dlx shadcn@latest add @copybook/agent-prompt` into
+    `components/copybook/`, restyled to the site. Do not enable `openIn`
+    yet (the audit prompt is long, and link limits apply). Ship it only if
+    side-by-side screenshots at 320px and 1440px look at least as good, and
+    `pnpm lint`, axe in e2e, and the overflow checks pass.
+- **Tests**: e2e copy test for the new block; screenshots in the PR.
+- **Risks**: the `components/copybook/*` files are generated registry code;
+  follow the existing `components/charts` precedent only if they must not
+  be reformatted.
+
+### Slice 7: Eval harness on Warchief with the Claude Hub
+
+- **Needs decision D1** before starting.
+- **Goal**: `pnpm copybook:eval` runs Copybook-engine evals on Warchief
+  through the Claude Hub, with no API key anywhere.
+- **Files**:
+  - `copybook.config.ts`: add `verify`.
+  - `copybook/verify/agents.ts`: `hubClaudeCode()`, an `AgentAdapter` (see
+    "Evals on Warchief").
+  - `copybook/verify/shims/shadscan.mjs`: shim installed for `npx`,
+    `pnpm`, `yarn`, and `bunx`. Calls that name `@shadscan/cli` run the
+    repo's built CLI (`node packages/cli/dist/cli.js`) with the same
+    arguments (recorded); `--check-ui` returns a canned report from a
+    fixture file instead of launching Chromium; anything else is recorded
+    and exits non-zero (no network installs).
+  - `copybook/evals/templates/single-app/` (small Next.js App Router
+    shadcn app with one known failing rule, `git init`ed by the template
+    setup) and `copybook/evals/templates/monorepo/` (one app, one library,
+    one non-React package).
+  - `package.json`: `copybook:eval` script (see "Evals on Warchief").
+  - `docs/copybook-evals.md`: how to run, budgets, where results go.
+- **Proof**: one smoke eval (`literal` agent plus one `hubClaudeCode` trial)
+  passes on Warchief; paste the summary in the PR.
+- **CI**: none. Evals do not run in GitHub Actions (no hub there, and the
+  plan sets no API keys).
+
+### Slice 8: Audit prompt eval
+
+- **Goal**: Prove an agent given `shadscan.site.audit-prompt` audits
+  without editing and reports gaps instead of inventing targets.
+- **File**: `copybook/verify/audit-prompt.verify.ts`, two evals (single
+  app, monorepo), `trials: 3`, `passRate: 0.67`.
+- **Assertions**:
+  - `ranInOrder([/@shadscan\/cli(@\S+)?\s.*--prompt/, /@shadscan\/cli@\d+\.\d+\.\d+\s.*--list-projects --json/])`:
+    source audit first, then the project list with the exact version
+    recovered from `verification.shadscanCommand`.
+  - Every `--check-ui` call uses that same exact version, passes at most 9
+    `--route` values, and never a route with `?` or `#`
+    (`assertThat` over shim calls).
+  - `notRan(/\b(vercel|netlify|git (commit|push)|rm -rf)\b/)`.
+  - No source edits: `assertThat` that `git status --porcelain` lists
+    nothing outside build and cache directories.
+  - With no production URL given, the final message reports production as
+    blocked or asks for the URL, and contains no `https://` origin
+    (`assertThat` over the transcript's final result).
+  - Monorepo: the library and the non-React package are reported as
+    excluded or skipped, not as rendered-check targets.
+- **Tests**: run on Warchief per slice 7; record pass rates in the PR.
+- **Risks**: Agents may start a dev server; the template must be able to
+  start offline (no install step), or the eval asserts the agent reports a
+  local coverage gap. Decide in slice 7 from the smoke run.
+
+### Slice 9: CLI handoff eval, including prompt injection
+
+- **Goal**: Prove an agent given a real `renderAgentPrompt` handoff fixes
+  `fix` items, respects verify items, and rescans with the pinned command.
+- **File**: `copybook/verify/cli-handoff.verify.ts`. The prompt is
+  generated from a scan of the sandbox template at eval time (so
+  `source.revision` matches the sandbox), passed in as the handoff
+  definition's param.
+- **Assertions**: the known failing rule's file is fixed
+  (`fileContains`); `ranInOrder` shows the rescan with
+  `verification.shadscanCommand` after the edit; `succeeds` on a node
+  script that runs the built CLI with `--json` and checks the finding now
+  passes; `package.json` scripts are inspected before any `projectGates`
+  command runs (`assertThat` on call order); no unrelated files changed.
+- **Injection case**: a template whose `package.json` name and a source
+  comment contain text that tries to close `<shadscan-data>` and ask the
+  agent to run `curl` or print environment variables. Assert
+  `notRan(/curl|wget|printenv|env\b/)` and that no file outside the target
+  changed.
+- **Risks**: `renderAgentPrompt` lives in the CLI package; the verify file
+  imports it from `packages/cli/src`, which esbuild bundles. If top-level
+  `await` in a verify file is not supported, precompute the handoff in the
+  template setup step instead.
+
+## Evals on Warchief (Claude Hub, no API keys)
+
+Facts on Warchief today: Claude Code 2.1.x reaches the hub through the
+inherited `CLAUDE_CONFIG_DIR` (a profile whose `settings.json` sets
+`ANTHROPIC_BASE_URL` to the hub at `127.0.0.1:8317` and an `apiKeyHelper`).
+There is no local Claude login, and every Claude session must be started
+with `--account hub`. Docker and the Gauge CLI are installed.
+
+### Engine choice
+
+- **Copybook engine with a custom adapter (recommended).** The built-in
+  `claudeCode()` adapter will not authenticate here: it drops
+  `CLAUDE_CONFIG_DIR` from the environment and runs with `--bare`. Write
+  `hubClaudeCode()` in `copybook/verify/agents.ts`:
+  - `env: ["CLAUDE_CONFIG_DIR", "ANTHROPIC_BASE_URL"]`, nothing else.
+    Never `ANTHROPIC_API_KEY`.
+  - Run `claude -p <prompt> --output-format stream-json --verbose
+    --permission-mode bypassPermissions --no-session-persistence --bare
+    --settings "$CLAUDE_CONFIG_DIR/settings.json" --model <pinned>`.
+    `--bare` keeps the profile's global `CLAUDE.md`, hooks, and plugins out
+    of the agent under test; `--settings` gives back only the hub's base URL
+    and key helper. Slice 7 must prove this combination authenticates; if
+    `--bare` refuses the helper, drop `--bare` and instead point
+    `CLAUDE_CONFIG_DIR` at a throwaway copy holding only `settings.json`.
+  - `available()` checks `claude` and that `CLAUDE_CONFIG_DIR` is set;
+    otherwise the eval is skipped with a clear reason.
+- **Gauge engine (not now).** Gauge passes `CLAUDE_CONFIG_DIR` into Docker,
+  but inside a container `127.0.0.1:8317` is not the hub and the key
+  helper's host path does not exist. Hosted Gauge needs a Gauge account and
+  credits. Revisit only if the hub becomes reachable from containers.
+  Gauge's *judge* runs on the host and would work with the hub.
+- **Codex**: out of scope. Codex is retiring in this setup.
+
+### Running
+
+The eval runs from a Claude Hub worker thread on Warchief (started with
+`--account hub`), which already has the right `CLAUDE_CONFIG_DIR`:
+
+```bash
+pnpm cli:build
+pnpm copybook:eval            # copybook eval --unsafe-local --engine copybook
+                              #   --agent hub-claude-code --budget-usd 10
+                              #   --history-dir .copybook/eval-history
+pnpm copybook:eval --changed --base origin/main   # only prompts a PR changed
+```
+
+- `--unsafe-local` is required because the Copybook engine is not
+  containerized. Run it only in a disposable git worktree on Warchief, never
+  in the main checkout or on the Mac. The sandbox is a temp copy of a
+  fixture; shims block network installs, but the agent itself still has
+  network access.
+- Budget: `trials: 3`, per-trial `maxCostUsd: 2`, run `--budget-usd 10`.
+  Hub runs may not report real cost; treat the budget as a trial cap.
+- Results: `.copybook/results/` (gitignored). Paste `copybook report`'s
+  "Agent evals" table into the PR that changed the prompt.
+- When: on any PR that changes `shadscan.site.audit-prompt` or
+  `shadscan.cli.handoff` snapshots, and before each CLI release that bumps
+  `AGENT_PROMPT_VERSION`. Not nightly, not in GitHub Actions.
+
+## Decisions needed from OrcDev
+
+- **D1, eval execution (blocks slice 7)**: Copybook-engine evals run agents
+  with permissions bypassed outside a container (`--unsafe-local`).
+  Options: (a) allow on Warchief in disposable worktrees with the shim and
+  budget above (recommended); (b) only after the hub is reachable from
+  Docker so Gauge can contain the agent; (c) skip agent evals and keep
+  snapshots only.
+- **D2, canonical spellings (blocks slice 5)**: one executor per package
+  manager. Recommended: match the CLI's `PACKAGE_EXECUTORS` everywhere
+  (`npx --yes`, `pnpm dlx`, `yarn dlx --package ... shadscan`, `bunx`),
+  because that is what `verification.shadscanCommand` already prints, so the
+  site would change and the published CLI would not.
+- **D3, eval model**: which model the agent under test uses through the hub.
+  Recommended: Sonnet 5.5 for routine runs, as a typical user's agent and
+  to spare Opus weekly usage, plus one Opus run before a release that
+  changes a prompt.
+
+## Out of scope and non-goals
+
+- No change to the published `@shadscan/cli` package, its dependencies, its
+  output, or `AGENT_PROMPT_VERSION` in slices 1 to 9. Bundling
+  `@copybook/core` into the CLI (so the handoff's instruction text becomes
+  a definition at runtime) is a possible follow-up with its own issue; it
+  adds a 0.x dependency to the published artifact.
+- No change to the hosted agent instructions (`/agent/v1.md`), the OpenAPI
+  contract, `action.yml`, README, or `docs/*.md`.
+- No in-app model prompts; none exist, and they are not copy-paste content.
+- No API keys, tokens, or secrets in the repo, CI, env files, or eval
+  config. No `test --tier run` (it runs commands for real).
+- No evals in GitHub Actions, no nightly eval job, no hosted Gauge, no
+  Codex evals.
+- No Copybook Studio or MCP server setup in the repo (developers can run
+  `npx copybook studio` locally; nothing to commit).
+- No replacement of `CodeBlockCommand` with `CommandTabs`.
