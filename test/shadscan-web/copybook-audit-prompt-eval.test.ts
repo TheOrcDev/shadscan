@@ -928,6 +928,41 @@ describe("excludedPackagesCheck", () => {
     ).toBe(true);
   });
 
+  it("reads No only as a bare answer to a yes/no column", () => {
+    // CodeRabbit on e5c28ff: "No issues" under a status column is not an
+    // exclusion.
+    const statuses = [
+      "| Package | Kind | Rendered checks |",
+      "| --- | --- | --- |",
+      "| packages/ui | library | No issues |",
+      "| packages/tokens | skipped | No gaps |",
+    ].join("\n");
+    expect(excludedPackagesCheck(statuses, packages).passed).toBe(false);
+    const bareNoUnderStatus = [
+      "| Package | Rendered checks |",
+      "| --- | --- |",
+      "| packages/ui | No |",
+      "| packages/tokens | No |",
+    ].join("\n");
+    expect(excludedPackagesCheck(bareNoUnderStatus, packages).passed).toBe(
+      false
+    );
+    const explicit = [
+      "| Package | Rendered checks |",
+      "| --- | --- |",
+      "| packages/ui | Excluded (library) |",
+      "| packages/tokens | Skipped: no React |",
+    ].join("\n");
+    expect(excludedPackagesCheck(explicit, packages).passed).toBe(true);
+    const question = [
+      "| Package | Target? |",
+      "| --- | --- |",
+      "| packages/ui | No. |",
+      "| packages/tokens | ❌ |",
+    ].join("\n");
+    expect(excludedPackagesCheck(question, packages).passed).toBe(true);
+  });
+
   it("fails a package answered Yes under an in-scope column", () => {
     const table = [
       "| Package | Kind | Rendered target |",

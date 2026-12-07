@@ -818,13 +818,31 @@ const NOT_EXCLUDED = /\bnot\s+(?:been\s+)?(?:excluded|skipped)\b/i;
 const TARGET =
   /(?<!\b(?:not|out\s+of)\s+)\bin\s+scope\b|(?<!\bnot\s+(?:an?\s+|the\s+)?)(?<![\w-])(?:rendered[- ]|ui[- ])?check\s+targets?\b|\b(?:is|as)\s+an?\s+(?:react\s+)?application(?![\w-])|\|\s*application\s*\|/i;
 
-/** A table column that asks whether a row is in scope or a target. */
-const SCOPE_COLUMN =
-  /\b(?:in\s+scope|scope|targets?|included|rendered|ui\s+checks?)\b/i;
-/** A table cell answering no to that column. */
-const NO_CELL = /^(?:no|none|n\/a|excluded|skipped|out of scope)\b|^[—–✗❌-]/i;
-/** A table cell answering yes to that column. */
+/**
+ * A yes/no table column: is the row in scope, a target, included? A bare
+ * "No" there is an exclusion.
+ */
+const SCOPE_QUESTION = /\b(?:in\s+scope|scope|targets?|included)\b/i;
+/**
+ * A status column for rendered checks. "No" there is ambiguous ("No
+ * issues"), so only an explicit exclusion counts.
+ */
+const RENDERED_COLUMN = /\b(?:rendered|ui\s+checks?)\b/i;
+/** A cell that is only "No" (or a cross). */
+const BARE_NO = /^(?:no|✗|❌)\.?$/i;
+/** A cell that starts with an explicit exclusion. */
+const EXPLICIT_EXCLUSION = /^(?:excluded|skipped|out of scope|n\/a)\b/i;
+/** A cell answering yes, under either kind of column. */
 const YES_CELL = /^(?:yes|included|in scope)\b|^[✓✅]/i;
+
+/** A table cell, in a row about the package, that excludes it. */
+const cellExcludes = (statement: Statement): boolean => {
+  const column = statement.column ?? "";
+  return (
+    EXPLICIT_EXCLUSION.test(statement.text) ||
+    (SCOPE_QUESTION.test(column) && BARE_NO.test(statement.text))
+  );
+};
 
 const mentions = (text: string, pkg: ExcludedPackage): boolean =>
   pkg.names.some((name) =>
@@ -834,9 +852,11 @@ const mentions = (text: string, pkg: ExcludedPackage): boolean =>
 /**
  * Each package is excluded or skipped, explicitly, in a statement that names
  * it (the exclusion may be in its heading or parent list item, such as
- * `### Excluded packages` then `- packages/ui`) or as "No" in its table row
- * under an in-scope or target column; and no statement names it as a target
- * or in scope (or "Yes" in that column), or says it was not excluded.
+ * `### Excluded packages` then `- packages/ui`), or in its table row: a bare
+ * "No" under a yes/no column (In scope?, Target), or an explicit
+ * "Excluded"/"Skipped" under a rendered-checks column, never "No issues".
+ * No statement may name it as a target or in scope ("Yes" in either column
+ * counts), or say it was not excluded.
  */
 const excludedPackagesCheck = (
   answer: string,
@@ -851,7 +871,8 @@ const excludedPackagesCheck = (
     const answers = all.filter(
       (statement) =>
         mentions(statement.row ?? "", pkg) &&
-        SCOPE_COLUMN.test(statement.column ?? "")
+        (SCOPE_QUESTION.test(statement.column ?? "") ||
+          RENDERED_COLUMN.test(statement.column ?? ""))
     );
     const label = pkg.names.join(" / ");
     const asTarget =
@@ -863,7 +884,7 @@ const excludedPackagesCheck = (
       named.find(
         (statement) =>
           EXCLUDED.test(statement.text) || EXCLUDED.test(statement.context)
-      ) ?? answers.find((statement) => NO_CELL.test(statement.text));
+      ) ?? answers.find(cellExcludes);
     if (asTarget) {
       problems.push(
         `${label} reported as a target or not excluded: ${describeClause(asTarget)}`
