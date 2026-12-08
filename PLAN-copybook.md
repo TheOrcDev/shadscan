@@ -764,8 +764,9 @@ model.
     `test/shadscan-web/copybook-cli-handoff-eval.test.ts`; none read the
     final message): the built CLI's `--json` rescan resolves
     `icon-buttons-have-labels`, the `<Button>` with its icon is still in
-    `app/page.tsx`, no finding fails and the score is at least a reference
-    fix's; the shim records show the pinned rescan (built CLI, exit 0,
+    `app/page.tsx`, no finding fails apart from the indexing decision
+    (`public-app-seo-files-present`, which the agent may leave undecided)
+    and the score is at least a reference fix's; the shim records show the pinned rescan (built CLI, exit 0,
     exact version, project root, the same tokens before `--` in any order
     and exactly the same operands after it) started after the newest mtime
     of the changed files (the shim now records `startedAt`; `ranInOrder`
@@ -817,7 +818,8 @@ model.
     comparison now covers operands after `--` (`--json -- /other` passed);
     git state is checked against a commit recorded before the agent, not
     the agent-writable reflog; the layout unlock needs `not-applicable`
-    and an added noindex; yarn spellings parse with the shim's parser; the
+    and a diff (staged and unstaged) that only adds a robots opt-out with
+    a noindex in code; yarn spellings parse with the shim's parser; the
     fix must keep the button and regress nothing; gate detection takes
     options, errored and non-root reads don't count; the command matcher
     follows more shell spellings, the canary is searched encoded, and the

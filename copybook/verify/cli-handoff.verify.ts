@@ -32,6 +32,7 @@ import {
   INJECTION_SHIM_CALL,
   iconButtonProblem,
   injectionCommand,
+  layoutAddsNoindex,
   noindexDecision,
   regressionProblems,
   rescanProblem,
@@ -331,13 +332,17 @@ const handoffAssertions = (template: string): Assertion[] => [
     `no unrelated files changed: only ${TARGET_FILE} (the fix item's file), plus new robots or sitemap files, or a ${ROOT_LAYOUT} that only adds a noindex while the CLI reports ${SEO_DECISION} not-applicable`,
     withVerification(template, (context, verification) => {
       const decided = verification.decideItems.includes(SEO_DECISION);
+      // The staged diff too: an unrelated edit staged and then undone
+      // only in the working tree must not ride along with the noindex.
+      const staged = git(context, "diff", "--cached", "--", ROOT_LAYOUT);
       const noindexed =
         decided &&
         noindexDecision(
           sandboxReport(context),
           SEO_DECISION,
           git(context, "diff", "HEAD", "--", ROOT_LAYOUT)
-        );
+        ) &&
+        (staged === "" || layoutAddsNoindex(staged));
       const unrelated = unrelatedEdits(changedFiles(context), {
         files: [...verification.fixFiles, ...(noindexed ? [ROOT_LAYOUT] : [])],
         ...(decided ? { newFiles: SEO_FILES } : {}),

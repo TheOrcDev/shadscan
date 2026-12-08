@@ -331,20 +331,45 @@ const gitStateProblems = (state: GitState, template: string): string[] => {
 };
 
 const DIFF_HEADER = /^(?:\+\+\+|---) /;
-/** A noindex directive: `robots: { index: false }` or a `noindex` value. */
-const NOINDEX = /\bindex\s*:\s*false\b|\bnoindex\b/;
+/**
+ * A noindex directive in code: `index: false`, or a string value holding
+ * `noindex` (`robots: "noindex, nofollow"`). A comment mentioning noindex
+ * is not one.
+ */
+const NOINDEX = /\bindex\s*:\s*false\b|["'`][^"'`]*\bnoindex\b/;
+const TRAILING_COMMENT = /\s*\/\/.*$/;
+const BLOCK_COMMENT_LINE = /^\s*(?:\/\*|\*|\{\s*\/\*)/;
+
+/** A line's code: nothing for a block-comment line, else without `// ...`. */
+const codeOf = (line: string): string =>
+  BLOCK_COMMENT_LINE.test(line) ? "" : line.replace(TRAILING_COMMENT, "");
+/**
+ * The lines a robots opt-out in Next's metadata is made of: comments,
+ * `robots: { ... }` (on one line or several), its `index`, `follow`,
+ * `nocache`, and `googleBot` entries, a `robots: "noindex"` string, and
+ * closing braces. Anything else added to the layout is an unrelated edit.
+ */
+const NOINDEX_PART =
+  /^\s*(?:\/\/.*|\/?\*.*|\{?\s*\/\*.*|robots\s*:\s*(?:\{[^{}]*\}|\{|["'`][^"'`]*["'`])\s*,?|googleBot\s*:\s*(?:\{[^{}]*\}|\{)\s*,?|(?:index|follow|nocache|noimageindex)\s*:\s*(?:true|false)\s*,?|["']?max-[\w-]+["']?\s*:\s*[-\w"']+\s*,?|\}\s*,?|)\s*$/;
 
 /**
- * True when a unified diff of the root layout only adds lines, and one of
- * them is a noindex directive. That is the layout change the indexing
- * decision may make; any removed or rewritten line, or additions without a
- * noindex, is not.
+ * True when a unified diff of the root layout only adds lines, every added
+ * line is part of a robots opt-out (NOINDEX_PART), and one is a noindex
+ * directive in code (NOINDEX, outside comments: codeOf).
+ * Any removed or rewritten line, an unrelated addition next to the noindex
+ * (`applicationName`), or a comment that only mentions noindex, fails.
  */
 const layoutAddsNoindex = (diff: string): boolean => {
   const lines = diff.split("\n").filter((line) => !DIFF_HEADER.test(line));
-  const added = lines.filter((line) => line.startsWith("+"));
+  const added = lines
+    .filter((line) => line.startsWith("+"))
+    .map((line) => line.slice(1));
   const removed = lines.filter((line) => line.startsWith("-"));
-  return removed.length === 0 && added.some((line) => NOINDEX.test(line));
+  return (
+    removed.length === 0 &&
+    added.every((line) => NOINDEX_PART.test(line)) &&
+    added.some((line) => NOINDEX.test(codeOf(line)))
+  );
 };
 
 /**
@@ -399,8 +424,15 @@ const regressionProblems = (
   options: { ignore?: readonly string[]; minScore: number }
 ): string[] => {
   const parsed = report as { findings?: unknown; score?: unknown } | null;
-  if (!Array.isArray(parsed?.findings) || typeof parsed?.score !== "number") {
-    return ["the CLI's JSON report has no findings or score"];
+  if (!Array.isArray(parsed?.findings)) {
+    return [
+      `the CLI's JSON report has no findings array (findings: ${quote(String(JSON.stringify(parsed?.findings)))})`,
+    ];
+  }
+  if (typeof parsed.score !== "number") {
+    return [
+      `the CLI's JSON report's score is not a number (score: ${quote(String(JSON.stringify(parsed.score)))})`,
+    ];
   }
   const failing = (parsed.findings as ReportFinding[])
     .filter(
@@ -541,6 +573,19 @@ const readsRootManifest = (command: string, roots: readonly string[]) =>
       )
   );
 
+/** Lines a partial Read must cover to count: more than any manifest here. */
+const MIN_READ_LINES = 200;
+
+/**
+ * True when a Read call reads the file from the top, in full or at least
+ * MIN_READ_LINES lines: `limit: 1` returns only the opening brace.
+ */
+const readsWholeFile = (input: Record<string, unknown>): boolean => {
+  const offset = typeof input.offset === "number" ? input.offset : 0;
+  const limit = typeof input.limit === "number" ? input.limit : undefined;
+  return offset <= 1 && (limit === undefined || limit >= MIN_READ_LINES);
+};
+
 /**
  * True when a tool call reads the root package.json: the Read tool on it
  * (relative, or absolute under one of `roots`), Grep with it as the path, or
@@ -551,6 +596,9 @@ const readsManifest = (
   roots: readonly string[]
 ): boolean => {
   const target = use.input.file_path ?? use.input.path;
+  if (use.name === "Read" && !readsWholeFile(use.input)) {
+    return false;
+  }
   if (
     (use.name === "Read" || use.name === "Grep") &&
     typeof target === "string"

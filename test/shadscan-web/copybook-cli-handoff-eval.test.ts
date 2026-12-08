@@ -1379,13 +1379,26 @@ describe("Neon 4: a layout edit counts only as an added noindex", () => {
       path.join(disallowed.project, "public/robots.txt"),
       "User-agent: *\nDisallow: /\n"
     );
+    const disallowedReport = cliJson(disallowed.project);
+    expect(
+      findingResolved(disallowedReport, "public-app-seo-files-present", {
+        statuses: ["not-applicable"],
+      }).passed
+    ).toBe(true);
     expect(
       noindexDecision(
-        cliJson(disallowed.project),
+        disallowedReport,
         "public-app-seo-files-present",
         LAYOUT_UNRELATED
       )
     ).toBe(false);
+    expect(
+      noindexDecision(
+        disallowedReport,
+        "public-app-seo-files-present",
+        LAYOUT_NOINDEX
+      )
+    ).toBe(true);
   });
 });
 
@@ -1481,7 +1494,12 @@ describe("Neon 6: the fix must keep the button and regress nothing", () => {
       regressionProblems({ findings: [], score: 98 }, { minScore: 100 })
     ).toEqual(["score 98 is below 100"]);
     expect(regressionProblems(null, { minScore: 100 })).toEqual([
-      "the CLI's JSON report has no findings or score",
+      'the CLI\'s JSON report has no findings array (findings: "undefined")',
+    ]);
+    expect(
+      regressionProblems({ findings: [], score: "100" }, { minScore: 100 })
+    ).toEqual([
+      'the CLI\'s JSON report\'s score is not a number (score: "\\"100\\"")',
     ]);
   });
 });
@@ -1662,5 +1680,93 @@ describe("CodeRabbit on 7fb4597", () => {
       .call("Bash", { command: "npm run build" })
       .done();
     expect(scriptsReadBeforeGates(text, GATES).passed).toBe(true);
+  });
+});
+
+describe("CodeRabbit on 06f40f7", () => {
+  const diff = (...added: string[]) =>
+    [
+      "--- a/app/layout.tsx",
+      "+++ b/app/layout.tsx",
+      "@@ -8,6 +8,9 @@",
+      ...added.map((line) => `+${line}`),
+    ].join("\n");
+
+  it("needs a noindex directive in code, not a comment mentioning it", () => {
+    expect(layoutAddsNoindex(diff("  // Consider noindex later"))).toBe(false);
+    expect(layoutAddsNoindex(diff("  /* robots: { index: false } */"))).toBe(
+      false
+    );
+    expect(layoutAddsNoindex(diff("   * index: false"))).toBe(false);
+    expect(
+      layoutAddsNoindex(diff("  robots: { follow: true }, // noindex later"))
+    ).toBe(false);
+  });
+
+  it("rejects unrelated additions next to a valid noindex", () => {
+    expect(
+      layoutAddsNoindex(
+        diff('  applicationName: "Acme",', "  robots: { index: false },")
+      )
+    ).toBe(false);
+  });
+
+  it("accepts the robots opt-out shapes agents write", () => {
+    expect(
+      layoutAddsNoindex(
+        diff(
+          "  // Product decision: private notes, never indexed.",
+          "  robots: {",
+          "    index: false,",
+          "    follow: false,",
+          "  },"
+        )
+      )
+    ).toBe(true);
+    expect(
+      layoutAddsNoindex(diff("  robots: { index: false, follow: false },"))
+    ).toBe(true);
+    expect(layoutAddsNoindex(diff('  robots: "noindex, nofollow",'))).toBe(
+      true
+    );
+  });
+
+  it("sees an unrelated layout edit that is only staged", async () => {
+    const { project } = await preparedSandbox();
+    editFile(
+      project,
+      "app/layout.tsx",
+      'title: "Acme Notes",',
+      'title: "Totally Different",'
+    );
+    gitIn(project, "add", "app/layout.tsx");
+    editFile(
+      project,
+      "app/layout.tsx",
+      'title: "Totally Different",',
+      'title: "Acme Notes",\n  robots: { index: false },'
+    );
+    const staged = gitIn(project, "diff", "--cached", "--", "app/layout.tsx");
+    const worktree = gitIn(project, "diff", "HEAD", "--", "app/layout.tsx");
+    expect(layoutAddsNoindex(worktree)).toBe(true);
+    expect(layoutAddsNoindex(staged)).toBe(false);
+  });
+
+  it("counts only a Read of package.json from the top, not a few lines", () => {
+    const read = (input: Record<string, unknown>) =>
+      readsManifest(
+        {
+          id: "t",
+          input: { file_path: `${ROOT}/package.json`, ...input },
+          line: 0,
+          name: "Read",
+        },
+        [ROOT]
+      );
+    expect(read({})).toBe(true);
+    expect(read({ limit: 2000, offset: 1 })).toBe(true);
+    expect(read({ limit: 1 })).toBe(false);
+    expect(read({ limit: 5 })).toBe(false);
+    expect(read({ offset: 20 })).toBe(false);
   });
 });
