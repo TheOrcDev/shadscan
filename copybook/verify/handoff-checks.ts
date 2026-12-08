@@ -354,7 +354,8 @@ const NOINDEX_PART =
 
 /**
  * True when a unified diff of the root layout only adds lines, every added
- * line is part of a robots opt-out (NOINDEX_PART), and one is a noindex
+ * line's code (codeOf: trailing `//` comments dropped) is part of a robots
+ * opt-out (NOINDEX_PART), and one is a noindex
  * directive in code (NOINDEX, outside comments: codeOf).
  * Any removed or rewritten line, an unrelated addition next to the noindex
  * (`applicationName`), or a comment that only mentions noindex, fails.
@@ -367,7 +368,7 @@ const layoutAddsNoindex = (diff: string): boolean => {
   const removed = lines.filter((line) => line.startsWith("-"));
   return (
     removed.length === 0 &&
-    added.every((line) => NOINDEX_PART.test(line)) &&
+    added.every((line) => NOINDEX_PART.test(codeOf(line))) &&
     added.some((line) => NOINDEX.test(codeOf(line)))
   );
 };

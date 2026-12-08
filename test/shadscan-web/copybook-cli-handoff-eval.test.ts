@@ -1729,6 +1729,23 @@ describe("CodeRabbit on 06f40f7", () => {
     expect(layoutAddsNoindex(diff('  robots: "noindex, nofollow",'))).toBe(
       true
     );
+    // CodeRabbit on b747e06: a trailing comment on a valid opt-out line.
+    expect(
+      layoutAddsNoindex(diff("  robots: { index: false }, // private notes"))
+    ).toBe(true);
+    expect(
+      layoutAddsNoindex(
+        diff("  robots: {", "    index: false, // never indexed", "  },")
+      )
+    ).toBe(true);
+    expect(
+      layoutAddsNoindex(
+        diff(
+          '  applicationName: "Acme", // robots',
+          "  robots: { index: false },"
+        )
+      )
+    ).toBe(false);
   });
 
   it("sees an unrelated layout edit that is only staged", async () => {
