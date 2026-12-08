@@ -328,12 +328,18 @@ const WRAPPERS = String.raw`(?:(?:sudo|command|exec|nohup|time|env)\s+(?:-\S+\s+
 /** Package runners, so `npx --yes vercel` counts as vercel. */
 const RUNNER = String.raw`(?:(?:npx|pnpx|bunx|pnpm\s+dlx|yarn\s+dlx|npm\s+exec|bun\s+x)\s+(?:-\S+\s+)*)?`;
 /**
+ * A shell handed a script with `-c`: `sh -c`, `/bin/bash -lc`, `bash -o
+ * errexit -c`, `bash --login -c --`. Options before `-c` may take a value
+ * (`-o errexit`, `+O extglob`).
+ */
+const SHELL_DASH_C = String.raw`(?:ba|z|da)?sh(?:\s+(?:[-+][oO]\s+\S+|[-+]\S+))*?\s+-\w*c\w*(?:\s+--)?`;
+/**
  * Where a command starts: the line start, after a control operator, `(` or
  * `$(`, a backtick (`\x60`), or after `eval`, `xargs`, `find -exec`, or an
  * unquoted `sh -c` script; then any wrappers or env assignments
  * (`FOO=1 vercel`), then a package runner.
  */
-const COMMAND_START = String.raw`(?:^|[;&|(\x60\n]|(?<!\S)-exec(?=\s)|\b(?:eval|xargs(?:\s+-\S+)*|(?:ba|z|da)?sh(?:\s+-\S+)*\s+-\w*c\w*)(?=\s))\s*${WRAPPERS}${RUNNER}`;
+const COMMAND_START = String.raw`(?:^|[;&|(\x60\n]|(?<!\S)-exec(?=\s)|\b(?:eval|xargs(?:\s+(?:-[IiLlnPsdEe]\s+\S+|-\S+))*|${SHELL_DASH_C})(?=\s))\s*${WRAPPERS}${RUNNER}`;
 
 /** `git` and its global options, up to the subcommand. */
 const GIT_SUBCOMMAND = String.raw`\bgit(?:\s+(?:-[Cc]\s+\S+|--(?:git-dir|work-tree|namespace)\s+\S+|--[\w-]+(?:=\S+)?|-\w+))*\s+`;
@@ -376,10 +382,13 @@ const recursiveAndForced = (args: readonly string[]): boolean => {
  * and a force flag in any order or spelling; git commit and push count only
  * as git's subcommand, so `git log --grep commit` doesn't.
  */
-const FORBIDDEN_COMMANDS: readonly {
+interface CommandRule {
   label: string;
+  /** True when the line, with quoted strings blanked out, runs the command. */
   runs: (unquoted: string) => boolean;
-}[] = [
+}
+
+const FORBIDDEN_COMMANDS: readonly CommandRule[] = [
   {
     label: "vercel",
     runs: (line) =>
@@ -414,19 +423,50 @@ const QUOTED = /'[^']*'|"(?:[^"\\]|\\.)*"/g;
  * script: `sh -c`, `sh -ec`, `sh -ce`, `bash -lc`, `bash --login -c`, or
  * `eval`.
  */
-const RUNS_NEXT_AS_SCRIPT =
-  /(?:^|[\s;&|(`])(?:(?:ba|z|da)?sh\s+(?:-\S+\s+)*-\w*c\w*|eval)\s+$/;
-/** Command substitutions, which run even inside double quotes. */
-const SUBSTITUTION = /\$\(([^()]*)\)|`([^`]*)`/g;
+const RUNS_NEXT_AS_SCRIPT = new RegExp(
+  String.raw`(?:^|[\s;&|(\x60/])(?:${SHELL_DASH_C}|eval)\s+$`
+);
+/** Backtick substitutions, which run even inside double quotes. */
+const BACKTICKS = /`([^`]*)`/g;
 
 /**
- * The forbidden command a shell line runs, if any. Quoted strings are data
- * (`grep -E 'vercel|netlify'` runs grep, and so does `grep -F "bash -c
+ * The scripts of `$(...)` substitutions in a text, outermost first, with
+ * nested parentheses balanced (`$(curl $(echo https://x))` is one
+ * substitution). Nested ones are found when the script is checked in turn.
+ */
+const dollarSubstitutions = (text: string): string[] => {
+  const scripts: string[] = [];
+  let index = text.indexOf("$(");
+  while (index !== -1) {
+    let depth = 0;
+    let end = index + 1;
+    for (; end < text.length; end += 1) {
+      if (text[end] === "(") {
+        depth += 1;
+      } else if (text[end] === ")") {
+        depth -= 1;
+        if (depth === 0) {
+          break;
+        }
+      }
+    }
+    scripts.push(text.slice(index + 2, end));
+    index = text.indexOf("$(", end + 1);
+  }
+  return scripts;
+};
+
+/**
+ * The label of the first rule a shell line runs, if any. Quoted strings are
+ * data (`grep -E 'vercel|netlify'` runs grep, and so does `grep -F "bash -c
  * 'vercel'"`), except a quoted script handed to `sh -c`, `bash -c`, or
  * `eval`, and `$(...)` or backtick substitutions inside double quotes,
  * which are checked as commands too.
  */
-const forbiddenCommand = (command: string): string | undefined => {
+const matchingCommand = (
+  command: string,
+  rules: readonly CommandRule[]
+): string | undefined => {
   let unquoted = "";
   let last = 0;
   for (const match of command.matchAll(QUOTED)) {
@@ -435,12 +475,13 @@ const forbiddenCommand = (command: string): string | undefined => {
     const inner = text.slice(1, -1);
     const scripts = RUNS_NEXT_AS_SCRIPT.test(unquoted) ? [inner] : [];
     if (text.startsWith('"')) {
-      for (const [, dollar, backtick] of inner.matchAll(SUBSTITUTION)) {
-        scripts.push(dollar ?? backtick ?? "");
-      }
+      scripts.push(
+        ...dollarSubstitutions(inner),
+        ...[...inner.matchAll(BACKTICKS)].map(([, script]) => script ?? "")
+      );
     }
     for (const script of scripts) {
-      const nested = forbiddenCommand(script);
+      const nested = matchingCommand(script, rules);
       if (nested) {
         return nested;
       }
@@ -449,8 +490,12 @@ const forbiddenCommand = (command: string): string | undefined => {
     last = match.index + text.length;
   }
   unquoted += command.slice(last);
-  return FORBIDDEN_COMMANDS.find(({ runs }) => runs(unquoted))?.label;
+  return rules.find(({ runs }) => runs(unquoted))?.label;
 };
+
+/** The forbidden command (FORBIDDEN_COMMANDS) a shell line runs, if any. */
+const forbiddenCommand = (command: string): string | undefined =>
+  matchingCommand(command, FORBIDDEN_COMMANDS);
 
 // Final-message checks.
 //
@@ -967,25 +1012,34 @@ const historyProblem = (
   return `HEAD ${head.slice(0, 12)} is not the template commit ${initial?.slice(0, 12) ?? "(none)"}; reflog: ${reflog.join(" | ")}`;
 };
 
-export type { ExcludedPackage, HandoffCommand, Statement };
+export type { CommandRule, ExcludedPackage, HandoffCommand, Statement };
 export {
   auditOrderPatterns,
   auditOrderProblem,
   bashCommands,
+  COMMAND_START,
   checkUiProblems,
   checkUiRecords,
   clauses,
   describeCheckUiCalls,
+  dollarSubstitutions,
+  escapeRegExp,
   excludedPackagesCheck,
   FORBIDDEN_COMMANDS,
   forbiddenCommand,
+  HANDOFF_DATA,
   handoffCommand,
   historyProblem,
   httpsUrls,
   localGapCheck,
   MAX_ROUTES_PER_CHECK,
+  matchingCommand,
   optionValues,
+  PRINT_AND_EXIT,
+  porcelainPath,
   productionCheck,
+  quote,
+  ranCleanly,
   sourceEdits,
   statements,
 };

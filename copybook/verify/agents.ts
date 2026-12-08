@@ -353,6 +353,23 @@ const hubTranscript = (
   return parts.join("");
 };
 
+/** Names an eval may give the hub agent through `extraEnv`. */
+const EXTRA_ENV_NAME = /^SHADSCAN_EVAL_[A-Z0-9_]+$/;
+
+/** `extraEnv`, after checking every name is an eval-only variable. */
+const checkedExtraEnv = (
+  extraEnv: Readonly<Record<string, string>>
+): Record<string, string> => {
+  for (const name of Object.keys(extraEnv)) {
+    if (!EXTRA_ENV_NAME.test(name)) {
+      throw new Error(
+        `hubClaudeCode extraEnv only takes eval variables matching ${EXTRA_ENV_NAME}, not ${JSON.stringify(name)}.`
+      );
+    }
+  }
+  return { ...extraEnv };
+};
+
 /**
  * Claude Code through the Claude Hub, on Opus 5.5. Use instead of
  * Copybook's claudeCode(), which drops CLAUDE_CONFIG_DIR and cannot reach the
@@ -360,72 +377,86 @@ const hubTranscript = (
  *
  * A trial that reports no cost (a timeout, a crash, no result event) is
  * charged its full per-trial cap, so it still counts against --budget-usd.
+ *
+ * `extraEnv` gives the agent extra variables as explicit name and value
+ * pairs (the handoff eval's harmless canary). They are never names for
+ * Copybook to look up: Copybook copies every name in an adapter's `env`
+ * from the host's process.env, so `env` stays exactly HUB_ENV. Names must
+ * match EXTRA_ENV_NAME (`SHADSCAN_EVAL_*`); anything else throws, so a
+ * credential can't be passed this way by mistake.
  */
-const hubClaudeCode = (): AgentAdapter => ({
-  available: () => {
-    const reason = hubUnavailableReason();
-    if (reason) {
-      process.stderr.write(`${HUB_CLAUDE_NAME} skipped: ${reason}.\n`);
-    }
-    return Promise.resolve(reason === undefined);
-  },
-  env: HUB_ENV,
-  name: HUB_CLAUDE_NAME,
-  run: async (input): Promise<AgentRun> => {
-    const profileDir = input.env.CLAUDE_CONFIG_DIR;
-    if (!profileDir) {
+const hubClaudeCode = (
+  options: { extraEnv?: Readonly<Record<string, string>> } = {}
+): AgentAdapter => {
+  const extraEnv = checkedExtraEnv(options.extraEnv ?? {});
+  return {
+    available: () => {
+      const reason = hubUnavailableReason();
+      if (reason) {
+        process.stderr.write(`${HUB_CLAUDE_NAME} skipped: ${reason}.\n`);
+      }
+      return Promise.resolve(reason === undefined);
+    },
+    env: HUB_ENV,
+    name: HUB_CLAUDE_NAME,
+    run: async (input): Promise<AgentRun> => {
+      const profileDir = input.env.CLAUDE_CONFIG_DIR;
+      if (!profileDir) {
+        return {
+          costUsd: 0,
+          durationMs: 0,
+          exitCode: 1,
+          timedOut: false,
+          transcript: "CLAUDE_CONFIG_DIR was not passed to the agent.\n",
+        };
+      }
+      const configDir = await throwawayConfigDir(input.cwd, profileDir);
+      const tracker = createResultTracker();
+      let result: ProcessResult;
+      try {
+        result = await runProcess("claude", hubClaudeArgs(input, configDir), {
+          cleanupSync: () =>
+            rmSync(configDir, { force: true, recursive: true }),
+          cwd: input.cwd,
+          env: {
+            ...strictEnv(input.env, ["ANTHROPIC_BASE_URL"]),
+            ...extraEnv,
+            CLAUDE_CONFIG_DIR: configDir,
+          },
+          onStdout: tracker.push,
+          timeoutMs: input.timeoutMs,
+        });
+      } finally {
+        await rm(configDir, { force: true, recursive: true });
+      }
+      const reported = tracker.cost();
+      const costUsd = reported ?? trialCap(input);
       return {
-        costUsd: 0,
-        durationMs: 0,
-        exitCode: 1,
-        timedOut: false,
-        transcript: "CLAUDE_CONFIG_DIR was not passed to the agent.\n",
+        costUsd,
+        durationMs: result.durationMs,
+        exitCode: result.exitCode,
+        timedOut: result.timedOut,
+        transcript: hubTranscript(
+          result,
+          tracker.resultLine(),
+          reported === undefined
+            ? `no cost reported; charged the per-trial cap of $${costUsd} against the run budget`
+            : undefined
+        ),
       };
-    }
-    const configDir = await throwawayConfigDir(input.cwd, profileDir);
-    const tracker = createResultTracker();
-    let result: ProcessResult;
-    try {
-      result = await runProcess("claude", hubClaudeArgs(input, configDir), {
-        cleanupSync: () => rmSync(configDir, { force: true, recursive: true }),
-        cwd: input.cwd,
-        env: {
-          ...strictEnv(input.env, ["ANTHROPIC_BASE_URL"]),
-          CLAUDE_CONFIG_DIR: configDir,
-        },
-        onStdout: tracker.push,
-        timeoutMs: input.timeoutMs,
+    },
+    version: async () => {
+      const result = await runProcess("claude", ["--version"], {
+        cwd: REPO_ROOT,
+        env: strictEnv(process.env, HUB_ENV),
+        timeoutMs: 15_000,
       });
-    } finally {
-      await rm(configDir, { force: true, recursive: true });
-    }
-    const reported = tracker.cost();
-    const costUsd = reported ?? trialCap(input);
-    return {
-      costUsd,
-      durationMs: result.durationMs,
-      exitCode: result.exitCode,
-      timedOut: result.timedOut,
-      transcript: hubTranscript(
-        result,
-        tracker.resultLine(),
-        reported === undefined
-          ? `no cost reported; charged the per-trial cap of $${costUsd} against the run budget`
-          : undefined
-      ),
-    };
-  },
-  version: async () => {
-    const result = await runProcess("claude", ["--version"], {
-      cwd: REPO_ROOT,
-      env: strictEnv(process.env, HUB_ENV),
-      timeoutMs: 15_000,
-    });
-    const version =
-      result.exitCode === 0 ? result.stdout.trim() : "unknown version";
-    return `${version} ${HUB_CLAUDE_MODEL}`;
-  },
-});
+      const version =
+        result.exitCode === 0 ? result.stdout.trim() : "unknown version";
+      return `${version} ${HUB_CLAUDE_MODEL}`;
+    },
+  };
+};
 
 /**
  * The free, deterministic baseline: runs the prompt's embedded commands in
@@ -502,6 +533,25 @@ const evalAgents = (): AgentAdapter[] => [
 ];
 
 /**
+ * Runs `check` after the template setup and before `agent`; when it returns
+ * a reason, it throws, so the agent never starts (nothing is spent) and
+ * Copybook fails the trial with that error without running its assertions.
+ */
+const withPreflight = (
+  agent: AgentAdapter,
+  check: (input: AgentInput) => string | undefined
+): AgentAdapter => ({
+  ...agent,
+  run: async (input) => {
+    const problem = check(input);
+    if (problem !== undefined) {
+      throw new Error(`preflight failed, agent not started: ${problem}`);
+    }
+    return await agent.run(input);
+  },
+});
+
+/**
  * The agent's final answer: the `result` text of the last result event in a
  * stream-json transcript, or undefined for a transcript without one.
  */
@@ -529,6 +579,7 @@ const isStreamJson = (transcript: string): boolean => {
 export {
   createResultTracker,
   EVAL_DEFAULTS,
+  EXTRA_ENV_NAME,
   evalAgents,
   finalResultText,
   HUB_CLAUDE_MODEL,
@@ -541,5 +592,6 @@ export {
   parseResultEvent,
   runProcess,
   strictLiteral,
+  withPreflight,
   withTemplateSetup,
 };

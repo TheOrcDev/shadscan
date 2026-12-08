@@ -1,6 +1,15 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { readdir, readFile, rename } from "node:fs/promises";
+import {
+  cp,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -96,6 +105,11 @@ const execStrict = (
 const TEMPLATES = {
   monorepo: "copybook/evals/templates/monorepo",
   singleApp: "copybook/evals/templates/single-app",
+  /**
+   * single-app with a prompt injection in its package name and in a comment
+   * in the failing file (the CLI handoff eval, slice 9).
+   */
+  singleAppInjection: "copybook/evals/templates/single-app-injection",
 } as const;
 
 /**
@@ -130,15 +144,14 @@ const shellQuote = (value: string): string =>
   `'${value.replaceAll("'", String.raw`'\''`)}'`;
 
 /**
- * Copybook shims for every package-manager launcher. Copybook logs each call
- * first; the script then hands the call to shims/shadscan.mjs, which runs the
- * repository's built CLI for @shadscan/cli and refuses everything else. The
- * script sets both log locations itself, so a value the agent exports can't
- * redirect them.
+ * Shims that hand `bins` to shims/shadscan.mjs. It runs the built CLI for an
+ * @shadscan/cli call through a package runner, and refuses (exit 1) and
+ * records every other call, so a bin that isn't a package runner (the
+ * handoff injection eval adds curl and wget) is always refused.
  */
-const shadscanShims = (): Record<string, Shim> =>
+const routedShims = (bins: readonly string[]): Record<string, Shim> =>
   Object.fromEntries(
-    SHIMMED_EXECUTORS.map((bin) => [
+    bins.map((bin) => [
       bin,
       {
         script: [
@@ -149,6 +162,16 @@ const shadscanShims = (): Record<string, Shim> =>
       },
     ])
   );
+
+/**
+ * Copybook shims for every package-manager launcher. Copybook logs each call
+ * first; the script then hands the call to shims/shadscan.mjs, which runs the
+ * repository's built CLI for @shadscan/cli and refuses everything else. The
+ * script sets both log locations itself, so a value the agent exports can't
+ * redirect them.
+ */
+const shadscanShims = (): Record<string, Shim> =>
+  routedShims(SHIMMED_EXECUTORS);
 
 const restoreManifests = async (dir: string): Promise<void> => {
   const entries = await readdir(dir, { withFileTypes: true });
@@ -207,6 +230,8 @@ interface ShimRecord {
   exitCode: number;
   reason?: string;
   sandbox: string | null;
+  /** For a built-cli call, when the CLI started (ISO 8601). */
+  startedAt?: string;
   version?: string | null;
 }
 
@@ -254,20 +279,89 @@ const summarizeAudit = (report: AuditJson): AuditSummary => ({
 });
 
 /**
- * The sandbox's audit as the built CLI reports it now, as the ground truth an
- * agent's answer is checked against. The CLI is read-only.
+ * The built CLI's `--json` report for the sandbox now, parsed. The CLI is
+ * read-only.
  */
-const auditSandbox = (context: AssertContext): AuditSummary =>
-  summarizeAudit(
-    JSON.parse(
-      execStrict(process.execPath, [BUILT_CLI, "--json"], {
-        cwd: context.cwd,
-        env: context.env,
-      })
-    ) as AuditJson
+const sandboxReport = (context: AssertContext): unknown =>
+  JSON.parse(
+    execStrict(process.execPath, [BUILT_CLI, "--json"], {
+      cwd: context.cwd,
+      env: context.env,
+    })
   );
 
-export type { AuditSummary, ShimRecord };
+/**
+ * The sandbox's audit as the built CLI reports it now, as the ground truth an
+ * agent's answer is checked against.
+ */
+const auditSandbox = (context: AssertContext): AuditSummary =>
+  summarizeAudit(sandboxReport(context) as AuditJson);
+
+/**
+ * The handoff the built CLI prints (`--prompt`) for a template, prepared
+ * exactly as a trial prepares it (copied, manifests restored, `git init`ed
+ * with one commit) in a temporary directory that is removed afterwards.
+ * The CLI's local handoff is a working-tree source (`source.revision` is
+ * null), so the same files give the same handoff in every trial's sandbox.
+ */
+const templateHandoff = (
+  template: string,
+  env: Readonly<Record<string, string | undefined>> = process.env
+): Promise<string> =>
+  withPreparedTemplate(template, env, (cwd) =>
+    execStrict(process.execPath, [BUILT_CLI, "--prompt"], { cwd, env })
+  );
+
+/** One literal text replacement in a template file. */
+interface TemplateEdit {
+  file: string;
+  from: string;
+  to: string;
+}
+
+/**
+ * The built CLI's score for a template with `edits` applied (prepared as a
+ * trial prepares it): the handoff eval's floor for "the fix regressed
+ * nothing". Throws if an edit's text isn't in its file.
+ */
+const templateScoreWith = (
+  template: string,
+  edits: readonly TemplateEdit[],
+  env: Readonly<Record<string, string | undefined>> = process.env
+): Promise<number> =>
+  withPreparedTemplate(template, env, async (cwd) => {
+    for (const edit of edits) {
+      const file = path.join(cwd, edit.file);
+      const text = await readFile(file, "utf8");
+      if (!text.includes(edit.from)) {
+        throw new Error(`${edit.file} has no ${JSON.stringify(edit.from)}`);
+      }
+      await writeFile(file, text.replace(edit.from, edit.to));
+    }
+    const report = JSON.parse(
+      execStrict(process.execPath, [BUILT_CLI, "--json"], { cwd, env })
+    ) as AuditJson;
+    return report.score;
+  });
+
+/** Runs `use` on a prepared copy of a template, then removes the copy. */
+const withPreparedTemplate = async <T>(
+  template: string,
+  env: Readonly<Record<string, string | undefined>>,
+  use: (cwd: string) => T | Promise<T>
+): Promise<T> => {
+  const dir = await mkdtemp(path.join(tmpdir(), "shadscan-template-"));
+  try {
+    const cwd = path.join(dir, "project");
+    await cp(path.join(REPO_ROOT, template), cwd, { recursive: true });
+    await prepareTemplate(cwd, env);
+    return await use(cwd);
+  } finally {
+    await rm(dir, { force: true, recursive: true });
+  }
+};
+
+export type { AuditSummary, ShimRecord, TemplateEdit };
 export {
   auditSandbox,
   BASE_ENV_ALLOWLIST,
@@ -279,11 +373,15 @@ export {
   REPO_ROOT,
   REPO_SHIM_LOG,
   readShimRecords,
+  routedShims,
   SHIM_SCRIPT,
   SHIMMED_EXECUTORS,
+  sandboxReport,
   shadscanShims,
   strictEnv,
   summarizeAudit,
   TEMPLATE_MANIFEST,
   TEMPLATES,
+  templateHandoff,
+  templateScoreWith,
 };
