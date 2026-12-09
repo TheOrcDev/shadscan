@@ -491,7 +491,7 @@
       ],
       "category": "forms",
       "confidence": "medium",
-      "description": "Checks custom form-validation state for rendered field errors.",
+      "description": "Checks custom form-validation state for rendered field errors. Generic errors.* data counts only inside a function that contains JSX.",
       "id": "field-errors-rendered",
       "maxScore": 3,
       "severity": "error",
@@ -793,5 +793,5 @@
       "title": "dialogs have accessible names"
     }
   ],
-  "rulesetVersion": "2026.12.48"
+  "rulesetVersion": "2026.12.49"
 }
