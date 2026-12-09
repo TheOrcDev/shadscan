@@ -59,7 +59,7 @@ stable releases published under `latest`.
   Nested App Router layouts count as mount roots, because Next renders every
   layout in the ancestor chain. A relative `.js` specifier resolves to the
   TypeScript source, and a multiline `import type` is not followed. Ruleset
-  `2026.12.48`.
+  `2026.12.49` (from `2026.12.48`).
 
 ## 0.18.0 - 2026-12-01
 
