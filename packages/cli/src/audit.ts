@@ -9,6 +9,7 @@ import {
   discoverProject,
   type FrameworkAdapter,
   type ProjectDiscovery,
+  type UiSdkDiscovery,
 } from "./discovery";
 
 const AUDIT_CATEGORIES = [
@@ -20,7 +21,7 @@ const AUDIT_CATEGORIES = [
   "production-polish",
 ] as const;
 
-const AUDIT_REPORT_SCHEMA_VERSION = 9 as const;
+const AUDIT_REPORT_SCHEMA_VERSION = 10 as const;
 const ENGINE_VERSION = packageJson.version;
 const CUSTOM_RULESET_VERSION = "custom";
 const WINDOWS_ABSOLUTE_PATH_PATTERN = /^[a-zA-Z]:[\\/]/;
@@ -231,6 +232,11 @@ interface AuditReport {
     "confidence" | "configPath" | "style"
   >;
   source: ScanSource;
+  /**
+   * Present only when the project declares `@ui-sdk/react` or
+   * `@ui-sdk/core`, so reports for every other project are unchanged.
+   */
+  uiSdk?: UiSdkDiscovery | null;
   versions: ProjectDiscovery["versions"];
   warnings: string[];
   /** Populated only by a workspace scan; null for a single-package scan. */
@@ -418,6 +424,14 @@ const AuditReportSchema = z.object({
     kind: ScanSourceKindSchema,
     revision: z.string().min(1).nullable(),
   }),
+  uiSdk: z
+    .object({
+      coreVersion: z.string().nullable(),
+      reactVersion: z.string().nullable(),
+      supported: z.boolean(),
+    })
+    .nullable()
+    .optional(),
   versions: z.object({
     astro: z.string().nullable(),
     inertia: z.string().nullable(),
@@ -1365,6 +1379,7 @@ const createAuditReport = ({
       style: project.shadcn.style,
     },
     source,
+    ...(project.uiSdk ? { uiSdk: project.uiSdk } : {}),
     versions: project.versions,
     warnings: project.warnings,
     workspace: workspace ?? null,

@@ -70,6 +70,18 @@ interface ProjectVersions {
   vite: string | null;
 }
 
+/**
+ * UI SDK (`@ui-sdk/react` and `@ui-sdk/core`) as the project declares it, or
+ * as the workspace root does when a monorepo hoists it there. Versions are
+ * the declared ranges: discovery never reads `node_modules`.
+ */
+interface UiSdkDiscovery {
+  coreVersion: string | null;
+  reactVersion: string | null;
+  /** Whether the rules know this `@ui-sdk/react` version (`isSupportedUiSdkVersion`). */
+  supported: boolean;
+}
+
 interface ProjectDiscovery {
   dependencies: Record<string, string>;
   framework: FrameworkDiscovery;
@@ -82,6 +94,8 @@ interface ProjectDiscovery {
   selectedProjectPath: string;
   shadcn: ShadcnDiscovery;
   sourceCoverage: SourceCoverage;
+  /** Null or absent when neither UI SDK package is declared. */
+  uiSdk?: UiSdkDiscovery | null;
   versions: ProjectVersions;
   warnings: string[];
 }
@@ -244,6 +258,65 @@ const getDependencies = (packageJson: JsonObject): Record<string, string> => {
   }
 
   return dependencies;
+};
+
+const UI_SDK_REACT_PACKAGE = "@ui-sdk/react";
+const UI_SDK_CORE_PACKAGE = "@ui-sdk/core";
+
+/**
+ * Whether the rules know the declared `@ui-sdk/react` range (plan decision
+ * D5). Until the generated UI SDK manifest supplies a supported range, any
+ * declared `@ui-sdk/react` counts as supported; a project that declares only
+ * `@ui-sdk/core` has no React bindings for the rules to check.
+ */
+const isSupportedUiSdkVersion = (reactVersion: string | null): boolean =>
+  reactVersion !== null;
+
+/**
+ * A monorepo may hoist shared dependencies into the workspace root manifest,
+ * so a package that declares React but not UI SDK falls back to the root's
+ * declaration. An unreadable root manifest contributes nothing: it is not the
+ * project being scanned.
+ */
+const readWorkspaceRootDependencies = async (
+  workspaceRootDir: string,
+  rootDir: string
+): Promise<Record<string, string>> => {
+  if (path.resolve(workspaceRootDir) === path.resolve(rootDir)) {
+    return {};
+  }
+
+  try {
+    return getDependencies(
+      await readJson(path.join(workspaceRootDir, "package.json"))
+    );
+  } catch {
+    return {};
+  }
+};
+
+const detectUiSdk = (
+  dependencies: Record<string, string>,
+  workspaceRootDependencies: Record<string, string>
+): UiSdkDiscovery | null => {
+  const reactVersion =
+    dependencies[UI_SDK_REACT_PACKAGE] ??
+    workspaceRootDependencies[UI_SDK_REACT_PACKAGE] ??
+    null;
+  const coreVersion =
+    dependencies[UI_SDK_CORE_PACKAGE] ??
+    workspaceRootDependencies[UI_SDK_CORE_PACKAGE] ??
+    null;
+
+  if (reactVersion === null && coreVersion === null) {
+    return null;
+  }
+
+  return {
+    coreVersion,
+    reactVersion,
+    supported: isSupportedUiSdkVersion(reactVersion),
+  };
 };
 
 const PACKAGE_MANAGER_FIELD_PATTERN = /^(bun|npm|pnpm|yarn)@/;
@@ -821,6 +894,17 @@ const discoverProject = async (
 
   await assertReactDependency(dependencies, rootDir);
 
+  const packageManagerDiscovery = await detectPackageManager(
+    rootDir,
+    options.filesystemRoot
+  );
+  const uiSdk = detectUiSdk(
+    dependencies,
+    await readWorkspaceRootDependencies(
+      packageManagerDiscovery.rootDir,
+      rootDir
+    )
+  );
   const warnings: string[] = [];
   const componentsJsonPath = path.join(rootDir, "components.json");
   let shadcnConfig: JsonObject | undefined;
@@ -835,7 +919,9 @@ const discoverProject = async (
       shadcnConfig = value;
       shadcnConfidence = "high";
     }
-  } else {
+  } else if (!uiSdk) {
+    // A UI SDK app without components.json is not a shadcn app missing its
+    // config, so it gets no shadcn warning.
     warnings.push(
       "components.json was not found; shadcn detection confidence is low."
     );
@@ -872,10 +958,6 @@ const discoverProject = async (
   const srcDir = path.join(rootDir, "src");
   const packageName =
     typeof packageJson.name === "string" ? packageJson.name : null;
-  const packageManagerDiscovery = await detectPackageManager(
-    rootDir,
-    options.filesystemRoot
-  );
   const selectedProjectPath =
     path
       .relative(packageManagerDiscovery.rootDir, rootDir)
@@ -913,6 +995,7 @@ const discoverProject = async (
         typeof shadcnConfig?.style === "string" ? shadcnConfig.style : null,
     },
     sourceCoverage: "complete",
+    uiSdk,
     versions: {
       astro: dependencies.astro ?? null,
       inertia: dependencies["@inertiajs/react"] ?? null,
@@ -934,5 +1017,6 @@ export type {
   ProjectDiscovery,
   ProjectDiscoveryErrorCode,
   SourceCoverage,
+  UiSdkDiscovery,
 };
 export { discoverProject, fileExists, ProjectDiscoveryError, readJson };

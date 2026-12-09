@@ -636,10 +636,14 @@ const OPENAPI_DOCUMENT = {
             properties: {
               adapter: {
                 enum: [
+                  "astro-react",
                   "generic-react",
+                  "laravel-inertia-react",
                   "next-app-router",
                   "next-hybrid-router",
                   "next-pages-router",
+                  "react-router-framework",
+                  "tanstack-start",
                   "vite-react",
                 ],
                 type: "string",
@@ -696,6 +700,18 @@ const OPENAPI_DOCUMENT = {
             },
           },
           source: { $ref: "#/components/schemas/ScanSource" },
+          uiSdk: {
+            description:
+              "Present only when the project declares @ui-sdk/react or @ui-sdk/core. Versions are the declared ranges.",
+            type: "object",
+            additionalProperties: false,
+            required: ["coreVersion", "reactVersion", "supported"],
+            properties: {
+              coreVersion: { type: ["string", "null"] },
+              reactVersion: { type: ["string", "null"] },
+              supported: { type: "boolean" },
+            },
+          },
           versions: {
             type: "object",
             additionalProperties: false,

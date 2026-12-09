@@ -29,7 +29,7 @@ import type {
   AuditRule,
   AuditRuleResult,
 } from "../audit";
-import type { ProjectDiscovery } from "../discovery";
+import { type ProjectDiscovery, fileExists as pathExists } from "../discovery";
 import {
   type ConfinedTypeScriptHost,
   createConfinedTypeScriptHost,
@@ -43,6 +43,7 @@ import {
   META_EXPORT_PATTERN,
   ROUTE_ERROR_RESPONSE_PATTERN,
 } from "./react-router-modules";
+import { notApplicable } from "./rule-result";
 import {
   fileExists,
   findFiles,
@@ -426,12 +427,22 @@ const shadcnConfigPresentRule: AuditRule = {
   description: "Checks whether the app has a parseable shadcn components.json.",
   id: "shadcn-config-present",
   maxScore: 4,
-  run: ({ project }) => {
+  run: async ({ project }) => {
     if (project.shadcn.configPath) {
       return pass(
         "components.json exists and parsed.",
         project.shadcn.configPath
       );
+    }
+
+    // A components.json that exists but does not parse still means the
+    // project meant to configure shadcn, so only its absence exempts UI SDK.
+    const isUiSdkWithoutShadcnConfig =
+      Boolean(project.uiSdk) &&
+      !(await pathExists(path.join(project.rootDir, "components.json")));
+
+    if (isUiSdkWithoutShadcnConfig) {
+      return notApplicable("This project uses UI SDK, not shadcn.");
     }
 
     return fail(

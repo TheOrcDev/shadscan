@@ -6,6 +6,32 @@ stable releases published under `latest`.
 
 ## Unreleased
 
+### Added
+
+- Discovery detects [UI SDK](https://ui-sdk.dev) (`@ui-sdk/react` and
+  `@ui-sdk/core`) from the package's dependencies, falling back to the
+  workspace root's `package.json` when a monorepo hoists them there. The
+  report gains an optional `uiSdk` object (`coreVersion` and `reactVersion`
+  are the declared ranges; `supported` says whether the rules know the
+  `@ui-sdk/react` version). It is present only for UI SDK projects, and a
+  workspace report carries it when any scanned package uses UI SDK.
+
+### Changed
+
+- The JSON report schema version is now 10 for the optional `uiSdk` field
+  above. Reports for projects without UI SDK are otherwise unchanged, and the
+  GitHub Action (which reads `score` and `grade`) is unaffected. The hosted
+  API's OpenAPI document gains `uiSdk` and now lists every framework adapter
+  in `framework.adapter`.
+- A UI SDK app without `components.json` is no longer told to add shadcn
+  config: discovery drops the "components.json was not found" warning and
+  `shadcn-config-present` is not applicable for it. A project that has
+  `components.json` (parseable or not) is checked as before, with or without
+  UI SDK.
+- Advance the bundled ruleset to `2026.12.48` (from `2026.11.47`) for the
+  `shadcn-config-present` change above. Reports carry the new ruleset
+  version; scores change only for UI SDK apps without `components.json`.
+
 ## 0.18.0 - 2026-12-01
 
 ### Added

@@ -103,6 +103,19 @@ const aggregateCoverage = (
 });
 
 /**
+ * The representative is the first application, but UI SDK may live in any
+ * package, so the pooled report carries the representative's UI SDK when it
+ * has one and otherwise the first scanned package's, in workspace order.
+ */
+const getWorkspaceUiSdk = (
+  representative: ProjectDiscovery,
+  scanned: ScannedProject[]
+): ProjectDiscovery["uiSdk"] =>
+  representative.uiSdk ??
+  scanned.find((entry) => entry.report.uiSdk)?.report.uiSdk ??
+  null;
+
+/**
  * The pooled report needs a project for the fields describing the run as a
  * whole. It carries the workspace root so evidence paths — already
  * workspace-relative by this point — survive normalization unchanged.
@@ -122,6 +135,7 @@ const createWorkspaceRootProject = (
   packageName: null,
   rootDir,
   selectedProjectPath: ".",
+  uiSdk: getWorkspaceUiSdk(representative, scanned),
 });
 
 /**
