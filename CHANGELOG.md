@@ -52,7 +52,7 @@ stable releases published under `latest`.
   That evidence counts only inside a function that renders JSX. A module-level
   collection cannot borrow JSX from another function. `useActionState`,
   `formState.errors`, and `fieldState.error` still count without JSX.
-  Form-hook flow is unchanged. Ruleset `2026.12.48`.
+  Form-hook flow is unchanged. Ruleset `2026.12.49` (from `2026.12.48`).
 
 ## 0.18.0 - 2026-12-01
 
