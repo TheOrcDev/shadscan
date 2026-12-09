@@ -1,0 +1,3706 @@
+{
+  "components": {
+    "@ui-sdk/react/accordion": {
+      "agentKey": {
+        "actions": [
+          "setValue",
+          "open",
+          "close",
+          "toggle",
+          "openAll",
+          "closeAll"
+        ],
+        "closed": true,
+        "reveals": true,
+        "secret": false,
+        "shown": false,
+        "source": "{ actions: [\"setValue\", \"open\", \"close\", \"toggle\", \"openAll\", \"closeAll\"], closed: true, reveals: true }"
+      },
+      "dataAttributes": {
+        "Accordion": [
+          "data-disabled"
+        ],
+        "AccordionHeader": [
+          "data-closed",
+          "data-disabled",
+          "data-open"
+        ],
+        "AccordionItem": [
+          "data-closed",
+          "data-disabled",
+          "data-open"
+        ],
+        "AccordionPanel": [
+          "data-closed",
+          "data-disabled",
+          "data-ending-style",
+          "data-open",
+          "data-starting-style"
+        ],
+        "AccordionTrigger": [
+          "data-closed",
+          "data-disabled",
+          "data-open"
+        ]
+      },
+      "dataSlots": {
+        "Accordion": "accordion",
+        "AccordionHeader": "accordion-header",
+        "AccordionItem": "accordion-item",
+        "AccordionPanel": "accordion-panel",
+        "AccordionTrigger": "accordion-trigger"
+      },
+      "parents": {
+        "Accordion": [],
+        "AccordionHeader": [
+          "AccordionItem"
+        ],
+        "AccordionItem": [
+          "Accordion"
+        ],
+        "AccordionPanel": [
+          "AccordionItem"
+        ],
+        "AccordionTrigger": [
+          "AccordionHeader"
+        ]
+      },
+      "parts": [
+        "Accordion",
+        "AccordionHeader",
+        "AccordionItem",
+        "AccordionPanel",
+        "AccordionTrigger"
+      ],
+      "roots": [
+        "Accordion"
+      ],
+      "title": "Accordion"
+    },
+    "@ui-sdk/react/alert-dialog": {
+      "dataAttributes": {
+        "AlertDialogBackdrop": [
+          "data-closed",
+          "data-ending-style",
+          "data-open",
+          "data-starting-style"
+        ],
+        "AlertDialogClose": [
+          "data-disabled",
+          "data-pending"
+        ],
+        "AlertDialogContent": [
+          "data-closed",
+          "data-ending-style",
+          "data-keyboard",
+          "data-open",
+          "data-starting-style"
+        ],
+        "AlertDialogTrigger": [
+          "data-closed",
+          "data-disabled",
+          "data-open"
+        ]
+      },
+      "dataSlots": {
+        "AlertDialogBackdrop": "alert-dialog-backdrop",
+        "AlertDialogClose": "alert-dialog-close",
+        "AlertDialogContent": "alert-dialog-content",
+        "AlertDialogTrigger": "alert-dialog-trigger"
+      },
+      "parents": {
+        "AlertDialog": [],
+        "AlertDialogBackdrop": [
+          "AlertDialog"
+        ],
+        "AlertDialogClose": [
+          "AlertDialogContent"
+        ],
+        "AlertDialogContent": [
+          "AlertDialog"
+        ],
+        "AlertDialogDescription": [
+          "AlertDialogContent"
+        ],
+        "AlertDialogTitle": [
+          "AlertDialogContent"
+        ],
+        "AlertDialogTrigger": [
+          "AlertDialog"
+        ]
+      },
+      "parts": [
+        "AlertDialog",
+        "AlertDialogBackdrop",
+        "AlertDialogClose",
+        "AlertDialogContent",
+        "AlertDialogDescription",
+        "AlertDialogShortcut",
+        "AlertDialogTitle",
+        "AlertDialogTrigger"
+      ],
+      "roots": [
+        "AlertDialog"
+      ],
+      "title": "Alert Dialog"
+    },
+    "@ui-sdk/react/autocomplete": {
+      "dataAttributes": {
+        "AutocompleteArrow": [
+          "data-align",
+          "data-arrow-clamped",
+          "data-closed",
+          "data-open",
+          "data-side"
+        ],
+        "AutocompleteClear": [
+          "data-disabled"
+        ],
+        "AutocompleteContent": [
+          "data-align",
+          "data-closed",
+          "data-ending-style",
+          "data-has-icons",
+          "data-modality",
+          "data-open",
+          "data-presentation",
+          "data-side",
+          "data-starting-style"
+        ],
+        "AutocompleteEmpty": [
+          "data-empty",
+          "data-loading"
+        ],
+        "AutocompleteInput": [
+          "data-closed",
+          "data-disabled",
+          "data-open",
+          "data-readonly",
+          "data-required"
+        ],
+        "AutocompleteItem": [
+          "data-disabled",
+          "data-has-icon",
+          "data-highlighted"
+        ],
+        "AutocompleteItemIcon": [
+          "data-mirror"
+        ],
+        "AutocompleteItemText": [
+          "data-matched"
+        ],
+        "AutocompleteLabel": [
+          "data-disabled",
+          "data-readonly",
+          "data-required"
+        ],
+        "AutocompleteStatus": [
+          "data-loading"
+        ],
+        "AutocompleteTrigger": [
+          "data-closed",
+          "data-disabled",
+          "data-open",
+          "data-readonly",
+          "data-required"
+        ]
+      },
+      "dataSlots": {
+        "AutocompleteArrow": "autocomplete-arrow",
+        "AutocompleteClear": "autocomplete-clear",
+        "AutocompleteContent": "autocomplete-content",
+        "AutocompleteEmpty": "autocomplete-empty",
+        "AutocompleteInput": "autocomplete-input",
+        "AutocompleteItem": "autocomplete-item",
+        "AutocompleteItemIcon": "autocomplete-item-icon",
+        "AutocompleteItemText": "autocomplete-item-text",
+        "AutocompleteLabel": "autocomplete-label",
+        "AutocompleteStatus": "autocomplete-status",
+        "AutocompleteTrigger": "autocomplete-trigger"
+      },
+      "parents": {
+        "Autocomplete": [],
+        "AutocompleteContent": [
+          "Autocomplete"
+        ],
+        "AutocompleteEmpty": [
+          "AutocompleteContent"
+        ],
+        "AutocompleteInput": [
+          "Autocomplete"
+        ],
+        "AutocompleteItem": [
+          "AutocompleteList"
+        ],
+        "AutocompleteLabel": [
+          "Autocomplete"
+        ],
+        "AutocompleteList": [
+          "AutocompleteContent"
+        ]
+      },
+      "parts": [
+        "Autocomplete",
+        "AutocompleteArrow",
+        "AutocompleteClear",
+        "AutocompleteContent",
+        "AutocompleteEmpty",
+        "AutocompleteGroup",
+        "AutocompleteGroupLabel",
+        "AutocompleteInput",
+        "AutocompleteItem",
+        "AutocompleteItemIcon",
+        "AutocompleteItemText",
+        "AutocompleteItems",
+        "AutocompleteLabel",
+        "AutocompleteList",
+        "AutocompleteSeparator",
+        "AutocompleteStatus",
+        "AutocompleteTrigger"
+      ],
+      "roots": [
+        "Autocomplete"
+      ],
+      "title": "Autocomplete"
+    },
+    "@ui-sdk/react/avatar": {
+      "dataAttributes": {
+        "Avatar": [
+          "data-loading-status"
+        ],
+        "AvatarFallback": [
+          "data-loading-status"
+        ],
+        "AvatarImage": [
+          "data-loading-status"
+        ]
+      },
+      "dataSlots": {
+        "Avatar": "avatar",
+        "AvatarFallback": "avatar-fallback",
+        "AvatarImage": "avatar-image"
+      },
+      "parents": {
+        "Avatar": [],
+        "AvatarFallback": [
+          "Avatar"
+        ],
+        "AvatarImage": [
+          "Avatar"
+        ]
+      },
+      "parts": [
+        "Avatar",
+        "AvatarFallback",
+        "AvatarImage"
+      ],
+      "roots": [
+        "Avatar"
+      ],
+      "title": "Avatar"
+    },
+    "@ui-sdk/react/button": {
+      "dataAttributes": {
+        "Button": [
+          "data-disabled",
+          "data-pending"
+        ]
+      },
+      "dataSlots": {
+        "Button": "button"
+      },
+      "parents": {},
+      "parts": [
+        "Button"
+      ],
+      "roots": [],
+      "title": "Button"
+    },
+    "@ui-sdk/react/calendar": {
+      "dataAttributes": {
+        "Calendar": [
+          "data-disabled",
+          "data-mode",
+          "data-readonly"
+        ],
+        "CalendarDay": [
+          "data-disabled",
+          "data-outside",
+          "data-preview",
+          "data-range-end",
+          "data-range-middle",
+          "data-range-start",
+          "data-selected",
+          "data-today",
+          "data-unavailable",
+          "data-value"
+        ],
+        "CalendarGrid": [
+          "data-disabled"
+        ],
+        "CalendarMonthSelect": [
+          "data-disabled"
+        ],
+        "CalendarNext": [
+          "data-disabled"
+        ],
+        "CalendarPrevious": [
+          "data-disabled"
+        ],
+        "CalendarYearSelect": [
+          "data-disabled"
+        ]
+      },
+      "dataSlots": {
+        "Calendar": "calendar",
+        "CalendarDay": "calendar-day",
+        "CalendarGrid": "calendar-grid",
+        "CalendarMonthSelect": "calendar-month-select",
+        "CalendarNext": "calendar-next",
+        "CalendarPrevious": "calendar-previous",
+        "CalendarYearSelect": "calendar-year-select"
+      },
+      "parents": {
+        "Calendar": [],
+        "CalendarDay": [
+          "CalendarWeeks"
+        ],
+        "CalendarGrid": [
+          "Calendar"
+        ],
+        "CalendarHeading": [
+          "Calendar"
+        ],
+        "CalendarNext": [
+          "Calendar"
+        ],
+        "CalendarPrevious": [
+          "Calendar"
+        ],
+        "CalendarWeekday": [
+          "CalendarWeekdays"
+        ],
+        "CalendarWeekdays": [
+          "CalendarGrid"
+        ],
+        "CalendarWeeks": [
+          "CalendarGrid"
+        ]
+      },
+      "parts": [
+        "Calendar",
+        "CalendarDay",
+        "CalendarGrid",
+        "CalendarHeading",
+        "CalendarMonthSelect",
+        "CalendarNext",
+        "CalendarPrevious",
+        "CalendarWeekday",
+        "CalendarWeekdays",
+        "CalendarWeeks",
+        "CalendarYearSelect"
+      ],
+      "roots": [
+        "Calendar"
+      ],
+      "title": "Calendar"
+    },
+    "@ui-sdk/react/carousel": {
+      "dataAttributes": {
+        "Carousel": [
+          "data-orientation",
+          "data-paused",
+          "data-playing"
+        ],
+        "CarouselContent": [
+          "data-orientation"
+        ],
+        "CarouselIndicator": [
+          "data-selected"
+        ],
+        "CarouselItem": [
+          "data-active",
+          "data-in-view",
+          "data-orientation"
+        ],
+        "CarouselPlayToggle": [
+          "data-paused",
+          "data-playing"
+        ],
+        "CarouselPrevious": [
+          "data-disabled"
+        ],
+        "CarouselViewport": [
+          "data-dragging",
+          "data-orientation"
+        ]
+      },
+      "dataSlots": {
+        "Carousel": "carousel",
+        "CarouselContent": "carousel-content",
+        "CarouselIndicator": "carousel-indicator",
+        "CarouselItem": "carousel-item",
+        "CarouselPlayToggle": "carousel-play-toggle",
+        "CarouselPrevious": "carousel-previous",
+        "CarouselViewport": "carousel-viewport"
+      },
+      "parents": {
+        "Carousel": [],
+        "CarouselContent": [
+          "CarouselViewport"
+        ],
+        "CarouselItem": [
+          "CarouselContent"
+        ],
+        "CarouselNext": [
+          "Carousel"
+        ],
+        "CarouselPrevious": [
+          "Carousel"
+        ],
+        "CarouselViewport": [
+          "Carousel"
+        ]
+      },
+      "parts": [
+        "Carousel",
+        "CarouselContent",
+        "CarouselIndicator",
+        "CarouselIndicatorGroup",
+        "CarouselItem",
+        "CarouselNext",
+        "CarouselPlayToggle",
+        "CarouselPrevious",
+        "CarouselViewport"
+      ],
+      "roots": [
+        "Carousel"
+      ],
+      "title": "Carousel"
+    },
+    "@ui-sdk/react/checkbox": {
+      "agentKey": {
+        "actions": [
+          "setChecked"
+        ],
+        "closed": false,
+        "reveals": false,
+        "secret": false,
+        "shown": false,
+        "source": "{ actions: [\"setChecked\"] }"
+      },
+      "dataAttributes": {
+        "Checkbox": [
+          "data-checked",
+          "data-disabled",
+          "data-indeterminate",
+          "data-readonly",
+          "data-required",
+          "data-unchecked"
+        ],
+        "CheckboxGroup": [
+          "data-disabled",
+          "data-required"
+        ],
+        "CheckboxIndicator": [
+          "data-checked",
+          "data-disabled",
+          "data-ending-style",
+          "data-indeterminate",
+          "data-readonly",
+          "data-required",
+          "data-starting-style",
+          "data-unchecked"
+        ]
+      },
+      "dataSlots": {
+        "Checkbox": "checkbox",
+        "CheckboxGroup": "checkbox-group",
+        "CheckboxIndicator": "checkbox-indicator"
+      },
+      "parents": {
+        "Checkbox": [],
+        "CheckboxIndicator": [
+          "Checkbox"
+        ]
+      },
+      "parts": [
+        "Checkbox",
+        "CheckboxGroup",
+        "CheckboxIndicator"
+      ],
+      "roots": [
+        "Checkbox"
+      ],
+      "title": "Checkbox"
+    },
+    "@ui-sdk/react/collapsible": {
+      "dataAttributes": {
+        "Collapsible": [
+          "data-closed",
+          "data-disabled",
+          "data-open"
+        ],
+        "CollapsiblePanel": [
+          "data-closed",
+          "data-disabled",
+          "data-ending-style",
+          "data-open",
+          "data-starting-style"
+        ],
+        "CollapsibleTrigger": [
+          "data-closed",
+          "data-disabled",
+          "data-open"
+        ]
+      },
+      "dataSlots": {
+        "Collapsible": "collapsible",
+        "CollapsiblePanel": "collapsible-panel",
+        "CollapsibleTrigger": "collapsible-trigger"
+      },
+      "parents": {
+        "Collapsible": [],
+        "CollapsiblePanel": [
+          "Collapsible"
+        ],
+        "CollapsibleTrigger": [
+          "Collapsible"
+        ]
+      },
+      "parts": [
+        "Collapsible",
+        "CollapsiblePanel",
+        "CollapsibleTrigger"
+      ],
+      "roots": [
+        "Collapsible"
+      ],
+      "title": "Collapsible"
+    },
+    "@ui-sdk/react/color-picker": {
+      "dataAttributes": {
+        "ColorPicker": [
+          "data-disabled",
+          "data-out-of-gamut",
+          "data-readonly",
+          "data-required"
+        ],
+        "ColorPickerArea": [
+          "data-disabled",
+          "data-out-of-gamut",
+          "data-readonly",
+          "data-required"
+        ],
+        "ColorPickerAreaThumb": [
+          "data-area-thumb",
+          "data-disabled",
+          "data-out-of-gamut",
+          "data-readonly",
+          "data-required"
+        ],
+        "ColorPickerChannelInput": [
+          "data-channel",
+          "data-disabled",
+          "data-out-of-gamut",
+          "data-readonly",
+          "data-required"
+        ],
+        "ColorPickerEyeDropper": [
+          "data-disabled",
+          "data-out-of-gamut",
+          "data-readonly",
+          "data-required",
+          "data-unsupported"
+        ],
+        "ColorPickerInput": [
+          "data-disabled",
+          "data-out-of-gamut",
+          "data-readonly",
+          "data-required"
+        ],
+        "ColorPickerSlider": [
+          "data-channel",
+          "data-disabled",
+          "data-orientation",
+          "data-out-of-gamut",
+          "data-readonly",
+          "data-required"
+        ],
+        "ColorPickerSliderThumb": [
+          "data-channel",
+          "data-disabled",
+          "data-orientation",
+          "data-out-of-gamut",
+          "data-readonly",
+          "data-required"
+        ],
+        "ColorPickerSwatch": [
+          "data-disabled",
+          "data-out-of-gamut",
+          "data-readonly",
+          "data-required"
+        ],
+        "ColorPickerSwatchItem": [
+          "data-disabled",
+          "data-readonly",
+          "data-selected"
+        ],
+        "ColorPickerSwatches": [
+          "data-disabled",
+          "data-out-of-gamut",
+          "data-readonly",
+          "data-required"
+        ]
+      },
+      "dataSlots": {
+        "ColorPicker": "color-picker",
+        "ColorPickerArea": "color-picker-area",
+        "ColorPickerAreaThumb": "color-picker-area-thumb",
+        "ColorPickerChannelInput": "color-picker-channel-input",
+        "ColorPickerEyeDropper": "color-picker-eye-dropper",
+        "ColorPickerInput": "color-picker-input",
+        "ColorPickerSlider": "color-picker-slider",
+        "ColorPickerSliderThumb": "color-picker-slider-thumb",
+        "ColorPickerSwatch": "color-picker-swatch",
+        "ColorPickerSwatchItem": "color-picker-swatch-item",
+        "ColorPickerSwatches": "color-picker-swatches"
+      },
+      "parents": {
+        "ColorPicker": [],
+        "ColorPickerArea": [
+          "ColorPicker"
+        ],
+        "ColorPickerAreaCanvas": [
+          "ColorPickerArea"
+        ],
+        "ColorPickerAreaThumb": [
+          "ColorPickerArea"
+        ],
+        "ColorPickerChannelInput": [
+          "ColorPicker"
+        ],
+        "ColorPickerEyeDropper": [
+          "ColorPicker"
+        ],
+        "ColorPickerInput": [
+          "ColorPicker"
+        ],
+        "ColorPickerSlider": [
+          "ColorPicker"
+        ],
+        "ColorPickerSliderThumb": [
+          "ColorPickerSlider"
+        ],
+        "ColorPickerSwatch": [
+          "ColorPicker"
+        ],
+        "ColorPickerSwatchItem": [
+          "ColorPickerSwatches"
+        ],
+        "ColorPickerSwatches": [
+          "ColorPicker"
+        ]
+      },
+      "parts": [
+        "ColorPicker",
+        "ColorPickerArea",
+        "ColorPickerAreaCanvas",
+        "ColorPickerAreaThumb",
+        "ColorPickerChannelInput",
+        "ColorPickerEyeDropper",
+        "ColorPickerInput",
+        "ColorPickerSlider",
+        "ColorPickerSliderThumb",
+        "ColorPickerSwatch",
+        "ColorPickerSwatchItem",
+        "ColorPickerSwatches"
+      ],
+      "roots": [
+        "ColorPicker"
+      ],
+      "title": "Color Picker"
+    },
+    "@ui-sdk/react/combobox": {
+      "dataAttributes": {
+        "ComboboxArrow": [
+          "data-align",
+          "data-arrow-clamped",
+          "data-closed",
+          "data-open",
+          "data-side"
+        ],
+        "ComboboxChip": [
+          "data-disabled",
+          "data-value"
+        ],
+        "ComboboxChipRemove": [
+          "data-disabled"
+        ],
+        "ComboboxChips": [
+          "data-disabled",
+          "data-readonly",
+          "data-required"
+        ],
+        "ComboboxClear": [
+          "data-disabled"
+        ],
+        "ComboboxContent": [
+          "data-align",
+          "data-closed",
+          "data-ending-style",
+          "data-has-icons",
+          "data-modality",
+          "data-open",
+          "data-presentation",
+          "data-side",
+          "data-starting-style"
+        ],
+        "ComboboxCreate": [
+          "data-highlighted",
+          "data-pending"
+        ],
+        "ComboboxEmpty": [
+          "data-empty",
+          "data-loading"
+        ],
+        "ComboboxInput": [
+          "data-closed",
+          "data-disabled",
+          "data-open",
+          "data-readonly",
+          "data-required"
+        ],
+        "ComboboxItem": [
+          "data-disabled",
+          "data-has-icon",
+          "data-highlighted",
+          "data-selected"
+        ],
+        "ComboboxItemIcon": [
+          "data-mirror"
+        ],
+        "ComboboxItemIndicator": [
+          "data-selected"
+        ],
+        "ComboboxItemText": [
+          "data-matched"
+        ],
+        "ComboboxLabel": [
+          "data-disabled",
+          "data-readonly",
+          "data-required"
+        ],
+        "ComboboxSelectAll": [
+          "data-disabled",
+          "data-highlighted",
+          "data-unchecked"
+        ],
+        "ComboboxStatus": [
+          "data-loading"
+        ],
+        "ComboboxTrigger": [
+          "data-closed",
+          "data-disabled",
+          "data-open",
+          "data-readonly",
+          "data-required"
+        ]
+      },
+      "dataSlots": {
+        "ComboboxArrow": "combobox-arrow",
+        "ComboboxChip": "combobox-chip",
+        "ComboboxChipRemove": "combobox-chip-remove",
+        "ComboboxChips": "combobox-chips",
+        "ComboboxClear": "combobox-clear",
+        "ComboboxContent": "combobox-content",
+        "ComboboxCreate": "combobox-create",
+        "ComboboxEmpty": "combobox-empty",
+        "ComboboxInput": "combobox-input",
+        "ComboboxItem": "combobox-item",
+        "ComboboxItemIcon": "combobox-item-icon",
+        "ComboboxItemIndicator": "combobox-item-indicator",
+        "ComboboxItemText": "combobox-item-text",
+        "ComboboxLabel": "combobox-label",
+        "ComboboxSelectAll": "combobox-select-all",
+        "ComboboxStatus": "combobox-status",
+        "ComboboxTrigger": "combobox-trigger"
+      },
+      "parents": {
+        "Combobox": [],
+        "ComboboxContent": [
+          "Combobox"
+        ],
+        "ComboboxInput": [
+          "Combobox"
+        ],
+        "ComboboxItem": [
+          "ComboboxList"
+        ],
+        "ComboboxLabel": [
+          "Combobox"
+        ],
+        "ComboboxList": [
+          "ComboboxContent"
+        ]
+      },
+      "parts": [
+        "Combobox",
+        "ComboboxArrow",
+        "ComboboxChip",
+        "ComboboxChipRemove",
+        "ComboboxChips",
+        "ComboboxChipsOverflow",
+        "ComboboxClear",
+        "ComboboxContent",
+        "ComboboxCreate",
+        "ComboboxEmpty",
+        "ComboboxGroup",
+        "ComboboxGroupLabel",
+        "ComboboxInput",
+        "ComboboxItem",
+        "ComboboxItemIcon",
+        "ComboboxItemIndicator",
+        "ComboboxItemText",
+        "ComboboxItems",
+        "ComboboxLabel",
+        "ComboboxList",
+        "ComboboxSelectAll",
+        "ComboboxSeparator",
+        "ComboboxStatus",
+        "ComboboxTrigger",
+        "ComboboxValue",
+        "ComboboxValueIcon"
+      ],
+      "roots": [
+        "Combobox"
+      ],
+      "title": "Combobox"
+    },
+    "@ui-sdk/react/command": {
+      "dataAttributes": {
+        "Command": [
+          "data-loading"
+        ],
+        "CommandEmpty": [
+          "data-empty",
+          "data-loading"
+        ],
+        "CommandItem": [
+          "data-disabled",
+          "data-has-icon",
+          "data-highlighted",
+          "data-pending"
+        ],
+        "CommandItemIcon": [
+          "data-mirror"
+        ],
+        "CommandItemText": [
+          "data-matched"
+        ],
+        "CommandList": [
+          "data-has-icons"
+        ],
+        "CommandStatus": [
+          "data-loading"
+        ]
+      },
+      "dataSlots": {
+        "Command": "command",
+        "CommandEmpty": "command-empty",
+        "CommandItem": "command-item",
+        "CommandItemIcon": "command-item-icon",
+        "CommandItemText": "command-item-text",
+        "CommandList": "command-list",
+        "CommandStatus": "command-status"
+      },
+      "parents": {
+        "Command": [],
+        "CommandEmpty": [
+          "Command"
+        ],
+        "CommandInput": [
+          "Command"
+        ],
+        "CommandItem": [
+          "CommandList"
+        ],
+        "CommandList": [
+          "Command"
+        ]
+      },
+      "parts": [
+        "Command",
+        "CommandEmpty",
+        "CommandGroup",
+        "CommandGroupLabel",
+        "CommandInput",
+        "CommandItem",
+        "CommandItemIcon",
+        "CommandItemText",
+        "CommandItems",
+        "CommandList",
+        "CommandPage",
+        "CommandSeparator",
+        "CommandShortcut",
+        "CommandStatus"
+      ],
+      "roots": [
+        "Command"
+      ],
+      "title": "Command"
+    },
+    "@ui-sdk/react/date-input": {
+      "dataAttributes": {
+        "DateInput": [
+          "data-disabled",
+          "data-empty",
+          "data-invalid",
+          "data-readonly",
+          "data-required"
+        ],
+        "DateInputSegment": [
+          "data-disabled",
+          "data-empty",
+          "data-invalid",
+          "data-readonly",
+          "data-required",
+          "data-type"
+        ]
+      },
+      "dataSlots": {
+        "DateInput": "date-input",
+        "DateInputSegment": "date-input-segment"
+      },
+      "parents": {
+        "DateInput": [],
+        "DateInputSegment": [
+          "DateInput"
+        ]
+      },
+      "parts": [
+        "DateInput",
+        "DateInputSegment"
+      ],
+      "roots": [
+        "DateInput"
+      ],
+      "title": "Date Input"
+    },
+    "@ui-sdk/react/date-picker": {
+      "dataAttributes": {
+        "DatePicker": [
+          "data-closed",
+          "data-disabled",
+          "data-invalid",
+          "data-mode",
+          "data-open",
+          "data-readonly"
+        ],
+        "DatePickerClear": [
+          "data-empty"
+        ],
+        "DatePickerContent": [
+          "data-align",
+          "data-closed",
+          "data-ending-style",
+          "data-open",
+          "data-presentation",
+          "data-side",
+          "data-starting-style"
+        ],
+        "DatePickerInput": [
+          "data-disabled",
+          "data-invalid"
+        ],
+        "DatePickerPreset": [
+          "data-selected"
+        ],
+        "DatePickerTrigger": [
+          "data-closed",
+          "data-disabled",
+          "data-open"
+        ]
+      },
+      "dataSlots": {
+        "DatePicker": "date-picker",
+        "DatePickerClear": "date-picker-clear",
+        "DatePickerContent": "date-picker-content",
+        "DatePickerInput": "date-picker-input",
+        "DatePickerPreset": "date-picker-preset",
+        "DatePickerTrigger": "date-picker-trigger"
+      },
+      "parents": {
+        "DatePicker": [],
+        "DatePickerContent": [
+          "DatePicker"
+        ],
+        "DatePickerHint": [
+          "DatePicker"
+        ],
+        "DatePickerInput": [
+          "DatePicker"
+        ],
+        "DatePickerTrigger": [
+          "DatePicker"
+        ]
+      },
+      "parts": [
+        "CalendarDay",
+        "CalendarGrid",
+        "CalendarHeading",
+        "CalendarMonthSelect",
+        "CalendarNext",
+        "CalendarPrevious",
+        "CalendarWeekday",
+        "CalendarWeekdays",
+        "CalendarWeeks",
+        "CalendarYearSelect",
+        "DatePicker",
+        "DatePickerClear",
+        "DatePickerContent",
+        "DatePickerHint",
+        "DatePickerInput",
+        "DatePickerPreset",
+        "DatePickerTrigger"
+      ],
+      "roots": [
+        "DatePicker"
+      ],
+      "title": "Date Picker"
+    },
+    "@ui-sdk/react/dialog": {
+      "dataAttributes": {
+        "DialogBackdrop": [
+          "data-closed",
+          "data-ending-style",
+          "data-open",
+          "data-starting-style"
+        ],
+        "DialogClose": [
+          "data-disabled",
+          "data-pending"
+        ],
+        "DialogContent": [
+          "data-closed",
+          "data-ending-style",
+          "data-keyboard",
+          "data-open",
+          "data-presentation",
+          "data-starting-style"
+        ],
+        "DialogTrigger": [
+          "data-closed",
+          "data-disabled",
+          "data-open"
+        ]
+      },
+      "dataSlots": {
+        "DialogBackdrop": "dialog-backdrop",
+        "DialogClose": "dialog-close",
+        "DialogContent": "dialog-content",
+        "DialogTrigger": "dialog-trigger"
+      },
+      "parents": {
+        "Dialog": [],
+        "DialogBackdrop": [
+          "Dialog"
+        ],
+        "DialogClose": [
+          "DialogContent"
+        ],
+        "DialogContent": [
+          "Dialog"
+        ],
+        "DialogDescription": [
+          "DialogContent"
+        ],
+        "DialogTitle": [
+          "DialogContent"
+        ],
+        "DialogTrigger": [
+          "Dialog"
+        ]
+      },
+      "parts": [
+        "Dialog",
+        "DialogBackdrop",
+        "DialogClose",
+        "DialogContent",
+        "DialogDescription",
+        "DialogShortcut",
+        "DialogTitle",
+        "DialogTrigger"
+      ],
+      "roots": [
+        "Dialog"
+      ],
+      "title": "Dialog"
+    },
+    "@ui-sdk/react/drawer": {
+      "dataAttributes": {
+        "DrawerBackdrop": [
+          "data-closed",
+          "data-dragging",
+          "data-ending-style",
+          "data-interactive",
+          "data-open",
+          "data-starting-style"
+        ],
+        "DrawerClose": [
+          "data-disabled",
+          "data-pending"
+        ],
+        "DrawerContent": [
+          "data-closed",
+          "data-dragging",
+          "data-driver",
+          "data-ending-style",
+          "data-expanded",
+          "data-interactive",
+          "data-open",
+          "data-side",
+          "data-snap-point",
+          "data-starting-style"
+        ],
+        "DrawerHandle": [
+          "data-expanded",
+          "data-snap-point"
+        ],
+        "DrawerOutlet": [
+          "data-closed",
+          "data-open"
+        ],
+        "DrawerTrigger": [
+          "data-closed",
+          "data-disabled",
+          "data-open"
+        ]
+      },
+      "dataSlots": {
+        "DrawerBackdrop": "drawer-backdrop",
+        "DrawerClose": "drawer-close",
+        "DrawerContent": "drawer-content",
+        "DrawerHandle": "drawer-handle",
+        "DrawerOutlet": "drawer-outlet",
+        "DrawerTrigger": "drawer-trigger"
+      },
+      "parents": {
+        "Drawer": [],
+        "DrawerBackdrop": [
+          "Drawer"
+        ],
+        "DrawerClose": [
+          "DrawerContent"
+        ],
+        "DrawerContent": [
+          "Drawer"
+        ],
+        "DrawerDescription": [
+          "DrawerContent"
+        ],
+        "DrawerTitle": [
+          "DrawerContent"
+        ],
+        "DrawerTrigger": [
+          "Drawer"
+        ]
+      },
+      "parts": [
+        "Drawer",
+        "DrawerBackdrop",
+        "DrawerClose",
+        "DrawerContent",
+        "DrawerDescription",
+        "DrawerHandle",
+        "DrawerOutlet",
+        "DrawerShortcut",
+        "DrawerTitle",
+        "DrawerTrigger"
+      ],
+      "roots": [
+        "Drawer"
+      ],
+      "title": "Drawer"
+    },
+    "@ui-sdk/react/field": {
+      "agentKey": {
+        "actions": [],
+        "closed": false,
+        "reveals": false,
+        "secret": false,
+        "shown": true,
+        "source": "{ shown: (state) => !!state.errors.length }"
+      },
+      "dataAttributes": {
+        "Field": [
+          "data-disabled",
+          "data-invalid"
+        ],
+        "FieldControl": [
+          "data-disabled",
+          "data-invalid"
+        ],
+        "FieldDescription": [
+          "data-disabled",
+          "data-invalid"
+        ],
+        "FieldError": [
+          "data-disabled",
+          "data-invalid"
+        ],
+        "FieldLabel": [
+          "data-disabled",
+          "data-invalid"
+        ],
+        "FieldLegend": [
+          "data-disabled"
+        ],
+        "FieldSet": [
+          "data-disabled"
+        ]
+      },
+      "dataSlots": {
+        "Field": "field",
+        "FieldControl": "field-control",
+        "FieldDescription": "field-description",
+        "FieldError": "field-error",
+        "FieldLabel": "field-label",
+        "FieldLegend": "field-legend",
+        "FieldSet": "field-set"
+      },
+      "parents": {
+        "Field": [],
+        "FieldDescription": [
+          "Field"
+        ],
+        "FieldError": [
+          "Field"
+        ],
+        "FieldLabel": [
+          "Field"
+        ]
+      },
+      "parts": [
+        "Field",
+        "FieldControl",
+        "FieldDescription",
+        "FieldError",
+        "FieldGroup",
+        "FieldLabel",
+        "FieldLegend",
+        "FieldSet"
+      ],
+      "roots": [
+        "Field"
+      ],
+      "title": "Field"
+    },
+    "@ui-sdk/react/file-input": {
+      "dataAttributes": {
+        "FileInput": [
+          "data-disabled",
+          "data-dragging",
+          "data-required"
+        ],
+        "FileInputDropzone": [
+          "data-disabled",
+          "data-drag-accept",
+          "data-drag-reject",
+          "data-dragging"
+        ],
+        "FileInputItem": [
+          "data-disabled"
+        ],
+        "FileInputItemRemove": [
+          "data-disabled"
+        ],
+        "FileInputList": [
+          "data-disabled",
+          "data-required"
+        ],
+        "FileInputTrigger": [
+          "data-disabled",
+          "data-required"
+        ]
+      },
+      "dataSlots": {
+        "FileInput": "file-input",
+        "FileInputDropzone": "file-input-dropzone",
+        "FileInputItem": "file-input-item",
+        "FileInputItemRemove": "file-input-item-remove",
+        "FileInputList": "file-input-list",
+        "FileInputTrigger": "file-input-trigger"
+      },
+      "parents": {
+        "FileInput": [],
+        "FileInputDropzone": [
+          "FileInput"
+        ],
+        "FileInputItem": [
+          "FileInputList"
+        ],
+        "FileInputItemRemove": [
+          "FileInputItem"
+        ],
+        "FileInputList": [
+          "FileInput"
+        ],
+        "FileInputTrigger": [
+          "FileInput"
+        ]
+      },
+      "parts": [
+        "FileInput",
+        "FileInputDropzone",
+        "FileInputItem",
+        "FileInputItemRemove",
+        "FileInputList",
+        "FileInputTrigger"
+      ],
+      "roots": [
+        "FileInput"
+      ],
+      "title": "File Input"
+    },
+    "@ui-sdk/react/hover-card": {
+      "dataAttributes": {
+        "HoverCardArrow": [
+          "data-align",
+          "data-arrow-clamped",
+          "data-closed",
+          "data-open",
+          "data-side"
+        ],
+        "HoverCardContent": [
+          "data-align",
+          "data-closed",
+          "data-ending-style",
+          "data-open",
+          "data-side",
+          "data-starting-style"
+        ],
+        "HoverCardTrigger": [
+          "data-closed",
+          "data-open"
+        ]
+      },
+      "dataSlots": {
+        "HoverCardArrow": "hover-card-arrow",
+        "HoverCardContent": "hover-card-content",
+        "HoverCardTrigger": "hover-card-trigger"
+      },
+      "parents": {
+        "HoverCard": [],
+        "HoverCardArrow": [
+          "HoverCardContent"
+        ],
+        "HoverCardContent": [
+          "HoverCard"
+        ],
+        "HoverCardTrigger": [
+          "HoverCard"
+        ]
+      },
+      "parts": [
+        "HoverCard",
+        "HoverCardArrow",
+        "HoverCardContent",
+        "HoverCardTrigger"
+      ],
+      "roots": [
+        "HoverCard"
+      ],
+      "title": "Hover Card"
+    },
+    "@ui-sdk/react/image-cropper": {
+      "dataAttributes": {
+        "ImageCropper": [
+          "data-disabled",
+          "data-dragging",
+          "data-error",
+          "data-loading",
+          "data-mode",
+          "data-shape"
+        ],
+        "ImageCropperFlip": [
+          "data-direction",
+          "data-disabled",
+          "data-error",
+          "data-loading",
+          "data-mode",
+          "data-shape"
+        ],
+        "ImageCropperGrid": [
+          "data-disabled",
+          "data-dragging",
+          "data-error",
+          "data-loading",
+          "data-mode",
+          "data-shape"
+        ],
+        "ImageCropperHandle": [
+          "data-disabled",
+          "data-dragging",
+          "data-error",
+          "data-loading",
+          "data-mode",
+          "data-position",
+          "data-shape"
+        ],
+        "ImageCropperImage": [
+          "data-disabled",
+          "data-error",
+          "data-loading",
+          "data-mode",
+          "data-shape"
+        ],
+        "ImageCropperRotate": [
+          "data-disabled",
+          "data-error",
+          "data-loading",
+          "data-mode",
+          "data-shape"
+        ],
+        "ImageCropperSelection": [
+          "data-disabled",
+          "data-dragging",
+          "data-error",
+          "data-loading",
+          "data-mode",
+          "data-shape"
+        ],
+        "ImageCropperViewport": [
+          "data-disabled",
+          "data-dragging",
+          "data-error",
+          "data-loading",
+          "data-mode",
+          "data-shape"
+        ],
+        "ImageCropperZoom": [
+          "data-disabled",
+          "data-error",
+          "data-loading",
+          "data-mode",
+          "data-shape"
+        ]
+      },
+      "dataSlots": {
+        "ImageCropper": "image-cropper",
+        "ImageCropperFlip": "image-cropper-flip",
+        "ImageCropperGrid": "image-cropper-grid",
+        "ImageCropperHandle": "image-cropper-handle",
+        "ImageCropperImage": "image-cropper-image",
+        "ImageCropperRotate": "image-cropper-rotate",
+        "ImageCropperSelection": "image-cropper-selection",
+        "ImageCropperViewport": "image-cropper-viewport",
+        "ImageCropperZoom": "image-cropper-zoom"
+      },
+      "parents": {
+        "ImageCropper": [],
+        "ImageCropperFlip": [
+          "ImageCropper"
+        ],
+        "ImageCropperGrid": [
+          "ImageCropperSelection"
+        ],
+        "ImageCropperHandle": [
+          "ImageCropperViewport"
+        ],
+        "ImageCropperImage": [
+          "ImageCropperViewport"
+        ],
+        "ImageCropperRotate": [
+          "ImageCropper"
+        ],
+        "ImageCropperSelection": [
+          "ImageCropperViewport"
+        ],
+        "ImageCropperViewport": [
+          "ImageCropper"
+        ],
+        "ImageCropperZoom": [
+          "ImageCropper"
+        ]
+      },
+      "parts": [
+        "ImageCropper",
+        "ImageCropperFlip",
+        "ImageCropperGrid",
+        "ImageCropperHandle",
+        "ImageCropperImage",
+        "ImageCropperRotate",
+        "ImageCropperSelection",
+        "ImageCropperViewport",
+        "ImageCropperZoom"
+      ],
+      "roots": [
+        "ImageCropper"
+      ],
+      "title": "Image Cropper"
+    },
+    "@ui-sdk/react/input": {
+      "dataAttributes": {
+        "Input": [
+          "data-disabled",
+          "data-filled",
+          "data-readonly",
+          "data-required"
+        ],
+        "InputClear": [
+          "data-disabled",
+          "data-filled",
+          "data-readonly"
+        ],
+        "InputGroup": [
+          "data-disabled",
+          "data-filled",
+          "data-readonly"
+        ]
+      },
+      "dataSlots": {
+        "Input": "input",
+        "InputClear": "input-clear",
+        "InputGroup": "input-group"
+      },
+      "parents": {
+        "Input": [
+          "InputGroup"
+        ],
+        "InputClear": [
+          "InputGroup"
+        ],
+        "InputGroup": []
+      },
+      "parts": [
+        "Input",
+        "InputClear",
+        "InputGroup"
+      ],
+      "roots": [
+        "Input",
+        "InputGroup"
+      ],
+      "title": "Input"
+    },
+    "@ui-sdk/react/label": {
+      "dataAttributes": {},
+      "dataSlots": {},
+      "parents": {},
+      "parts": [
+        "Label"
+      ],
+      "roots": [],
+      "title": "Label"
+    },
+    "@ui-sdk/react/listbox": {
+      "dataAttributes": {
+        "Listbox": [
+          "data-disabled",
+          "data-has-icons",
+          "data-orientation",
+          "data-readonly",
+          "data-required"
+        ],
+        "ListboxItem": [
+          "data-disabled",
+          "data-has-icon",
+          "data-highlighted",
+          "data-selected"
+        ],
+        "ListboxItemIcon": [
+          "data-mirror"
+        ],
+        "ListboxItemIndicator": [
+          "data-selected"
+        ]
+      },
+      "dataSlots": {
+        "Listbox": "listbox",
+        "ListboxItem": "listbox-item",
+        "ListboxItemIcon": "listbox-item-icon",
+        "ListboxItemIndicator": "listbox-item-indicator"
+      },
+      "parents": {
+        "Listbox": [],
+        "ListboxItem": [
+          "Listbox"
+        ],
+        "ListboxItemIndicator": [
+          "ListboxItem"
+        ]
+      },
+      "parts": [
+        "Listbox",
+        "ListboxGroup",
+        "ListboxGroupLabel",
+        "ListboxItem",
+        "ListboxItemIcon",
+        "ListboxItemIndicator",
+        "ListboxItems",
+        "ListboxSeparator"
+      ],
+      "roots": [
+        "Listbox"
+      ],
+      "title": "Listbox"
+    },
+    "@ui-sdk/react/menu": {
+      "dataAttributes": {
+        "MenuCheckboxItem": [
+          "data-checked",
+          "data-highlighted",
+          "data-unchecked"
+        ],
+        "MenuContent": [
+          "data-align",
+          "data-closed",
+          "data-ending-style",
+          "data-has-icons",
+          "data-nested",
+          "data-open",
+          "data-presentation",
+          "data-side",
+          "data-starting-style"
+        ],
+        "MenuContextTrigger": [
+          "data-closed",
+          "data-disabled",
+          "data-open"
+        ],
+        "MenuItem": [
+          "data-disabled",
+          "data-has-icon",
+          "data-highlighted"
+        ],
+        "MenuItemIcon": [
+          "data-mirror"
+        ],
+        "MenuItemIndicator": [
+          "data-checked",
+          "data-unchecked"
+        ],
+        "MenuRadioItem": [
+          "data-checked",
+          "data-highlighted",
+          "data-unchecked"
+        ],
+        "MenuTrigger": [
+          "data-closed",
+          "data-open"
+        ]
+      },
+      "dataSlots": {
+        "MenuCheckboxItem": "menu-checkbox-item",
+        "MenuContent": "menu-content",
+        "MenuContextTrigger": "menu-context-trigger",
+        "MenuItem": "menu-item",
+        "MenuItemIcon": "menu-item-icon",
+        "MenuItemIndicator": "menu-item-indicator",
+        "MenuRadioItem": "menu-radio-item",
+        "MenuTrigger": "menu-trigger"
+      },
+      "parents": {
+        "Menu": [],
+        "MenuContent": [
+          "Menu"
+        ],
+        "MenuItem": [
+          "MenuContent"
+        ],
+        "MenuTrigger": [
+          "Menu"
+        ]
+      },
+      "parts": [
+        "Menu",
+        "MenuCheckboxItem",
+        "MenuContent",
+        "MenuContextTrigger",
+        "MenuGroup",
+        "MenuGroupLabel",
+        "MenuItem",
+        "MenuItemIcon",
+        "MenuItemIndicator",
+        "MenuItems",
+        "MenuRadioGroup",
+        "MenuRadioItem",
+        "MenuSeparator",
+        "MenuShortcut",
+        "MenuSub",
+        "MenuSubContent",
+        "MenuSubTrigger",
+        "MenuTrigger"
+      ],
+      "roots": [
+        "Menu"
+      ],
+      "title": "Menu"
+    },
+    "@ui-sdk/react/menubar": {
+      "dataAttributes": {
+        "Menubar": [
+          "data-disabled",
+          "data-open",
+          "data-orientation"
+        ]
+      },
+      "dataSlots": {
+        "Menubar": "menubar"
+      },
+      "parents": {
+        "Menubar": []
+      },
+      "parts": [
+        "Menubar"
+      ],
+      "roots": [
+        "Menubar"
+      ],
+      "title": "Menubar"
+    },
+    "@ui-sdk/react/meter": {
+      "dataAttributes": {},
+      "dataSlots": {},
+      "parents": {
+        "Meter": [],
+        "MeterIndicator": [
+          "MeterTrack"
+        ],
+        "MeterLabel": [
+          "Meter"
+        ],
+        "MeterTrack": [
+          "Meter"
+        ],
+        "MeterValue": [
+          "Meter"
+        ]
+      },
+      "parts": [
+        "Meter",
+        "MeterIndicator",
+        "MeterLabel",
+        "MeterTrack",
+        "MeterValue"
+      ],
+      "roots": [
+        "Meter"
+      ],
+      "title": "Meter"
+    },
+    "@ui-sdk/react/navigation-menu": {
+      "dataAttributes": {
+        "NavigationMenu": [
+          "data-nested",
+          "data-orientation"
+        ],
+        "NavigationMenuContent": [
+          "data-align",
+          "data-closed",
+          "data-ending-style",
+          "data-motion",
+          "data-open",
+          "data-orientation",
+          "data-side",
+          "data-starting-style"
+        ],
+        "NavigationMenuIndicator": [
+          "data-closed",
+          "data-open",
+          "data-orientation",
+          "data-visible"
+        ],
+        "NavigationMenuItem": [
+          "data-closed",
+          "data-open"
+        ],
+        "NavigationMenuLink": [
+          "data-has-icon"
+        ],
+        "NavigationMenuLinkIcon": [
+          "data-mirror"
+        ],
+        "NavigationMenuList": [
+          "data-has-icons",
+          "data-orientation"
+        ],
+        "NavigationMenuTrigger": [
+          "data-closed",
+          "data-disabled",
+          "data-open"
+        ],
+        "NavigationMenuViewport": [
+          "data-align",
+          "data-closed",
+          "data-ending-style",
+          "data-open",
+          "data-orientation",
+          "data-side",
+          "data-starting-style"
+        ]
+      },
+      "dataSlots": {
+        "NavigationMenu": "navigation-menu",
+        "NavigationMenuContent": "navigation-menu-content",
+        "NavigationMenuIndicator": "navigation-menu-indicator",
+        "NavigationMenuItem": "navigation-menu-item",
+        "NavigationMenuLink": "navigation-menu-link",
+        "NavigationMenuLinkIcon": "navigation-menu-link-icon",
+        "NavigationMenuList": "navigation-menu-list",
+        "NavigationMenuTrigger": "navigation-menu-trigger",
+        "NavigationMenuViewport": "navigation-menu-viewport"
+      },
+      "parents": {
+        "NavigationMenu": [],
+        "NavigationMenuContent": [
+          "NavigationMenuItem"
+        ],
+        "NavigationMenuItem": [
+          "NavigationMenuList"
+        ],
+        "NavigationMenuLink": [
+          "NavigationMenuContent"
+        ],
+        "NavigationMenuList": [
+          "NavigationMenu"
+        ],
+        "NavigationMenuTrigger": [
+          "NavigationMenuItem"
+        ],
+        "NavigationMenuViewport": [
+          "NavigationMenu"
+        ]
+      },
+      "parts": [
+        "NavigationMenu",
+        "NavigationMenuContent",
+        "NavigationMenuIndicator",
+        "NavigationMenuItem",
+        "NavigationMenuLink",
+        "NavigationMenuLinkIcon",
+        "NavigationMenuList",
+        "NavigationMenuTrigger",
+        "NavigationMenuViewport"
+      ],
+      "roots": [
+        "NavigationMenu"
+      ],
+      "title": "Navigation Menu"
+    },
+    "@ui-sdk/react/number-input": {
+      "agentKey": {
+        "actions": [
+          "setValue",
+          "increment",
+          "decrement"
+        ],
+        "closed": false,
+        "reveals": false,
+        "secret": false,
+        "shown": false,
+        "source": "{ actions: [\"setValue\", \"increment\", \"decrement\"] }"
+      },
+      "dataAttributes": {
+        "NumberInput": [
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-scrubbing"
+        ],
+        "NumberInputControl": [
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-scrubbing"
+        ],
+        "NumberInputDecrement": [
+          "data-at-bound",
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-scrubbing"
+        ],
+        "NumberInputGroup": [
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-scrubbing"
+        ],
+        "NumberInputIncrement": [
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-scrubbing"
+        ],
+        "NumberInputScrubArea": [
+          "data-disabled",
+          "data-orientation",
+          "data-readonly",
+          "data-required",
+          "data-scrubbing"
+        ],
+        "NumberInputScrubAreaCursor": [
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-scrubbing"
+        ]
+      },
+      "dataSlots": {
+        "NumberInput": "number-input",
+        "NumberInputControl": "number-input-control",
+        "NumberInputDecrement": "number-input-decrement",
+        "NumberInputGroup": "number-input-group",
+        "NumberInputIncrement": "number-input-increment",
+        "NumberInputScrubArea": "number-input-scrub-area",
+        "NumberInputScrubAreaCursor": "number-input-scrub-area-cursor"
+      },
+      "parents": {
+        "NumberInput": [],
+        "NumberInputControl": [
+          "NumberInputGroup"
+        ],
+        "NumberInputDecrement": [
+          "NumberInputGroup"
+        ],
+        "NumberInputGroup": [
+          "NumberInput"
+        ],
+        "NumberInputIncrement": [
+          "NumberInputGroup"
+        ],
+        "NumberInputScrubArea": [
+          "NumberInput"
+        ],
+        "NumberInputScrubAreaCursor": [
+          "NumberInputScrubArea"
+        ]
+      },
+      "parts": [
+        "NumberInput",
+        "NumberInputControl",
+        "NumberInputDecrement",
+        "NumberInputGroup",
+        "NumberInputIncrement",
+        "NumberInputScrubArea",
+        "NumberInputScrubAreaCursor"
+      ],
+      "roots": [
+        "NumberInput"
+      ],
+      "title": "Number Input"
+    },
+    "@ui-sdk/react/otp-input": {
+      "agentKey": {
+        "actions": [
+          "setValue",
+          "clear"
+        ],
+        "closed": false,
+        "reveals": false,
+        "secret": true,
+        "shown": false,
+        "source": "{ actions: [\"setValue\", \"clear\"], secret: true }"
+      },
+      "dataAttributes": {
+        "OTPInput": [
+          "data-complete",
+          "data-disabled",
+          "data-filled",
+          "data-focused"
+        ],
+        "OTPInputGroup": [
+          "data-complete",
+          "data-disabled",
+          "data-filled",
+          "data-focused"
+        ],
+        "OTPInputSeparator": [
+          "data-disabled"
+        ],
+        "OTPInputSlot": [
+          "data-active",
+          "data-disabled",
+          "data-fake-caret",
+          "data-filled"
+        ]
+      },
+      "dataSlots": {
+        "OTPInput": "otp-input",
+        "OTPInputGroup": "otp-input-group",
+        "OTPInputSeparator": "otp-input-separator",
+        "OTPInputSlot": "otp-input-slot"
+      },
+      "parents": {
+        "OTPInput": [],
+        "OTPInputGroup": [
+          "OTPInput"
+        ],
+        "OTPInputSlot": [
+          "OTPInputGroup"
+        ]
+      },
+      "parts": [
+        "OTPInput",
+        "OTPInputGroup",
+        "OTPInputSeparator",
+        "OTPInputSlot"
+      ],
+      "roots": [
+        "OTPInput"
+      ],
+      "title": "OTP Input"
+    },
+    "@ui-sdk/react/pagination": {
+      "dataAttributes": {
+        "PaginationFirst": [
+          "data-disabled"
+        ],
+        "PaginationLast": [
+          "data-disabled"
+        ],
+        "PaginationLink": [
+          "data-current"
+        ],
+        "PaginationNext": [
+          "data-disabled"
+        ],
+        "PaginationPrevious": [
+          "data-disabled"
+        ]
+      },
+      "dataSlots": {
+        "PaginationFirst": "pagination-first",
+        "PaginationLast": "pagination-last",
+        "PaginationLink": "pagination-link",
+        "PaginationNext": "pagination-next",
+        "PaginationPrevious": "pagination-previous"
+      },
+      "parents": {
+        "Pagination": [],
+        "PaginationEllipsis": [
+          "PaginationItem"
+        ],
+        "PaginationItem": [
+          "PaginationList"
+        ],
+        "PaginationLink": [
+          "PaginationItem"
+        ],
+        "PaginationList": [
+          "Pagination"
+        ],
+        "PaginationNext": [
+          "PaginationItem"
+        ],
+        "PaginationPrevious": [
+          "PaginationItem"
+        ]
+      },
+      "parts": [
+        "Pagination",
+        "PaginationEllipsis",
+        "PaginationFirst",
+        "PaginationItem",
+        "PaginationLast",
+        "PaginationLink",
+        "PaginationList",
+        "PaginationNext",
+        "PaginationPrevious"
+      ],
+      "roots": [
+        "Pagination"
+      ],
+      "title": "Pagination"
+    },
+    "@ui-sdk/react/password-input": {
+      "dataAttributes": {
+        "PasswordInput": [
+          "data-capslock",
+          "data-disabled",
+          "data-filled",
+          "data-readonly",
+          "data-required",
+          "data-visible"
+        ],
+        "PasswordInputControl": [
+          "data-capslock",
+          "data-disabled",
+          "data-filled",
+          "data-readonly",
+          "data-required",
+          "data-visible"
+        ],
+        "PasswordInputToggle": [
+          "data-capslock",
+          "data-disabled",
+          "data-filled",
+          "data-readonly",
+          "data-required",
+          "data-visible"
+        ]
+      },
+      "dataSlots": {
+        "PasswordInput": "password-input",
+        "PasswordInputControl": "password-input-control",
+        "PasswordInputToggle": "password-input-toggle"
+      },
+      "parents": {
+        "PasswordInput": [],
+        "PasswordInputControl": [
+          "PasswordInput"
+        ],
+        "PasswordInputToggle": [
+          "PasswordInput"
+        ]
+      },
+      "parts": [
+        "PasswordInput",
+        "PasswordInputControl",
+        "PasswordInputToggle"
+      ],
+      "roots": [
+        "PasswordInput"
+      ],
+      "title": "Password Input"
+    },
+    "@ui-sdk/react/popover": {
+      "dataAttributes": {
+        "PopoverArrow": [
+          "data-align",
+          "data-arrow-clamped",
+          "data-closed",
+          "data-open",
+          "data-side"
+        ],
+        "PopoverContent": [
+          "data-align",
+          "data-closed",
+          "data-ending-style",
+          "data-open",
+          "data-presentation",
+          "data-side",
+          "data-starting-style"
+        ],
+        "PopoverTrigger": [
+          "data-closed",
+          "data-disabled",
+          "data-open"
+        ]
+      },
+      "dataSlots": {
+        "PopoverArrow": "popover-arrow",
+        "PopoverContent": "popover-content",
+        "PopoverTrigger": "popover-trigger"
+      },
+      "parents": {
+        "Popover": [],
+        "PopoverArrow": [
+          "PopoverContent"
+        ],
+        "PopoverClose": [
+          "PopoverContent"
+        ],
+        "PopoverContent": [
+          "Popover"
+        ],
+        "PopoverDescription": [
+          "PopoverContent"
+        ],
+        "PopoverTitle": [
+          "PopoverContent"
+        ],
+        "PopoverTrigger": [
+          "Popover"
+        ]
+      },
+      "parts": [
+        "Popover",
+        "PopoverArrow",
+        "PopoverClose",
+        "PopoverContent",
+        "PopoverDescription",
+        "PopoverShortcut",
+        "PopoverTitle",
+        "PopoverTrigger"
+      ],
+      "roots": [
+        "Popover"
+      ],
+      "title": "Popover"
+    },
+    "@ui-sdk/react/preferences": {
+      "dataAttributes": {},
+      "dataSlots": {},
+      "parents": {},
+      "parts": [
+        "Preferences"
+      ],
+      "roots": [],
+      "title": "Preferences"
+    },
+    "@ui-sdk/react/progress": {
+      "dataAttributes": {
+        "Progress": [
+          "data-complete",
+          "data-indeterminate",
+          "data-progressing"
+        ],
+        "ProgressIndicator": [
+          "data-complete",
+          "data-indeterminate",
+          "data-progressing"
+        ],
+        "ProgressLabel": [
+          "data-complete",
+          "data-indeterminate",
+          "data-progressing"
+        ],
+        "ProgressTrack": [
+          "data-complete",
+          "data-indeterminate",
+          "data-progressing"
+        ],
+        "ProgressValue": [
+          "data-complete",
+          "data-indeterminate",
+          "data-progressing"
+        ]
+      },
+      "dataSlots": {
+        "Progress": "progress",
+        "ProgressIndicator": "progress-indicator",
+        "ProgressLabel": "progress-label",
+        "ProgressTrack": "progress-track",
+        "ProgressValue": "progress-value"
+      },
+      "parents": {
+        "Progress": [],
+        "ProgressIndicator": [
+          "ProgressTrack"
+        ],
+        "ProgressLabel": [
+          "Progress"
+        ],
+        "ProgressTrack": [
+          "Progress"
+        ],
+        "ProgressValue": [
+          "Progress"
+        ]
+      },
+      "parts": [
+        "Progress",
+        "ProgressIndicator",
+        "ProgressLabel",
+        "ProgressTrack",
+        "ProgressValue"
+      ],
+      "roots": [
+        "Progress"
+      ],
+      "title": "Progress"
+    },
+    "@ui-sdk/react/radio": {
+      "dataAttributes": {
+        "Radio": [
+          "data-checked",
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-unchecked"
+        ],
+        "RadioGroup": [
+          "data-disabled",
+          "data-readonly",
+          "data-required"
+        ],
+        "RadioIndicator": [
+          "data-checked",
+          "data-disabled",
+          "data-ending-style",
+          "data-readonly",
+          "data-required",
+          "data-starting-style",
+          "data-unchecked"
+        ]
+      },
+      "dataSlots": {
+        "Radio": "radio",
+        "RadioGroup": "radio-group",
+        "RadioIndicator": "radio-indicator"
+      },
+      "parents": {
+        "Radio": [
+          "RadioGroup"
+        ],
+        "RadioGroup": [],
+        "RadioIndicator": [
+          "Radio"
+        ]
+      },
+      "parts": [
+        "Radio",
+        "RadioGroup",
+        "RadioIndicator"
+      ],
+      "roots": [
+        "RadioGroup"
+      ],
+      "title": "Radio"
+    },
+    "@ui-sdk/react/rating": {
+      "dataAttributes": {
+        "Rating": [
+          "data-disabled",
+          "data-readonly",
+          "data-required"
+        ],
+        "RatingItem": [
+          "data-checked",
+          "data-disabled",
+          "data-filled",
+          "data-highlighted",
+          "data-partial",
+          "data-readonly"
+        ]
+      },
+      "dataSlots": {
+        "Rating": "rating",
+        "RatingItem": "rating-item"
+      },
+      "parents": {
+        "Rating": [],
+        "RatingItem": [
+          "Rating"
+        ]
+      },
+      "parts": [
+        "Rating",
+        "RatingItem"
+      ],
+      "roots": [
+        "Rating"
+      ],
+      "title": "Rating"
+    },
+    "@ui-sdk/react/resizable": {
+      "dataAttributes": {
+        "Resizable": [
+          "data-disabled",
+          "data-dragging",
+          "data-orientation"
+        ],
+        "ResizableHandle": [
+          "data-disabled",
+          "data-dragging",
+          "data-hovering",
+          "data-orientation"
+        ],
+        "ResizablePanel": [
+          "data-collapsed",
+          "data-orientation"
+        ]
+      },
+      "dataSlots": {
+        "Resizable": "resizable",
+        "ResizableHandle": "resizable-handle",
+        "ResizablePanel": "resizable-panel"
+      },
+      "parents": {
+        "Resizable": [],
+        "ResizableHandle": [
+          "Resizable"
+        ],
+        "ResizablePanel": [
+          "Resizable"
+        ]
+      },
+      "parts": [
+        "Resizable",
+        "ResizableHandle",
+        "ResizablePanel"
+      ],
+      "roots": [
+        "Resizable"
+      ],
+      "title": "Resizable"
+    },
+    "@ui-sdk/react/scroll-area": {
+      "dataAttributes": {
+        "ScrollArea": [
+          "data-at-end",
+          "data-at-start",
+          "data-at-x-end",
+          "data-at-x-start",
+          "data-at-y-end",
+          "data-at-y-start",
+          "data-hovering",
+          "data-overflow-x",
+          "data-overflow-y",
+          "data-scrolling",
+          "data-sticking"
+        ],
+        "ScrollAreaContent": [
+          "data-at-end",
+          "data-at-start",
+          "data-overflow-y"
+        ],
+        "ScrollAreaScrollToEnd": [
+          "data-visible"
+        ],
+        "ScrollAreaScrollbar": [
+          "data-dragging",
+          "data-hovering",
+          "data-orientation",
+          "data-overflow-y",
+          "data-scrolling",
+          "data-visible"
+        ],
+        "ScrollAreaThumb": [
+          "data-dragging",
+          "data-orientation"
+        ],
+        "ScrollAreaViewport": [
+          "data-at-end",
+          "data-at-start",
+          "data-overflow-y",
+          "data-scrolling",
+          "data-sticking"
+        ]
+      },
+      "dataSlots": {
+        "ScrollArea": "scroll-area",
+        "ScrollAreaContent": "scroll-area-content",
+        "ScrollAreaScrollToEnd": "scroll-area-scroll-to-end",
+        "ScrollAreaScrollbar": "scroll-area-scrollbar",
+        "ScrollAreaThumb": "scroll-area-thumb",
+        "ScrollAreaViewport": "scroll-area-viewport"
+      },
+      "parents": {
+        "ScrollArea": [],
+        "ScrollAreaContent": [
+          "ScrollAreaViewport"
+        ],
+        "ScrollAreaScrollbar": [
+          "ScrollArea"
+        ],
+        "ScrollAreaThumb": [
+          "ScrollAreaScrollbar"
+        ],
+        "ScrollAreaViewport": [
+          "ScrollArea"
+        ]
+      },
+      "parts": [
+        "ScrollArea",
+        "ScrollAreaContent",
+        "ScrollAreaCorner",
+        "ScrollAreaScrollToEnd",
+        "ScrollAreaScrollbar",
+        "ScrollAreaThumb",
+        "ScrollAreaViewport"
+      ],
+      "roots": [
+        "ScrollArea"
+      ],
+      "title": "Scroll Area"
+    },
+    "@ui-sdk/react/segmented-control": {
+      "dataAttributes": {
+        "SegmentedControl": [
+          "data-disabled",
+          "data-orientation",
+          "data-readonly",
+          "data-required"
+        ],
+        "SegmentedControlIndicator": [
+          "data-activation-direction",
+          "data-orientation",
+          "data-visible"
+        ],
+        "SegmentedControlItem": [
+          "data-checked",
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-unchecked"
+        ]
+      },
+      "dataSlots": {
+        "SegmentedControl": "segmented-control",
+        "SegmentedControlIndicator": "segmented-control-indicator",
+        "SegmentedControlItem": "segmented-control-item"
+      },
+      "parents": {
+        "SegmentedControl": [],
+        "SegmentedControlIndicator": [
+          "SegmentedControl"
+        ],
+        "SegmentedControlItem": [
+          "SegmentedControl"
+        ]
+      },
+      "parts": [
+        "SegmentedControl",
+        "SegmentedControlIndicator",
+        "SegmentedControlItem"
+      ],
+      "roots": [
+        "SegmentedControl"
+      ],
+      "title": "Segmented Control"
+    },
+    "@ui-sdk/react/select": {
+      "agentKey": {
+        "actions": [
+          "setOpen",
+          "setValue",
+          "clear",
+          "setQuery"
+        ],
+        "closed": true,
+        "reveals": false,
+        "secret": false,
+        "shown": false,
+        "source": "{ actions: [\"setOpen\", \"setValue\", \"clear\", \"setQuery\"], closed: true }"
+      },
+      "dataAttributes": {
+        "SelectArrow": [
+          "data-align",
+          "data-arrow-clamped",
+          "data-closed",
+          "data-open",
+          "data-side"
+        ],
+        "SelectClear": [
+          "data-disabled"
+        ],
+        "SelectContent": [
+          "data-align",
+          "data-closed",
+          "data-ending-style",
+          "data-has-icons",
+          "data-modality",
+          "data-open",
+          "data-presentation",
+          "data-side",
+          "data-starting-style"
+        ],
+        "SelectEmpty": [
+          "data-empty",
+          "data-loading"
+        ],
+        "SelectItem": [
+          "data-disabled",
+          "data-has-icon",
+          "data-highlighted",
+          "data-selected"
+        ],
+        "SelectItemIcon": [
+          "data-mirror"
+        ],
+        "SelectItemIndicator": [
+          "data-selected"
+        ],
+        "SelectItemText": [
+          "data-matched"
+        ],
+        "SelectLabel": [
+          "data-disabled",
+          "data-readonly",
+          "data-required"
+        ],
+        "SelectSelectAll": [
+          "data-disabled",
+          "data-highlighted",
+          "data-unchecked"
+        ],
+        "SelectStatus": [
+          "data-loading"
+        ],
+        "SelectTrigger": [
+          "data-closed",
+          "data-disabled",
+          "data-open",
+          "data-placeholder",
+          "data-readonly",
+          "data-required"
+        ],
+        "SelectValue": [
+          "data-placeholder"
+        ]
+      },
+      "dataSlots": {
+        "SelectArrow": "select-arrow",
+        "SelectClear": "select-clear",
+        "SelectContent": "select-content",
+        "SelectEmpty": "select-empty",
+        "SelectItem": "select-item",
+        "SelectItemIcon": "select-item-icon",
+        "SelectItemIndicator": "select-item-indicator",
+        "SelectItemText": "select-item-text",
+        "SelectLabel": "select-label",
+        "SelectSelectAll": "select-select-all",
+        "SelectStatus": "select-status",
+        "SelectTrigger": "select-trigger",
+        "SelectValue": "select-value"
+      },
+      "parents": {
+        "Select": [],
+        "SelectContent": [
+          "Select"
+        ],
+        "SelectItem": [
+          "SelectContent"
+        ],
+        "SelectLabel": [
+          "Select"
+        ],
+        "SelectTrigger": [
+          "Select"
+        ],
+        "SelectValue": [
+          "SelectTrigger"
+        ]
+      },
+      "parts": [
+        "Select",
+        "SelectArrow",
+        "SelectClear",
+        "SelectContent",
+        "SelectEmpty",
+        "SelectGroup",
+        "SelectGroupLabel",
+        "SelectInput",
+        "SelectItem",
+        "SelectItemIcon",
+        "SelectItemIndicator",
+        "SelectItemText",
+        "SelectItems",
+        "SelectLabel",
+        "SelectList",
+        "SelectScrollDownArrow",
+        "SelectScrollUpArrow",
+        "SelectSelectAll",
+        "SelectSeparator",
+        "SelectStatus",
+        "SelectTrigger",
+        "SelectValue",
+        "SelectValueIcon"
+      ],
+      "roots": [
+        "Select"
+      ],
+      "title": "Select"
+    },
+    "@ui-sdk/react/separator": {
+      "dataAttributes": {
+        "Separator": [
+          "data-orientation"
+        ]
+      },
+      "dataSlots": {
+        "Separator": "separator"
+      },
+      "parents": {},
+      "parts": [
+        "Separator"
+      ],
+      "roots": [],
+      "title": "Separator"
+    },
+    "@ui-sdk/react/slider": {
+      "dataAttributes": {
+        "Slider": [
+          "data-disabled",
+          "data-dragging",
+          "data-orientation"
+        ],
+        "SliderControl": [
+          "data-disabled",
+          "data-dragging",
+          "data-orientation"
+        ],
+        "SliderIndicator": [
+          "data-disabled",
+          "data-dragging",
+          "data-orientation"
+        ],
+        "SliderThumb": [
+          "data-disabled",
+          "data-dragging",
+          "data-index",
+          "data-orientation"
+        ],
+        "SliderTrack": [
+          "data-disabled",
+          "data-dragging",
+          "data-orientation"
+        ],
+        "SliderValue": [
+          "data-disabled",
+          "data-dragging",
+          "data-orientation"
+        ]
+      },
+      "dataSlots": {
+        "Slider": "slider",
+        "SliderControl": "slider-control",
+        "SliderIndicator": "slider-indicator",
+        "SliderThumb": "slider-thumb",
+        "SliderTrack": "slider-track",
+        "SliderValue": "slider-value"
+      },
+      "parents": {
+        "Slider": [],
+        "SliderControl": [
+          "Slider"
+        ],
+        "SliderIndicator": [
+          "SliderTrack"
+        ],
+        "SliderThumb": [
+          "SliderTrack"
+        ],
+        "SliderTrack": [
+          "SliderControl"
+        ],
+        "SliderValue": [
+          "Slider"
+        ]
+      },
+      "parts": [
+        "Slider",
+        "SliderControl",
+        "SliderIndicator",
+        "SliderThumb",
+        "SliderTrack",
+        "SliderValue"
+      ],
+      "roots": [
+        "Slider"
+      ],
+      "title": "Slider"
+    },
+    "@ui-sdk/react/switch": {
+      "dataAttributes": {
+        "Switch": [
+          "data-checked",
+          "data-disabled",
+          "data-invalid",
+          "data-readonly",
+          "data-required",
+          "data-unchecked"
+        ],
+        "SwitchThumb": [
+          "data-checked",
+          "data-disabled",
+          "data-readonly",
+          "data-required",
+          "data-unchecked"
+        ]
+      },
+      "dataSlots": {
+        "Switch": "switch",
+        "SwitchThumb": "switch-thumb"
+      },
+      "parents": {
+        "Switch": [],
+        "SwitchThumb": [
+          "Switch"
+        ]
+      },
+      "parts": [
+        "Switch",
+        "SwitchThumb"
+      ],
+      "roots": [
+        "Switch"
+      ],
+      "title": "Switch"
+    },
+    "@ui-sdk/react/tabs": {
+      "agentKey": {
+        "actions": [
+          "setValue"
+        ],
+        "closed": true,
+        "reveals": true,
+        "secret": false,
+        "shown": false,
+        "source": "{ actions: [\"setValue\"], closed: true, reveals: true }"
+      },
+      "dataAttributes": {
+        "Tabs": [
+          "data-activation-direction",
+          "data-orientation"
+        ],
+        "TabsIndicator": [
+          "data-activation-direction",
+          "data-orientation",
+          "data-visible"
+        ],
+        "TabsList": [
+          "data-activation-direction",
+          "data-has-icons",
+          "data-orientation"
+        ],
+        "TabsPanel": [
+          "data-activation-direction",
+          "data-ending-style",
+          "data-orientation",
+          "data-selected",
+          "data-starting-style"
+        ],
+        "TabsTab": [
+          "data-activation-direction",
+          "data-disabled",
+          "data-has-icon",
+          "data-orientation",
+          "data-selected"
+        ],
+        "TabsTabIcon": [
+          "data-mirror"
+        ]
+      },
+      "dataSlots": {
+        "Tabs": "tabs",
+        "TabsIndicator": "tabs-indicator",
+        "TabsList": "tabs-list",
+        "TabsPanel": "tabs-panel",
+        "TabsTab": "tabs-tab",
+        "TabsTabIcon": "tabs-tab-icon"
+      },
+      "parents": {
+        "Tabs": [],
+        "TabsList": [
+          "Tabs"
+        ],
+        "TabsPanel": [
+          "Tabs"
+        ],
+        "TabsTab": [
+          "TabsList"
+        ]
+      },
+      "parts": [
+        "Tabs",
+        "TabsIndicator",
+        "TabsList",
+        "TabsPanel",
+        "TabsTab",
+        "TabsTabIcon"
+      ],
+      "roots": [
+        "Tabs"
+      ],
+      "title": "Tabs"
+    },
+    "@ui-sdk/react/textarea": {
+      "dataAttributes": {
+        "Textarea": [
+          "data-disabled",
+          "data-filled",
+          "data-readonly",
+          "data-required"
+        ]
+      },
+      "dataSlots": {
+        "Textarea": "textarea"
+      },
+      "parents": {},
+      "parts": [
+        "Textarea"
+      ],
+      "roots": [],
+      "title": "Textarea"
+    },
+    "@ui-sdk/react/time-input": {
+      "dataAttributes": {
+        "TimeInput": [
+          "data-disabled",
+          "data-empty",
+          "data-invalid",
+          "data-readonly",
+          "data-required"
+        ],
+        "TimeInputSegment": [
+          "data-disabled",
+          "data-empty",
+          "data-invalid",
+          "data-readonly",
+          "data-required",
+          "data-type"
+        ]
+      },
+      "dataSlots": {
+        "TimeInput": "time-input",
+        "TimeInputSegment": "time-input-segment"
+      },
+      "parents": {
+        "TimeInput": [],
+        "TimeInputSegment": [
+          "TimeInput"
+        ]
+      },
+      "parts": [
+        "TimeInput",
+        "TimeInputSegment"
+      ],
+      "roots": [
+        "TimeInput"
+      ],
+      "title": "Time Input"
+    },
+    "@ui-sdk/react/timeline": {
+      "dataAttributes": {
+        "Timeline": [
+          "data-busy",
+          "data-orientation"
+        ],
+        "TimelineConnector": [
+          "data-complete",
+          "data-current",
+          "data-orientation",
+          "data-upcoming"
+        ],
+        "TimelineDescription": [
+          "data-complete",
+          "data-current",
+          "data-orientation",
+          "data-upcoming"
+        ],
+        "TimelineItem": [
+          "data-complete",
+          "data-current",
+          "data-first",
+          "data-last",
+          "data-orientation",
+          "data-upcoming"
+        ],
+        "TimelineMarker": [
+          "data-complete",
+          "data-current",
+          "data-orientation",
+          "data-upcoming"
+        ],
+        "TimelineTime": [
+          "data-complete",
+          "data-current",
+          "data-orientation",
+          "data-upcoming"
+        ],
+        "TimelineTitle": [
+          "data-complete",
+          "data-current",
+          "data-orientation",
+          "data-upcoming"
+        ]
+      },
+      "dataSlots": {
+        "Timeline": "timeline",
+        "TimelineConnector": "timeline-connector",
+        "TimelineDescription": "timeline-description",
+        "TimelineItem": "timeline-item",
+        "TimelineMarker": "timeline-marker",
+        "TimelineTime": "timeline-time",
+        "TimelineTitle": "timeline-title"
+      },
+      "parents": {
+        "Timeline": [],
+        "TimelineConnector": [
+          "TimelineItem"
+        ],
+        "TimelineDescription": [
+          "TimelineItem"
+        ],
+        "TimelineItem": [
+          "Timeline"
+        ],
+        "TimelineMarker": [
+          "TimelineItem"
+        ],
+        "TimelineTime": [
+          "TimelineItem"
+        ],
+        "TimelineTitle": [
+          "TimelineItem"
+        ]
+      },
+      "parts": [
+        "Timeline",
+        "TimelineConnector",
+        "TimelineDescription",
+        "TimelineItem",
+        "TimelineMarker",
+        "TimelineTime",
+        "TimelineTitle"
+      ],
+      "roots": [
+        "Timeline"
+      ],
+      "title": "Timeline"
+    },
+    "@ui-sdk/react/toast": {
+      "dataAttributes": {
+        "Toast": [
+          "data-ending-style",
+          "data-expanded",
+          "data-front",
+          "data-starting-style",
+          "data-type"
+        ],
+        "ToastAction": [
+          "data-pending"
+        ],
+        "ToastRegion": [
+          "data-align",
+          "data-expanded",
+          "data-keyboard",
+          "data-side"
+        ]
+      },
+      "dataSlots": {
+        "Toast": "toast",
+        "ToastAction": "toast-action",
+        "ToastRegion": "toast-region"
+      },
+      "parents": {
+        "Toast": [
+          "ToastRegion"
+        ],
+        "ToastAction": [
+          "Toast"
+        ],
+        "ToastClose": [
+          "Toast"
+        ],
+        "ToastDescription": [
+          "Toast"
+        ],
+        "ToastRegion": [],
+        "ToastTitle": [
+          "Toast"
+        ]
+      },
+      "parts": [
+        "Toast",
+        "ToastAction",
+        "ToastClose",
+        "ToastDescription",
+        "ToastRegion",
+        "ToastTitle"
+      ],
+      "roots": [
+        "ToastRegion"
+      ],
+      "title": "Toast"
+    },
+    "@ui-sdk/react/toggle": {
+      "dataAttributes": {
+        "Toggle": [
+          "data-disabled",
+          "data-has-icon",
+          "data-orientation",
+          "data-pressed"
+        ],
+        "ToggleGroup": [
+          "data-disabled",
+          "data-has-icons",
+          "data-orientation"
+        ],
+        "ToggleIcon": [
+          "data-mirror"
+        ]
+      },
+      "dataSlots": {
+        "Toggle": "toggle",
+        "ToggleGroup": "toggle-group",
+        "ToggleIcon": "toggle-icon"
+      },
+      "parents": {
+        "Toggle": [
+          "ToggleGroup"
+        ],
+        "ToggleGroup": [],
+        "ToggleIcon": [
+          "Toggle"
+        ]
+      },
+      "parts": [
+        "Toggle",
+        "ToggleGroup",
+        "ToggleIcon"
+      ],
+      "roots": [
+        "Toggle",
+        "ToggleGroup"
+      ],
+      "title": "Toggle"
+    },
+    "@ui-sdk/react/token-input": {
+      "dataAttributes": {
+        "TokenInputEditor": [
+          "data-disabled",
+          "data-empty",
+          "data-readonly"
+        ],
+        "TokenInputToken": [
+          "data-disabled",
+          "data-pending",
+          "data-readonly",
+          "data-selected",
+          "data-slot",
+          "data-token-type",
+          "data-unresolved"
+        ],
+        "TokenInputTokenRemove": [
+          "data-disabled",
+          "data-readonly"
+        ]
+      },
+      "dataSlots": {
+        "TokenInputEditor": "token-input-editor",
+        "TokenInputToken": "token-input-token",
+        "TokenInputTokenRemove": "token-input-token-remove"
+      },
+      "parents": {
+        "TokenInput": [],
+        "TokenInputEditor": [
+          "TokenInput"
+        ],
+        "TokenInputToken": [],
+        "TokenInputTokenRemove": [
+          "TokenInputToken"
+        ]
+      },
+      "parts": [
+        "TokenInput",
+        "TokenInputEditor",
+        "TokenInputToken",
+        "TokenInputTokenRemove"
+      ],
+      "roots": [
+        "TokenInput",
+        "TokenInputToken"
+      ],
+      "title": "Token Input"
+    },
+    "@ui-sdk/react/toolbar": {
+      "dataAttributes": {
+        "Toolbar": [
+          "data-disabled",
+          "data-orientation"
+        ],
+        "ToolbarButton": [
+          "data-disabled",
+          "data-orientation"
+        ],
+        "ToolbarGroup": [
+          "data-disabled",
+          "data-orientation"
+        ],
+        "ToolbarInput": [
+          "data-disabled",
+          "data-orientation"
+        ],
+        "ToolbarLink": [
+          "data-disabled",
+          "data-orientation"
+        ],
+        "ToolbarSeparator": [
+          "data-orientation"
+        ]
+      },
+      "dataSlots": {
+        "Toolbar": "toolbar",
+        "ToolbarButton": "toolbar-button",
+        "ToolbarGroup": "toolbar-group",
+        "ToolbarInput": "toolbar-input",
+        "ToolbarLink": "toolbar-link",
+        "ToolbarSeparator": "toolbar-separator"
+      },
+      "parents": {
+        "Toolbar": [],
+        "ToolbarButton": [
+          "Toolbar",
+          "ToolbarGroup"
+        ],
+        "ToolbarGroup": [
+          "Toolbar"
+        ],
+        "ToolbarInput": [
+          "Toolbar"
+        ],
+        "ToolbarLink": [
+          "Toolbar"
+        ],
+        "ToolbarSeparator": [
+          "Toolbar"
+        ]
+      },
+      "parts": [
+        "Toolbar",
+        "ToolbarButton",
+        "ToolbarGroup",
+        "ToolbarInput",
+        "ToolbarLink",
+        "ToolbarSeparator"
+      ],
+      "roots": [
+        "Toolbar"
+      ],
+      "title": "Toolbar"
+    },
+    "@ui-sdk/react/tooltip": {
+      "dataAttributes": {
+        "TooltipArrow": [
+          "data-align",
+          "data-arrow-clamped",
+          "data-closed",
+          "data-open",
+          "data-side"
+        ],
+        "TooltipContent": [
+          "data-align",
+          "data-closed",
+          "data-ending-style",
+          "data-open",
+          "data-side",
+          "data-starting-style"
+        ]
+      },
+      "dataSlots": {
+        "TooltipArrow": "tooltip-arrow",
+        "TooltipContent": "tooltip-content"
+      },
+      "parents": {
+        "Tooltip": [],
+        "TooltipArrow": [
+          "TooltipContent"
+        ],
+        "TooltipContent": [
+          "Tooltip"
+        ],
+        "TooltipShortcut": [
+          "TooltipContent"
+        ],
+        "TooltipTrigger": [
+          "Tooltip"
+        ]
+      },
+      "parts": [
+        "Tooltip",
+        "TooltipArrow",
+        "TooltipContent",
+        "TooltipShortcut",
+        "TooltipTrigger"
+      ],
+      "roots": [
+        "Tooltip"
+      ],
+      "title": "Tooltip"
+    },
+    "@ui-sdk/react/tree": {
+      "dataAttributes": {
+        "TreeGroup": [
+          "data-closed",
+          "data-open"
+        ],
+        "TreeItem": [
+          "data-branch",
+          "data-checked",
+          "data-current",
+          "data-disabled",
+          "data-expanded",
+          "data-failed",
+          "data-indeterminate",
+          "data-level",
+          "data-loading",
+          "data-pending",
+          "data-selected",
+          "data-unchecked"
+        ],
+        "TreeItemCheckbox": [
+          "data-checked",
+          "data-indeterminate",
+          "data-unchecked"
+        ],
+        "TreeItemIndicator": [
+          "data-branch",
+          "data-expanded",
+          "data-failed",
+          "data-level",
+          "data-loading",
+          "data-pending"
+        ],
+        "TreeItemLabel": [
+          "data-branch",
+          "data-current",
+          "data-disabled",
+          "data-expanded",
+          "data-failed",
+          "data-level",
+          "data-loading",
+          "data-pending",
+          "data-selected"
+        ]
+      },
+      "dataSlots": {
+        "TreeGroup": "tree-group",
+        "TreeItem": "tree-item",
+        "TreeItemCheckbox": "tree-checkbox",
+        "TreeItemIndicator": "tree-indicator",
+        "TreeItemLabel": "tree-label"
+      },
+      "parents": {
+        "Tree": [],
+        "TreeGroup": [
+          "TreeItem"
+        ],
+        "TreeItem": [
+          "Tree",
+          "TreeGroup"
+        ],
+        "TreeItemIndicator": [
+          "TreeItemLabel"
+        ],
+        "TreeItemLabel": [
+          "TreeItem"
+        ]
+      },
+      "parts": [
+        "Tree",
+        "TreeGroup",
+        "TreeItem",
+        "TreeItemCheckbox",
+        "TreeItemIndicator",
+        "TreeItemLabel",
+        "TreeItems"
+      ],
+      "roots": [
+        "Tree"
+      ],
+      "title": "Tree"
+    },
+    "@ui-sdk/react/trigger-menu": {
+      "dataAttributes": {
+        "TriggerMenuContent": [
+          "data-align",
+          "data-closed",
+          "data-ending-style",
+          "data-has-icons",
+          "data-open",
+          "data-side",
+          "data-starting-style",
+          "data-trigger"
+        ],
+        "TriggerMenuEmpty": [
+          "data-empty",
+          "data-loading"
+        ],
+        "TriggerMenuInput": [
+          "data-closed",
+          "data-open",
+          "data-trigger"
+        ],
+        "TriggerMenuItem": [
+          "data-disabled",
+          "data-has-icon",
+          "data-highlighted"
+        ],
+        "TriggerMenuItemIcon": [
+          "data-mirror"
+        ]
+      },
+      "dataSlots": {
+        "TriggerMenuContent": "trigger-menu-content",
+        "TriggerMenuEmpty": "trigger-menu-empty",
+        "TriggerMenuInput": "trigger-menu-input",
+        "TriggerMenuItem": "trigger-menu-item",
+        "TriggerMenuItemIcon": "trigger-menu-item-icon"
+      },
+      "parents": {
+        "TriggerMenu": [],
+        "TriggerMenuContent": [
+          "TriggerMenu"
+        ],
+        "TriggerMenuEmpty": [
+          "TriggerMenuContent"
+        ],
+        "TriggerMenuInput": [
+          "TriggerMenu"
+        ],
+        "TriggerMenuItem": [
+          "TriggerMenuList"
+        ],
+        "TriggerMenuList": [
+          "TriggerMenuContent"
+        ],
+        "TriggerMenuStatus": [
+          "TriggerMenu"
+        ]
+      },
+      "parts": [
+        "TriggerMenu",
+        "TriggerMenuContent",
+        "TriggerMenuEmpty",
+        "TriggerMenuGroup",
+        "TriggerMenuGroupLabel",
+        "TriggerMenuHint",
+        "TriggerMenuInput",
+        "TriggerMenuItem",
+        "TriggerMenuItemIcon",
+        "TriggerMenuItems",
+        "TriggerMenuList",
+        "TriggerMenuSeparator",
+        "TriggerMenuStatus"
+      ],
+      "roots": [
+        "TriggerMenu"
+      ],
+      "title": "Trigger Menu"
+    },
+    "@ui-sdk/react/waterfall": {
+      "dataAttributes": {
+        "WaterfallBar": [
+          "data-branch",
+          "data-expanded",
+          "data-level",
+          "data-selected"
+        ],
+        "WaterfallCell": [
+          "data-branch",
+          "data-expanded",
+          "data-level",
+          "data-selected"
+        ],
+        "WaterfallIndicator": [
+          "data-branch",
+          "data-expanded",
+          "data-level"
+        ],
+        "WaterfallMark": [
+          "data-outside"
+        ],
+        "WaterfallRow": [
+          "data-branch",
+          "data-expanded",
+          "data-level",
+          "data-selected"
+        ],
+        "WaterfallRowHeader": [
+          "data-branch",
+          "data-expanded",
+          "data-level",
+          "data-selected"
+        ]
+      },
+      "dataSlots": {
+        "WaterfallBar": "waterfall-bar",
+        "WaterfallCell": "waterfall-cell",
+        "WaterfallIndicator": "waterfall-indicator",
+        "WaterfallMark": "waterfall-mark",
+        "WaterfallRow": "waterfall-row",
+        "WaterfallRowHeader": "waterfall-row-header"
+      },
+      "parents": {
+        "Waterfall": [],
+        "WaterfallAxis": [
+          "WaterfallColumnHeader"
+        ],
+        "WaterfallBar": [
+          "WaterfallRow"
+        ],
+        "WaterfallCell": [
+          "WaterfallRow"
+        ],
+        "WaterfallColumnHeader": [
+          "WaterfallHeaderRow"
+        ],
+        "WaterfallHeaderRow": [
+          "Waterfall"
+        ],
+        "WaterfallIndicator": [
+          "WaterfallRowHeader"
+        ],
+        "WaterfallMark": [
+          "WaterfallColumnHeader"
+        ],
+        "WaterfallRow": [
+          "Waterfall"
+        ],
+        "WaterfallRowHeader": [
+          "WaterfallRow"
+        ],
+        "WaterfallTick": [
+          "WaterfallAxis"
+        ]
+      },
+      "parts": [
+        "Waterfall",
+        "WaterfallAxis",
+        "WaterfallBar",
+        "WaterfallCell",
+        "WaterfallColumnHeader",
+        "WaterfallHeaderRow",
+        "WaterfallIndicator",
+        "WaterfallMark",
+        "WaterfallRow",
+        "WaterfallRowHeader",
+        "WaterfallTick"
+      ],
+      "roots": [
+        "Waterfall"
+      ],
+      "title": "Waterfall"
+    }
+  },
+  "coreEntries": [
+    "@ui-sdk/core",
+    "@ui-sdk/core/accordion",
+    "@ui-sdk/core/agent",
+    "@ui-sdk/core/alert-dialog",
+    "@ui-sdk/core/async-options",
+    "@ui-sdk/core/autocomplete",
+    "@ui-sdk/core/avatar",
+    "@ui-sdk/core/button",
+    "@ui-sdk/core/calendar",
+    "@ui-sdk/core/carousel",
+    "@ui-sdk/core/checkbox",
+    "@ui-sdk/core/collapsible",
+    "@ui-sdk/core/color",
+    "@ui-sdk/core/color-picker",
+    "@ui-sdk/core/combobox",
+    "@ui-sdk/core/command",
+    "@ui-sdk/core/date",
+    "@ui-sdk/core/date-input",
+    "@ui-sdk/core/date-picker",
+    "@ui-sdk/core/dialog",
+    "@ui-sdk/core/drawer",
+    "@ui-sdk/core/field",
+    "@ui-sdk/core/file-input",
+    "@ui-sdk/core/gesture",
+    "@ui-sdk/core/history",
+    "@ui-sdk/core/hover-card",
+    "@ui-sdk/core/image",
+    "@ui-sdk/core/image-cropper",
+    "@ui-sdk/core/input",
+    "@ui-sdk/core/label",
+    "@ui-sdk/core/layer.css",
+    "@ui-sdk/core/listbox",
+    "@ui-sdk/core/menu",
+    "@ui-sdk/core/menubar",
+    "@ui-sdk/core/meter",
+    "@ui-sdk/core/navigation-menu",
+    "@ui-sdk/core/number",
+    "@ui-sdk/core/number-input",
+    "@ui-sdk/core/observe",
+    "@ui-sdk/core/otp-input",
+    "@ui-sdk/core/overlays",
+    "@ui-sdk/core/pagination",
+    "@ui-sdk/core/password-input",
+    "@ui-sdk/core/popover",
+    "@ui-sdk/core/progress",
+    "@ui-sdk/core/radio",
+    "@ui-sdk/core/rating",
+    "@ui-sdk/core/renderer",
+    "@ui-sdk/core/resizable",
+    "@ui-sdk/core/scroll-area",
+    "@ui-sdk/core/segmented-control",
+    "@ui-sdk/core/select",
+    "@ui-sdk/core/separator",
+    "@ui-sdk/core/shortcuts",
+    "@ui-sdk/core/slider",
+    "@ui-sdk/core/switch",
+    "@ui-sdk/core/tabs",
+    "@ui-sdk/core/testing",
+    "@ui-sdk/core/text-match",
+    "@ui-sdk/core/time-input",
+    "@ui-sdk/core/timeline",
+    "@ui-sdk/core/toast",
+    "@ui-sdk/core/toggle",
+    "@ui-sdk/core/token-input",
+    "@ui-sdk/core/toolbar",
+    "@ui-sdk/core/tooltip",
+    "@ui-sdk/core/tree",
+    "@ui-sdk/core/trigger-menu",
+    "@ui-sdk/core/waterfall",
+    "@ui-sdk/core/web.css"
+  ],
+  "entries": [
+    "@ui-sdk/react/accordion",
+    "@ui-sdk/react/agent",
+    "@ui-sdk/react/alert-dialog",
+    "@ui-sdk/react/async-options",
+    "@ui-sdk/react/autocomplete",
+    "@ui-sdk/react/avatar",
+    "@ui-sdk/react/button",
+    "@ui-sdk/react/calendar",
+    "@ui-sdk/react/carousel",
+    "@ui-sdk/react/checkbox",
+    "@ui-sdk/react/collapsible",
+    "@ui-sdk/react/color",
+    "@ui-sdk/react/color-picker",
+    "@ui-sdk/react/combobox",
+    "@ui-sdk/react/command",
+    "@ui-sdk/react/date",
+    "@ui-sdk/react/date-input",
+    "@ui-sdk/react/date-picker",
+    "@ui-sdk/react/dialog",
+    "@ui-sdk/react/drawer",
+    "@ui-sdk/react/field",
+    "@ui-sdk/react/file-input",
+    "@ui-sdk/react/gesture",
+    "@ui-sdk/react/history",
+    "@ui-sdk/react/hover-card",
+    "@ui-sdk/react/image",
+    "@ui-sdk/react/image-cropper",
+    "@ui-sdk/react/input",
+    "@ui-sdk/react/label",
+    "@ui-sdk/react/listbox",
+    "@ui-sdk/react/menu",
+    "@ui-sdk/react/menubar",
+    "@ui-sdk/react/meter",
+    "@ui-sdk/react/navigation-menu",
+    "@ui-sdk/react/number",
+    "@ui-sdk/react/number-input",
+    "@ui-sdk/react/observe",
+    "@ui-sdk/react/otp-input",
+    "@ui-sdk/react/overlays",
+    "@ui-sdk/react/pagination",
+    "@ui-sdk/react/password-input",
+    "@ui-sdk/react/popover",
+    "@ui-sdk/react/preferences",
+    "@ui-sdk/react/primitive",
+    "@ui-sdk/react/progress",
+    "@ui-sdk/react/radio",
+    "@ui-sdk/react/rating",
+    "@ui-sdk/react/resizable",
+    "@ui-sdk/react/scroll-area",
+    "@ui-sdk/react/segmented-control",
+    "@ui-sdk/react/select",
+    "@ui-sdk/react/separator",
+    "@ui-sdk/react/shortcuts",
+    "@ui-sdk/react/slider",
+    "@ui-sdk/react/switch",
+    "@ui-sdk/react/tabs",
+    "@ui-sdk/react/text-match",
+    "@ui-sdk/react/textarea",
+    "@ui-sdk/react/time-input",
+    "@ui-sdk/react/timeline",
+    "@ui-sdk/react/toast",
+    "@ui-sdk/react/toggle",
+    "@ui-sdk/react/token-input",
+    "@ui-sdk/react/toolbar",
+    "@ui-sdk/react/tooltip",
+    "@ui-sdk/react/tree",
+    "@ui-sdk/react/trigger-menu",
+    "@ui-sdk/react/waterfall"
+  ],
+  "supportedRange": ">=0.1.0-beta.24 <0.1.0",
+  "version": "0.1.0-beta.24"
+}

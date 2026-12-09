@@ -3,6 +3,7 @@ import path from "node:path";
 import { type ParseError, parse } from "jsonc-parser";
 import { glob } from "tinyglobby";
 import { compareCodeUnits } from "./deterministic-order";
+import { isUiSdkRangeSupported } from "./ui-sdk/manifest";
 
 type JsonObject = Record<string, unknown>;
 
@@ -265,12 +266,11 @@ const UI_SDK_CORE_PACKAGE = "@ui-sdk/core";
 
 /**
  * Whether the rules know the declared `@ui-sdk/react` range (plan decision
- * D5). Until the generated UI SDK manifest supplies a supported range, any
- * declared `@ui-sdk/react` counts as supported; a project that declares only
- * `@ui-sdk/core` has no React bindings for the rules to check.
+ * D5): it overlaps the generated manifest's `supportedRange`. A project that
+ * declares only `@ui-sdk/core` has no React bindings for the rules to check.
  */
 const isSupportedUiSdkVersion = (reactVersion: string | null): boolean =>
-  reactVersion !== null;
+  reactVersion !== null && isUiSdkRangeSupported(reactVersion);
 
 /**
  * A monorepo may hoist shared dependencies into the workspace root manifest,

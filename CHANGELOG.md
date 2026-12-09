@@ -15,6 +15,14 @@ stable releases published under `latest`.
   are the declared ranges; `supported` says whether the rules know the
   `@ui-sdk/react` version). It is present only for UI SDK projects, and a
   workspace report carries it when any scanned package uses UI SDK.
+- The CLI ships a generated UI SDK manifest for the upcoming UI SDK rules:
+  every public `@ui-sdk/react` and `@ui-sdk/core` entry, and for each of the
+  55 shipped components its parts, Composition-tree parents, data slots and
+  attributes, and `agent` key, read from the docs and type declarations of
+  the pinned `@ui-sdk/react@0.1.0-beta.24`. A hand-curated overlay adds the
+  naming, secret-field and confirm facts the trees don't carry.
+  `pnpm docs:ui-sdk` regenerates it, and `pnpm docs:check` fails when it's
+  stale. No rules use it yet.
 
 ### Changed
 
@@ -23,6 +31,11 @@ stable releases published under `latest`.
   GitHub Action (which reads `score` and `grade`) is unaffected. The hosted
   API's OpenAPI document gains `uiSdk` and now lists every framework adapter
   in `framework.adapter`.
+- `uiSdk.supported` now comes from the manifest's supported range,
+  `>=0.1.0-beta.24 <0.1.0`: this beta and later prereleases of 0.1.0. A
+  declared `@ui-sdk/react` range that can't reach it (such as
+  `0.1.0-beta.20`) reports `false`; one that isn't a semver range
+  (`workspace:*`, `catalog:`, `latest`) still reports `true`.
 - A UI SDK app without `components.json` is no longer told to add shadcn
   config: discovery drops the "components.json was not found" warning and
   `shadcn-config-present` is not applicable for it. A project that has
