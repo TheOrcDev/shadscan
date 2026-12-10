@@ -60,6 +60,14 @@ stable releases published under `latest`.
     `@ui-sdk/react/select`, and a part imported from the root maps to its
     component's entry). An unlisted entry is an advisory instead when the
     declared `@ui-sdk/react` version is outside the manifest's range.
+  - `ui-sdk-layer-css-imported` checks, for apps that render UI SDK
+    components, that `@ui-sdk/core/layer.css` (or `web.css`, which bundles
+    it) is imported. It looks in the global stylesheet (discovery's
+    stylesheet, or the one the root layout or entry module imports),
+    following its local `@import`s, and also accepts an import from
+    JavaScript. A missing import fails; one that comes after
+    `@import "tailwindcss"`, a project with no global stylesheet, and a CSS
+    Modules-only project are advisories.
 
 ### Changed
 
@@ -82,7 +90,7 @@ stable releases published under `latest`.
   `shadcn-config-present` is not applicable for it. A project that has
   `components.json` (parseable or not) is checked as before, with or without
   UI SDK.
-- Advance the bundled ruleset to `2026.12.50` (from `2026.11.47`) for the
+- Advance the bundled ruleset to `2026.12.51` (from `2026.11.47`) for the
   `shadcn-config-present` change and the UI SDK rules above. Reports carry
   the new ruleset version; scores change only for UI SDK apps without
   `components.json`.

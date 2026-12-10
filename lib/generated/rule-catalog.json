@@ -59,6 +59,18 @@
         "core"
       ],
       "category": "foundation",
+      "confidence": "low",
+      "description": "Checks that UI SDK apps import @ui-sdk/core/layer.css (or web.css) from the global stylesheet, above Tailwind, or from the app's entry.",
+      "id": "ui-sdk-layer-css-imported",
+      "maxScore": 2,
+      "severity": "warning",
+      "title": "UI SDK layer.css is imported"
+    },
+    {
+      "adapters": [
+        "core"
+      ],
+      "category": "foundation",
       "confidence": "high",
       "description": "Checks whether the app has a parseable shadcn components.json.",
       "id": "shadcn-config-present",
@@ -821,5 +833,5 @@
       "title": "dialogs have accessible names"
     }
   ],
-  "rulesetVersion": "2026.12.50"
+  "rulesetVersion": "2026.12.51"
 }

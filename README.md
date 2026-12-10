@@ -16,7 +16,7 @@
   <a href="https://www.shadscan.com">Website</a> ·
   <a href="https://www.shadscan.com/scan">Scan a repository</a> ·
   <a href="https://www.shadscan.com/docs">Docs</a> ·
-  <a href="docs/rules.md">64 rules</a> ·
+  <a href="docs/rules.md">65 rules</a> ·
   <a href="https://www.shadscan.com/sponsors">Sponsor</a>
 </p>
 
@@ -166,7 +166,7 @@ navigations remain blocked. Reports use the resolved origin as their target;
 human output also identifies the originally requested origin when it changed.
 
 This rendered UI suite is separate from the default static source audit. Its
-overflow check does not add a rule, score, or grade, and it leaves the 64-rule
+overflow check does not add a rule, score, or grade, and it leaves the 65-rule
 catalog and existing `mobile-overflow-absent` advisory unchanged. Shadscan does
 not start or build the target app, so start it yourself first or pass a deployed
 URL. The command can run outside a project directory.
@@ -272,14 +272,14 @@ files. Details and per-client setup live in [docs/mcp.md](docs/mcp.md).
 
 ## What It Checks
 
-The bundled ruleset contains 64 deterministic checks across six weighted
+The bundled ruleset contains 65 deterministic checks across six weighted
 categories. A seventh, Agent-ready UI, applies only to apps that declare
 `@ui-sdk/react` and has no rules yet; reports for other apps leave it out.
 
 | Category | Examples |
 | --- | --- |
 | Agent-ready UI | UI SDK apps only; rules are coming in later releases |
-| Foundation | shadcn config or aligned UI SDK packages and entries, mounted theme provider, metadata, favicon, not-found and error boundaries |
+| Foundation | shadcn config or UI SDK packages, entries and layer.css, mounted theme provider, metadata, favicon, not-found and error boundaries |
 | Interaction | dark-mode and command-menu shortcuts, safe global hotkeys, mobile navigation, focus visibility |
 | States | loading and Suspense fallbacks, empty states, retryable errors, pending actions, mounted toasts |
 | Accessibility | names and labels, semantic controls, alt text, landmarks, live regions, keyboard and focus behavior |
