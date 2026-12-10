@@ -314,7 +314,7 @@ export default function DocsPage() {
             This is a rendered UI suite, not another source-audit rule.
             Horizontal overflow is its first check, and more deterministic UI
             checks can be added to the same command. The current check produces
-            no score or grade and does not change the 67-rule catalog, ruleset,
+            no score or grade and does not change the 68-rule catalog, ruleset,
             audit schema, or existing <code>mobile-overflow-absent</code>{" "}
             advisory.
           </p>

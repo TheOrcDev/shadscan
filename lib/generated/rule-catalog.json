@@ -58,6 +58,18 @@
       "adapters": [
         "core"
       ],
+      "category": "agent-ready",
+      "confidence": "low",
+      "description": "Checks that files rendering UI SDK components use UI SDK parts, not native button, input, textarea or select elements or a bare FieldControl, which agents can't see.",
+      "id": "ui-sdk-controls-are-parts",
+      "maxScore": 4,
+      "severity": "warning",
+      "title": "UI SDK controls are parts"
+    },
+    {
+      "adapters": [
+        "core"
+      ],
       "category": "foundation",
       "confidence": "low",
       "description": "Checks that UI SDK apps declare @ui-sdk/react and @ui-sdk/core at the same version, with React 19 and, under TypeScript, @types/react 19.2.10 or newer.",
@@ -857,5 +869,5 @@
       "title": "dialogs have accessible names"
     }
   ],
-  "rulesetVersion": "2026.12.53"
+  "rulesetVersion": "2026.12.54"
 }

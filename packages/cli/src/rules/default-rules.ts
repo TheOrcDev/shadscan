@@ -50,6 +50,7 @@ import { themeHydrationSafeRule } from "./theme-hydration-safe";
 import { themeProviderMountedInShellRule } from "./theme-provider-mounted-in-shell";
 import { toastProviderMountedRule } from "./toast-provider-mounted";
 import { uiSdkAgentContextPresentRule } from "./ui-sdk-agent-context-present";
+import { uiSdkControlsArePartsRule } from "./ui-sdk-controls-are-parts";
 import { uiSdkControlsNamedRule } from "./ui-sdk-controls-named";
 import { uiSdkLayerCssImportedRule } from "./ui-sdk-layer-css-imported";
 import { uiSdkPackagesAlignedRule } from "./ui-sdk-packages-aligned";
@@ -60,6 +61,7 @@ const defaultRules = [
   // UI SDK rules lead their categories (they run only for UI SDK apps).
   uiSdkAgentContextPresentRule,
   uiSdkControlsNamedRule,
+  uiSdkControlsArePartsRule,
   uiSdkPackagesAlignedRule,
   uiSdkPublicEntriesOnlyRule,
   uiSdkLayerCssImportedRule,

@@ -96,6 +96,15 @@ stable releases published under `latest`.
     or `aria-hidden` are skipped. A spread, a `render` function, children
     that are a function of state, or a component child whose text can't be
     read is an advisory that names the boundary.
+  - `ui-sdk-controls-are-parts` (Agent-ready UI) flags native `button`,
+    `input` (except `type="hidden"`), `textarea` and `select` elements, and
+    a bare `FieldControl`, in files that render `@ui-sdk/react` components
+    and the components they mount: agents only see UI SDK parts. A native
+    element passed as a part's `render` element (or returned by its
+    `render` function) is fine. The fail gives the count and the first 5,
+    each naming the part to use (`<input type="checkbox">` becomes
+    `Checkbox`). Controls that all sit inside `data-agent-hidden` are an
+    advisory, since hiding them is deliberate.
 
 ### Changed
 
@@ -118,7 +127,7 @@ stable releases published under `latest`.
   `shadcn-config-present` is not applicable for it. A project that has
   `components.json` (parseable or not) is checked as before, with or without
   UI SDK.
-- Advance the bundled ruleset to `2026.12.53` (from `2026.11.47`) for the
+- Advance the bundled ruleset to `2026.12.54` (from `2026.11.47`) for the
   `shadcn-config-present` change and the UI SDK rules above. Reports carry
   the new ruleset version; scores change only for UI SDK apps without
   `components.json`.
