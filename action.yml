@@ -22,8 +22,9 @@ inputs:
     default: next
   category:
     description: >-
-      Run only one audit category (foundation, interaction, states,
-      accessibility, forms, or production-polish).
+      Run only one audit category (agent-ready, foundation, interaction,
+      states, accessibility, forms, or production-polish). agent-ready rules
+      run only for projects that declare @ui-sdk/react.
     required: false
     default: ""
   fail-under:

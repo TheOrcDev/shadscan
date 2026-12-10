@@ -55,6 +55,7 @@ const SETUP_FLAGS = {
 
 /** Values `--category` accepts; cross-checked against the CLI in tests. */
 const CLI_CATEGORIES = [
+  "agent-ready",
   "foundation",
   "interaction",
   "states",

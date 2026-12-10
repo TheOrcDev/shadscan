@@ -49,6 +49,7 @@ interface WarningsAlertProps {
 
 const CATEGORY_TITLES = {
   accessibility: "Accessibility",
+  "agent-ready": "Agent-ready UI",
   forms: "Forms and Data Entry",
   foundation: "Foundation",
   interaction: "Interaction",

@@ -1,5 +1,5 @@
 import type { AgentWorkItem, AuditEvidence, AuditReport } from "./audit";
-import { AuditReportSchema } from "./audit";
+import { AuditReportSchema, getCategoryPriority } from "./audit";
 import { compareCodeUnits } from "./deterministic-order";
 
 const AGENT_PROMPT_VERSION = 5 as const;
@@ -56,6 +56,8 @@ const sortWorkItems = (workItems: AgentWorkItem[]): AgentWorkItem[] =>
     }))
     .sort(
       (left, right) =>
+        getCategoryPriority(left.categories) -
+          getCategoryPriority(right.categories) ||
         PRIORITY_ORDER[left.priority] - PRIORITY_ORDER[right.priority] ||
         DISPOSITION_ORDER[left.disposition] -
           DISPOSITION_ORDER[right.disposition] ||

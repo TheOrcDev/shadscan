@@ -120,6 +120,7 @@ const WEB_SCAN_COMPLETE_FIXTURE = {
           },
         ],
       },
+      agentReady: null,
       categories: [
         {
           applicable: true,

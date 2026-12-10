@@ -4,6 +4,7 @@ export type {
   ActionablePriority,
   AgentActionable,
   AgentHandoff,
+  AgentReadyHeadline,
   AgentVerification,
   AgentWorkItem,
   AuditCategory,

@@ -56,6 +56,13 @@ const ScanResultSchema = VersionsSchema.extend({
   actionables: z.array(ActionableSummarySchema),
   /** Set when the actionable list was capped; explains what was kept. */
   actionablesNote: z.string().nullable(),
+  /** The primary score; null when `agent-ready` doesn't apply. */
+  agentReady: z
+    .object({
+      grade: z.string(),
+      score: z.number(),
+    })
+    .nullable(),
   countsByCategory: z.record(z.string(), z.number()),
   findings: z.array(z.unknown()).nullable(),
   grade: z.string().nullable(),

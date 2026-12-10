@@ -180,6 +180,9 @@ test("documents the CLI before the optional agent workflow", async ({
     page.getByRole("link", { exact: true, name: "UI checks" })
   ).toHaveAttribute("href", "#ui-check");
   await expect(page.getByText("production-polish")).toBeVisible();
+  await expect(
+    page.locator("#options").getByText("agent-ready", { exact: true }).first()
+  ).toBeVisible();
 
   const uiCheck = page.locator("#ui-check");
   await expect(uiCheck).toContainText(

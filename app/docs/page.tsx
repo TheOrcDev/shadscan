@@ -370,15 +370,17 @@ export default function DocsPage() {
             ))}
           </dl>
           <p>
-            Categories are <code>foundation</code>, <code>interaction</code>,{" "}
-            <code>states</code>, <code>accessibility</code>, <code>forms</code>,
-            and <code>production-polish</code>. The <code>--prompt</code> and{" "}
-            <code>--json</code> aliases cannot be combined with each other or
-            with <code>--format</code>. <code>--apply</code> requires human
-            output, and <code>--agent</code> requires <code>--apply</code>. In
-            rendered UI mode, only human or JSON output is available;
-            source-audit paths, score, category, prompt, agent,
-            project-selection, and roast options are rejected.
+            Categories are <code>agent-ready</code>, <code>foundation</code>,{" "}
+            <code>interaction</code>, <code>states</code>,{" "}
+            <code>accessibility</code>, <code>forms</code>, and{" "}
+            <code>production-polish</code>. <code>agent-ready</code> rules run
+            only for projects that declare <code>@ui-sdk/react</code>. The{" "}
+            <code>--prompt</code> and <code>--json</code> aliases cannot be
+            combined with each other or with <code>--format</code>.{" "}
+            <code>--apply</code> requires human output, and <code>--agent</code>{" "}
+            requires <code>--apply</code>. In rendered UI mode, only human or
+            JSON output is available; source-audit paths, score, category,
+            prompt, agent, project-selection, and roast options are rejected.
           </p>
         </section>
 

@@ -1,4 +1,5 @@
 const HOSTED_AUDIT_CATEGORIES = [
+  "agent-ready",
   "foundation",
   "interaction",
   "states",
@@ -14,7 +15,7 @@ const JSON_MEDIA_TYPE = "application/json";
 
 const PUBLIC_CONTRACT_VERSIONS = {
   prompt: 5,
-  report: 10,
+  report: 11,
   scan: HOSTED_SCAN_SCHEMA_VERSION,
 } as const;
 

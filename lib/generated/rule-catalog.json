@@ -1,6 +1,10 @@
 {
   "categories": [
     {
+      "id": "agent-ready",
+      "title": "Agent-ready UI"
+    },
+    {
       "id": "foundation",
       "title": "Foundation"
     },

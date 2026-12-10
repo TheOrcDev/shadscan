@@ -109,6 +109,15 @@ shadscan --check-ui <url> [--route <path> ...]
   a deterministic ASCII bar with color disabled by default. `NO_COLOR` always
   wins, while `FORCE_COLOR` can explicitly color the ASCII fallback.
 - `--format json` and `--json` write one versioned JSON report to stdout.
+- Every JSON report carries `agentReady`, the primary Agent-ready UI score:
+  `{ "score", "grade" }` for the `agent-ready` category on its own, scored and
+  graded like `score`. It is `null` when the category doesn't apply or none
+  of its rules affected the score. `categories` lists every other category
+  whether or not it applies, but lists `agent-ready` only when the project
+  declares `@ui-sdk/react` or `--category agent-ready` selected it, and
+  `scope.categories` follows the same rule; reports for other projects don't
+  change. A workspace report's `agentReady` pools its applications' findings,
+  as `score` does.
 - A workspace report's `coverage.source` is `partial` when any audited
   package's coverage is partial. Its `warnings` concatenate every package's
   warnings, each prefixed with `<packageDir>: ` (`(root): ` for a package at
@@ -182,6 +191,12 @@ shadscan --check-ui <url> [--route <path> ...]
   leading-zero values are rejected as invalid arguments with exit status `1`
   rather than read as a threshold, so an unset variable cannot disable the
   gate.
+- `--category <category>` runs one audit category: `agent-ready`,
+  `foundation`, `interaction`, `states`, `accessibility`, `forms`, or
+  `production-polish`. `agent-ready` rules run only for projects that declare
+  `@ui-sdk/react`; anywhere else `--category agent-ready` runs no rules and
+  reports an unassessed score.
+- `--fail-under` gates the overall `score`, not `agentReady`.
 - Launching an agent never clears an existing score-threshold failure.
 - In rendered UI mode, `0` currently means every requested page fit both fixed
   viewports. Detected overflow is a critical failure and exits `1`. Invalid

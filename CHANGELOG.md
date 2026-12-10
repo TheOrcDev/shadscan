@@ -23,10 +23,29 @@ stable releases published under `latest`.
   naming, secret-field and confirm facts the trees don't carry.
   `pnpm docs:ui-sdk` regenerates it, and `pnpm docs:check` fails when it's
   stale. No rules use it yet.
+- A new `agent-ready` category, "Agent-ready UI" (weight 40), comes first in
+  the category list and in `--category` for the CLI, MCP, the hosted API and
+  the GitHub Action. Its rules run only for projects that declare
+  `@ui-sdk/react`, and it has no rules yet. A project without `@ui-sdk/react`
+  gets no `agent-ready` entry in `categories` or `scope.categories`, so its
+  score, grade, findings and work items don't change. A UI SDK project lists
+  it as not applicable.
+- Reports gain `agentReady`, the primary Agent-ready UI score and grade
+  (`{ "score", "grade" }`), scored from the `agent-ready` category alone. It is
+  `null` when the category doesn't apply, which is every project until the
+  agent-ready rules land. A workspace report pools it across applications, as
+  it does `score`. The MCP `scan` tool returns it too. Agent-ready work items
+  lead the agent handoff, and the handoff suggests the upstream `ui-sdk`
+  skill (`npx skills@latest add vercel-labs/ui --skill ui-sdk`) when there
+  are any. `--fail-under` still gates the overall score.
 
 ### Changed
 
-- The JSON report schema version is now 10 for the optional `uiSdk` field
+- The JSON report schema version is now 11 for the required `agentReady`
+  field and the `agent-ready` category above. A report for a project without
+  UI SDK differs from schema 9 only in `schemaVersion`, `rulesetVersion` and
+  `agentReady: null`.
+- The JSON report schema version was 10 for the optional `uiSdk` field
   above. Reports for projects without UI SDK are otherwise unchanged, and the
   GitHub Action (which reads `score` and `grade`) is unaffected. The hosted
   API's OpenAPI document gains `uiSdk` and now lists every framework adapter

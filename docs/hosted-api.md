@@ -94,8 +94,11 @@ curl --fail-with-body --silent --show-error \
   }'
 ```
 
-An optional top-level `category` can select `foundation`, `interaction`,
-`states`, `accessibility`, `forms`, or `production-polish`.
+An optional top-level `category` can select `agent-ready`, `foundation`,
+`interaction`, `states`, `accessibility`, `forms`, or `production-polish`.
+`agent-ready` rules run only for projects that declare `@ui-sdk/react`. The
+report's `agentReady` field is that category's score and grade, or `null`
+when it doesn't apply.
 
 ## Scan the current working tree
 

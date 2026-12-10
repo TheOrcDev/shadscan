@@ -33,7 +33,7 @@ describe("workspace scanning", () => {
 
     const report = await scanWorkspace(rootDir);
 
-    expect(report.schemaVersion).toBe(10);
+    expect(report.schemaVersion).toBe(11);
     expect(report.workspace?.applicationCount).toBe(2);
     expect(report.score).not.toBeNull();
     expect(getProject(report, "apps/web")?.score).not.toBeNull();

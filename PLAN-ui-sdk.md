@@ -291,6 +291,19 @@ rule reads it; none re-derives it. It contains:
 - **Counts.** `packages/cli/test/public-api.test.ts:10` and
   `packages/cli/scripts/smoke-package.mjs:376` are bumped in every rule
   slice.
+- **As built in slice 5.** `isAgentReadyApplicable` (`audit.ts`) is true
+  when `project.uiSdk.reactVersion` is set; extend it there if import
+  detection (I4) should count too. `shouldRunRule` skips every
+  `category: "agent-ready"` rule for other projects, so those rules never
+  add not-applicable findings to their reports. `report.categories` and
+  `scope.categories` list `agent-ready` only when it applies, was selected
+  with `--category`, or has findings; every other category is always listed.
+  `agentReady` is `getTotalScore` over the agent-ready entry alone, so it is
+  null until a score-impacting (promoted) agent-ready rule applies. Work items
+  in `agent-ready` sort first in both `createScopedWorkItems` and the
+  handoff's `sortWorkItems` (`getCategoryPriority`). `WORK_ITEM_GROUPS` and
+  `PRODUCT_DECISION_DETAILS` are keyed by finding id, so their agent-ready
+  entries land with the rules (slices 7–10).
 
 ## Slices
 
@@ -316,7 +329,7 @@ worker). Plus its own "done when". Rule ids and specs are in
 | 2 | Manifest | I3 generator, overlay, zod loader, `docs:ui-sdk:check` in CI | All 55 React entries are present; a bump produces a readable diff; `--check` fails on a stale manifest |
 | 3 | Library layer | I2 module matcher and adapters (shadcn behavior unchanged) | Anatomy tests unchanged; the matcher has unit tests per library |
 | 4 | Project index | I4 with unit tests per fixture and a determinism test (two runs, both path styles, byte-equal) | Index output is stable and covers every fixture shape, including a monorepo primitives package |
-| 5 | Category and headline | I5 plumbing, with no rules yet (`agent-ready` not applicable everywhere) | Every existing report is unchanged except the new `agentReady: null` field and schema 10; `--category agent-ready` works in the CLI, MCP, hosted API and Action |
+| 5 | Category and headline | I5 plumbing, with no rules yet (`agent-ready` not applicable everywhere) | Every existing report is unchanged except the new `agentReady: null` field and schema 11; `--category agent-ready` works in the CLI, MCP, hosted API and Action |
 | 6 | Foundation rules | F1–F3 | Spec fixtures pass |
 | 7 | Agent-ready: names and reach | AR1–AR5, AR16 | Spec fixtures pass; the burn-in subset runs clean on `vercel-labs/ui` `examples/` |
 | 8 | Agent-ready: bridge and permissions | AR6–AR13 | Spec fixtures pass; the PR includes a short security note (why `allow`, confirm, secret and hidden matter) |

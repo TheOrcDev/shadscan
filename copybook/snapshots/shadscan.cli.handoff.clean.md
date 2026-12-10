@@ -7,7 +7,7 @@ placements:
   - cli/handoff
 params: {}
 embeds: []
-hash: sha256:aa87e861d8fc8095
+hash: sha256:1b985945b76e0eb5
 ---
 
 You are improving a React shadcn application using a deterministic shadscan audit.
@@ -41,7 +41,7 @@ When finished, report each work-item disposition, finding IDs addressed or waive
     "Warnings: none"
   ],
   "promptVersion": 5,
-  "reportSchemaVersion": 10,
+  "reportSchemaVersion": 11,
   "rulesetVersion": "2026.07.0",
   "scope": {
     "categories": [

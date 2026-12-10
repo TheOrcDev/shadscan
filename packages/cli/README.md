@@ -236,10 +236,12 @@ configure Git, or add a Husky or native pre-commit hook.
 ## What It Checks
 
 The bundled ruleset contains 62 deterministic checks across six weighted
-categories.
+categories. A seventh, Agent-ready UI, applies only to apps that declare
+`@ui-sdk/react` and has no rules yet; reports for other apps leave it out.
 
 | Category | Examples |
 | --- | --- |
+| Agent-ready UI | UI SDK apps only; rules are coming in later releases |
 | Foundation | shadcn config, mounted theme provider, metadata, favicon, not-found and error boundaries |
 | Interaction | dark-mode and command-menu shortcuts, safe global hotkeys, mobile navigation, focus visibility |
 | States | loading and Suspense fallbacks, empty states, retryable errors, pending actions, mounted toasts |

@@ -52,9 +52,13 @@ const INDEX_HTML = `<!doctype html>
 </html>
 `;
 
-/** The top-level keys of a schema 9 report, which non-UI SDK reports keep. */
+/**
+ * The top-level keys of a schema 9 report plus the schema 11 `agentReady`
+ * headline, which non-UI SDK reports keep.
+ */
 const NON_UI_SDK_REPORT_KEYS = [
   "agentHandoff",
+  "agentReady",
   "categories",
   "coverage",
   "durationMs",
@@ -254,14 +258,14 @@ describe("UI SDK detection", () => {
 });
 
 describe("UI SDK in the report", () => {
-  it("carries uiSdk in a schema 10 report", async () => {
+  it("carries uiSdk in a schema 11 report", async () => {
     const fixture = track(await createUiSdkFixture({ typesReact: true }));
     await fixture.write("src/App.tsx", APP_SOURCE);
 
     const report = await scanProject(fixture.rootDir);
 
-    expect(AUDIT_REPORT_SCHEMA_VERSION).toBe(10);
-    expect(report.schemaVersion).toBe(10);
+    expect(AUDIT_REPORT_SCHEMA_VERSION).toBe(11);
+    expect(report.schemaVersion).toBe(11);
     expect(report.uiSdk).toEqual({
       coreVersion: DEFAULT_UI_SDK_VERSION,
       reactVersion: DEFAULT_UI_SDK_VERSION,
@@ -283,7 +287,7 @@ describe("UI SDK in the report", () => {
     );
   });
 
-  it("accepts a schema 10 report with a null uiSdk", () => {
+  it("accepts a schema 11 report with a null uiSdk", () => {
     const shape = AuditReportSchema.shape.uiSdk;
 
     expect(shape.parse(null)).toBeNull();
@@ -433,7 +437,12 @@ describe("shadcn checks for UI SDK apps", () => {
 
     expect(uiSdkReport.findings).toEqual(shadcnReport.findings);
     expect(uiSdkReport.warnings).toEqual(shadcnReport.warnings);
-    expect(uiSdkReport.categories).toEqual(shadcnReport.categories);
+    // A UI SDK app also lists the agent-ready category, not applicable while
+    // it has no rules, so it can't move the score.
+    const [agentReady, ...otherCategories] = uiSdkReport.categories;
+    expect(agentReady).toMatchObject({ applicable: false, id: "agent-ready" });
+    expect(otherCategories).toEqual(shadcnReport.categories);
     expect(uiSdkReport.score).toBe(shadcnReport.score);
+    expect(uiSdkReport.agentReady).toBeNull();
   });
 });
