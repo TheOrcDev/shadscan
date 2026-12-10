@@ -49,6 +49,7 @@ import { suspenseFallbackUsefulRule } from "./suspense-fallback-useful";
 import { themeHydrationSafeRule } from "./theme-hydration-safe";
 import { themeProviderMountedInShellRule } from "./theme-provider-mounted-in-shell";
 import { toastProviderMountedRule } from "./toast-provider-mounted";
+import { uiSdkAgentContextPresentRule } from "./ui-sdk-agent-context-present";
 import { uiSdkLayerCssImportedRule } from "./ui-sdk-layer-css-imported";
 import { uiSdkPackagesAlignedRule } from "./ui-sdk-packages-aligned";
 import { uiSdkPublicEntriesOnlyRule } from "./ui-sdk-public-entries-only";
@@ -56,6 +57,7 @@ import { validationWiredToFormRule } from "./validation-wired-to-form";
 
 const defaultRules = [
   // UI SDK rules lead their categories (they run only for UI SDK apps).
+  uiSdkAgentContextPresentRule,
   uiSdkPackagesAlignedRule,
   uiSdkPublicEntriesOnlyRule,
   uiSdkLayerCssImportedRule,

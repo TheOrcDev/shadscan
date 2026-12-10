@@ -34,6 +34,18 @@
       "adapters": [
         "core"
       ],
+      "category": "agent-ready",
+      "confidence": "low",
+      "description": "Checks that AGENTS.md (or CLAUDE.md) points coding agents at the version-matched UI SDK docs, or that the ui-sdk skill is installed.",
+      "id": "ui-sdk-agent-context-present",
+      "maxScore": 2,
+      "severity": "warning",
+      "title": "UI SDK agent context present"
+    },
+    {
+      "adapters": [
+        "core"
+      ],
       "category": "foundation",
       "confidence": "low",
       "description": "Checks that UI SDK apps declare @ui-sdk/react and @ui-sdk/core at the same version, with React 19 and, under TypeScript, @types/react 19.2.10 or newer.",
@@ -833,5 +845,5 @@
       "title": "dialogs have accessible names"
     }
   ],
-  "rulesetVersion": "2026.12.51"
+  "rulesetVersion": "2026.12.52"
 }

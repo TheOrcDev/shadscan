@@ -26,20 +26,22 @@ stable releases published under `latest`.
 - A new `agent-ready` category, "Agent-ready UI" (weight 40), comes first in
   the category list and in `--category` for the CLI, MCP, the hosted API and
   the GitHub Action. Its rules run only for projects that declare
-  `@ui-sdk/react`, and it has no rules yet. A project without `@ui-sdk/react`
-  gets no `agent-ready` entry in `categories` or `scope.categories`, so its
-  score, grade, findings and work items don't change. A UI SDK project lists
-  it as not applicable.
+  `@ui-sdk/react` (see the UI SDK rules below). A project without
+  `@ui-sdk/react` gets no `agent-ready` entry in `categories` or
+  `scope.categories`, so its score, grade, findings and work items don't
+  change. A UI SDK project lists it as not applicable while its rules are in
+  burn-in.
 - Reports gain `agentReady`, the primary Agent-ready UI score and grade
   (`{ "score", "grade" }`), scored from the `agent-ready` category alone. It is
   `null` when the category doesn't apply, which is every project until the
-  agent-ready rules land. A workspace report pools it across applications, as
-  it does `score`. The MCP `scan` tool returns it too. Agent-ready work items
-  lead the agent handoff, and the handoff suggests the upstream `ui-sdk`
-  skill (`npx skills@latest add vercel-labs/ui --skill ui-sdk`) when there
-  are any. `--fail-under` still gates the overall score.
-- The first UI SDK rules, in the Foundation category. Like the agent-ready
-  rules, they run only for projects that declare `@ui-sdk/react` (directly or
+  agent-ready rules are promoted after burn-in. A workspace report pools it
+  across applications, as it does `score`. The MCP `scan` tool returns it
+  too. Agent-ready work items lead the agent handoff, and the handoff
+  suggests the upstream `ui-sdk` skill
+  (`npx skills@latest add vercel-labs/ui --skill ui-sdk`) when there are
+  any. `--fail-under` still gates the overall score.
+- The first UI SDK rules, in the Foundation and Agent-ready UI categories.
+  They run only for projects that declare `@ui-sdk/react` (directly or
   through a hoisting workspace root), so every other report gains no
   findings. Each launches at low confidence and stays out of the score until
   the rules are promoted after burn-in: a fail is reported as an advisory
@@ -70,6 +72,15 @@ stable releases published under `latest`.
     JavaScript. A missing import fails; one that comes after
     `@import "tailwindcss"`, a project with no global stylesheet, and a CSS
     Modules-only project are advisories.
+  - `ui-sdk-agent-context-present` (Agent-ready UI) checks that coding agents
+    are pointed at the UI SDK docs that match the installed version: an
+    `AGENTS.md`, `CLAUDE.md`, Cursor rule or Copilot instructions file, in the
+    package or the workspace root, that mentions
+    `node_modules/@ui-sdk/react/docs/llms.txt`, or the `ui-sdk` skill
+    installed under `.agents/skills`, `.claude/skills` or in
+    `skills-lock.json`. One that mentions UI SDK but points elsewhere (the
+    online docs) is an advisory; no agent context fails, and the remediation
+    quotes the upstream Quick Start note and skill command.
 
 ### Changed
 
@@ -92,7 +103,7 @@ stable releases published under `latest`.
   `shadcn-config-present` is not applicable for it. A project that has
   `components.json` (parseable or not) is checked as before, with or without
   UI SDK.
-- Advance the bundled ruleset to `2026.12.51` (from `2026.11.47`) for the
+- Advance the bundled ruleset to `2026.12.52` (from `2026.11.47`) for the
   `shadcn-config-present` change and the UI SDK rules above. Reports carry
   the new ruleset version; scores change only for UI SDK apps without
   `components.json`.
