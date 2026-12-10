@@ -105,6 +105,19 @@ stable releases published under `latest`.
     each naming the part to use (`<input type="checkbox">` becomes
     `Checkbox`). Controls that all sit inside `data-agent-hidden` are an
     advisory, since hiding them is deliberate.
+  - `ui-sdk-labels-unambiguous` (Agent-ready UI) compares the static names
+    of UI SDK controls rendered by the same component (items only within
+    their own list): lowercased, without accents, split into words. A pair
+    where one name holds every word of the other fails ("Tip" and "Custom
+    tip", or a "Water the plants" button and a "Done today: Water the
+    plants" checkbox), since a label matches every label that holds its
+    words. A trigger and the controls inside the overlay it opens, controls
+    in two different overlays, a control and the parts inside it, and parts
+    owned by their component's entry (number-input steppers, the password
+    toggle) aren't compared. Collisions in `.map` rows, or between controls
+    in differently labelled sections (two "Name" fields under "Billing" and
+    "Shipping"), are advisories. Dialog content, tab lists and group roots
+    aren't compared.
 
 ### Changed
 
@@ -127,7 +140,7 @@ stable releases published under `latest`.
   `shadcn-config-present` is not applicable for it. A project that has
   `components.json` (parseable or not) is checked as before, with or without
   UI SDK.
-- Advance the bundled ruleset to `2026.12.54` (from `2026.11.47`) for the
+- Advance the bundled ruleset to `2026.12.55` (from `2026.11.47`) for the
   `shadcn-config-present` change and the UI SDK rules above. Reports carry
   the new ruleset version; scores change only for UI SDK apps without
   `components.json`.

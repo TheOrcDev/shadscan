@@ -70,6 +70,18 @@
       "adapters": [
         "core"
       ],
+      "category": "agent-ready",
+      "confidence": "low",
+      "description": "Checks that UI SDK controls rendered together don't share names: a label matches every label that holds its words, so 'Tip' and 'Custom tip' collide.",
+      "id": "ui-sdk-labels-unambiguous",
+      "maxScore": 3,
+      "severity": "warning",
+      "title": "UI SDK labels are unambiguous"
+    },
+    {
+      "adapters": [
+        "core"
+      ],
       "category": "foundation",
       "confidence": "low",
       "description": "Checks that UI SDK apps declare @ui-sdk/react and @ui-sdk/core at the same version, with React 19 and, under TypeScript, @types/react 19.2.10 or newer.",
@@ -869,5 +881,5 @@
       "title": "dialogs have accessible names"
     }
   ],
-  "rulesetVersion": "2026.12.54"
+  "rulesetVersion": "2026.12.55"
 }

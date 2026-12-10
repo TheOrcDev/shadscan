@@ -16,7 +16,7 @@
   <a href="https://www.shadscan.com">Website</a> &middot;
   <a href="https://www.shadscan.com/scan">Scan a repository</a> &middot;
   <a href="https://www.shadscan.com/docs">Docs</a> &middot;
-  <a href="https://www.shadscan.com/docs">68 rules</a> &middot;
+  <a href="https://www.shadscan.com/docs">69 rules</a> &middot;
   <a href="https://www.shadscan.com/sponsors">Sponsor</a>
 </p>
 
@@ -156,7 +156,7 @@ blocked. Reports use the resolved origin as their target; human output also
 identifies the originally requested origin when it changed.
 
 This is separate from the default static source audit. It does not add a rule,
-score, or grade, and the 68-rule catalog and existing
+score, or grade, and the 69-rule catalog and existing
 `mobile-overflow-absent` advisory stay unchanged. Shadscan does not start or
 build the target app, and the command does not need a project directory.
 
@@ -235,13 +235,13 @@ configure Git, or add a Husky or native pre-commit hook.
 
 ## What It Checks
 
-The bundled ruleset contains 68 deterministic checks across six weighted
+The bundled ruleset contains 69 deterministic checks across six weighted
 categories. A seventh, Agent-ready UI, applies only to apps that declare
 `@ui-sdk/react`; reports for other apps leave it out.
 
 | Category | Examples |
 | --- | --- |
-| Agent-ready UI | UI SDK apps only: agent context (AGENTS.md or the ui-sdk skill), named controls built from UI SDK parts |
+| Agent-ready UI | UI SDK apps only: agent context (AGENTS.md or the ui-sdk skill), controls built from UI SDK parts with unique names |
 | Foundation | shadcn config or UI SDK packages, entries and layer.css, mounted theme provider, metadata, favicon, not-found and error boundaries |
 | Interaction | dark-mode and command-menu shortcuts, safe global hotkeys, mobile navigation, focus visibility |
 | States | loading and Suspense fallbacks, empty states, retryable errors, pending actions, mounted toasts |

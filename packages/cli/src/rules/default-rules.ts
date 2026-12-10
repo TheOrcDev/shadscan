@@ -52,6 +52,7 @@ import { toastProviderMountedRule } from "./toast-provider-mounted";
 import { uiSdkAgentContextPresentRule } from "./ui-sdk-agent-context-present";
 import { uiSdkControlsArePartsRule } from "./ui-sdk-controls-are-parts";
 import { uiSdkControlsNamedRule } from "./ui-sdk-controls-named";
+import { uiSdkLabelsUnambiguousRule } from "./ui-sdk-labels-unambiguous";
 import { uiSdkLayerCssImportedRule } from "./ui-sdk-layer-css-imported";
 import { uiSdkPackagesAlignedRule } from "./ui-sdk-packages-aligned";
 import { uiSdkPublicEntriesOnlyRule } from "./ui-sdk-public-entries-only";
@@ -62,6 +63,7 @@ const defaultRules = [
   uiSdkAgentContextPresentRule,
   uiSdkControlsNamedRule,
   uiSdkControlsArePartsRule,
+  uiSdkLabelsUnambiguousRule,
   uiSdkPackagesAlignedRule,
   uiSdkPublicEntriesOnlyRule,
   uiSdkLayerCssImportedRule,
