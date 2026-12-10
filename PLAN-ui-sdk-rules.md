@@ -35,6 +35,11 @@ Sources are cited as:
   its fails advisories, until slice 12 promotes it. The "max" column is the
   score after promotion. Rules marked **unscored** keep `maxScore: 0`
   permanently.
+  - **As built in slice 7.** `normalizeFinding` gives a low-confidence UI
+    SDK rule (`requires: "ui-sdk"` or `category: "agent-ready"`)
+    `impactsScore: false` on every status, passes included, so burn-in
+    rules can't raise a UI SDK app's score either. Promotion to
+    `confidence: "high"` makes them count.
 - **Uncertainty.** I4 boundaries (spreads, computed names, primitives from
   outside the scan, unresolved imports) produce `advisory(…)` that names the
   boundary, never a fail.

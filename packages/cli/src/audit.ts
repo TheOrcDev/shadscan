@@ -574,6 +574,19 @@ const normalizeFindingPaths = (
 const isAgentReadyApplicable = (project: ProjectDiscovery): boolean =>
   isUiSdkProject(project);
 
+/** UI SDK rules: `requires: "ui-sdk"`, or any rule in `agent-ready`. */
+const isUiSdkRule = (rule: AuditRule): boolean =>
+  rule.requires === "ui-sdk" || rule.category === AGENT_READY_CATEGORY;
+
+/**
+ * A UI SDK rule ships with `confidence: "low"` until the slice 12 burn-in
+ * promotes it. Low confidence already turns its fails into advisories, which
+ * don't count, so its passes mustn't count either: otherwise the rule could
+ * only ever raise a UI SDK app's score. It never impacts the score.
+ */
+const isBurnInRule = (rule: AuditRule): boolean =>
+  rule.confidence === "low" && isUiSdkRule(rule);
+
 const shouldRunRule = ({
   category,
   project,
@@ -592,10 +605,7 @@ const shouldRunRule = ({
    * a UI SDK rule in another category ever adds a not-applicable finding to
    * the report of a project without UI SDK.
    */
-  const requiresUiSdk =
-    rule.requires === "ui-sdk" || rule.category === AGENT_READY_CATEGORY;
-
-  if (requiresUiSdk && !isUiSdkProject(project)) {
+  if (isUiSdkRule(rule) && !isUiSdkProject(project)) {
     return false;
   }
 
@@ -622,7 +632,10 @@ const normalizeFinding = (
   const advisoryFail = result.status === "fail" && confidence === "low";
   const status: AuditRuleStatus = advisoryFail ? "advisory" : result.status;
   const impactsScore =
-    rule.maxScore > 0 && status !== "advisory" && status !== "not-applicable";
+    rule.maxScore > 0 &&
+    !isBurnInRule(rule) &&
+    status !== "advisory" &&
+    status !== "not-applicable";
   const maxScore = status === "not-applicable" ? 0 : rule.maxScore;
   const score = (() => {
     if (status === "pass" || status === "advisory") {

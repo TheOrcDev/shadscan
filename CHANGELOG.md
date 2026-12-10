@@ -41,9 +41,11 @@ stable releases published under `latest`.
 - The first UI SDK rules, in the Foundation category. Like the agent-ready
   rules, they run only for projects that declare `@ui-sdk/react` (directly or
   through a hoisting workspace root), so every other report gains no
-  findings. Each launches at low confidence: a fail is reported as an
-  advisory and doesn't lower the score until the rules are promoted after
-  burn-in.
+  findings. Each launches at low confidence and stays out of the score until
+  the rules are promoted after burn-in: a fail is reported as an advisory
+  and doesn't lower the score, and a pass doesn't raise it
+  (`impactsScore: false` on every status), so the rules can't bias a UI SDK
+  app's score upward.
   - `ui-sdk-packages-aligned` checks that `@ui-sdk/react` and `@ui-sdk/core`
     are both declared at the same exact version (a hoisted `@ui-sdk/core`
     counts), that `react` and `react-dom` are 19 or newer, and, when the app
