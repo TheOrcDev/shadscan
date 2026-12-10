@@ -40,6 +40,19 @@ Sources are cited as:
     `impactsScore: false` on every status, passes included, so burn-in
     rules can't raise a UI SDK app's score either. Promotion to
     `confidence: "high"` makes them count.
+- **As built in slice 7 (shared helpers).** `src/ui-sdk/control-names.ts`
+  (`getUiSdkNamedControls`) resolves every control's name once, with
+  `jsx-text.ts`, `name-sources.ts` and `root-roles.ts`; AR2 reports it and
+  AR4 compares its static names (`label-collisions.ts`). `rows.ts` finds
+  `.map` row callbacks, `react-files.ts` limits native elements to files
+  that import `@ui-sdk/react` (not `@ui-sdk/solid` and friends),
+  `overlay-checks.ts` holds AR5 and `link-placement.ts` AR16. The overlay
+  gained `controlParts` (inner parts whose `aria-label` names the control)
+  and `selfLabelledParts` (`ToastAction`). Deviations: AR1 also reads
+  `.claude/CLAUDE.md`, `.cursor/rules` and `.github/copilot-instructions.md`;
+  AR2 leaves Accordion to AR5 and checks `TabsList`; AR4 compares within one
+  component only (no render-graph surfaces yet) and skips containers; AR5
+  (c) checks only shared Tooltips, as the [agent-ready] quote says.
 - **Uncertainty.** I4 boundaries (spreads, computed names, primitives from
   outside the scan, unresolved imports) produce `advisory(…)` that names the
   boundary, never a fail.

@@ -94,6 +94,18 @@
       "adapters": [
         "core"
       ],
+      "category": "agent-ready",
+      "confidence": "low",
+      "description": "Reports, for apps with an agent bridge, how many navigation and call-to-action links in UI SDK files are rendered through a part such as Button, which agents can press.",
+      "id": "ui-sdk-links-pressable",
+      "maxScore": 1,
+      "severity": "info",
+      "title": "UI SDK links are pressable"
+    },
+    {
+      "adapters": [
+        "core"
+      ],
       "category": "foundation",
       "confidence": "low",
       "description": "Checks that UI SDK apps declare @ui-sdk/react and @ui-sdk/core at the same version, with React 19 and, under TypeScript, @types/react 19.2.10 or newer.",
@@ -893,5 +905,5 @@
       "title": "dialogs have accessible names"
     }
   ],
-  "rulesetVersion": "2026.12.56"
+  "rulesetVersion": "2026.12.57"
 }

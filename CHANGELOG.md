@@ -128,6 +128,14 @@ stable releases published under `latest`.
     written `AccordionItem`s and no `aria-label`. A `Menu` shared between
     rows, dialog content rendered by another component, and a spread that
     may set the name are advisories.
+  - `ui-sdk-links-pressable` (Agent-ready UI, info) applies once the app
+    creates an agent bridge (`createAgent`). It reports how many `<a href>`
+    and router links (`next/link`, React Router, TanStack Router) in files
+    that render UI SDK components are a part's `render` element, which
+    agents can press, and lists the ones in the app's navigation (`nav`,
+    Navigation Menu, Menubar, Toolbar, Pagination) or used as a primary call
+    to action (in a dialog, drawer, popover or card) that aren't. Links in
+    prose or in a `<footer>` never count against it.
 
 ### Changed
 
@@ -150,7 +158,7 @@ stable releases published under `latest`.
   `shadcn-config-present` is not applicable for it. A project that has
   `components.json` (parseable or not) is checked as before, with or without
   UI SDK.
-- Advance the bundled ruleset to `2026.12.56` (from `2026.11.47`) for the
+- Advance the bundled ruleset to `2026.12.57` (from `2026.11.47`) for the
   `shadcn-config-present` change and the UI SDK rules above. Reports carry
   the new ruleset version; scores change only for UI SDK apps without
   `components.json`.

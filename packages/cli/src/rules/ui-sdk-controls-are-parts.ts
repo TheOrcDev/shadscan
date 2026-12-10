@@ -11,6 +11,7 @@ import {
   type UiSdkPartInstance,
 } from "../ui-sdk/index";
 import { isRenderElement } from "../ui-sdk/name-sources";
+import { getReactUiSdkFiles, isInReactUiSdkFile } from "../ui-sdk/react-files";
 import { notApplicable, pass } from "./rule-result";
 
 const MAX_LISTED = 5;
@@ -105,25 +106,11 @@ const isInvisibleNative = (control: UiSdkNativeControl): boolean =>
   control.renderOf === null &&
   !(control.tag === "input" && getStaticType(control) === "hidden");
 
-const REACT_PACKAGE = "@ui-sdk/react";
-
-/**
- * Files that use `@ui-sdk/react` itself, so a file that imports only another
- * binding (`@ui-sdk/solid`, `@ui-sdk/vue`) isn't checked as a React one.
- */
-const getReactFiles = (index: UiSdkIndex): Set<string> =>
-  new Set(
-    index.imports
-      .filter((entry) => entry.packageName === REACT_PACKAGE)
-      .map((entry) => entry.file)
-  );
-
 const collectInvisibleControls = (index: UiSdkIndex): InvisibleControl[] => {
-  const reactFiles = getReactFiles(index);
+  const reactFiles = getReactUiSdkFiles(index);
   const natives = index.nativeControls.filter(
     (control) =>
-      isInvisibleNative(control) &&
-      (control.origin === "rendered" || reactFiles.has(control.file))
+      isInvisibleNative(control) && isInReactUiSdkFile(control, reactFiles)
   );
 
   return [
