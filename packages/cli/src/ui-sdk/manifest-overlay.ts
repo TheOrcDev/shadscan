@@ -137,6 +137,35 @@ const fieldLabelledParts: readonly UiSdkPartRef[] = [
 ];
 
 /**
+ * Inner parts whose `aria-label` names the control they sit in, for a
+ * control used without a `Field`. [docs:slider] "A single thumb is named by
+ * a `FieldLabel` in a `Field`, or by `aria-label` on the thumb";
+ * [docs:select] "`SelectLabel` names the trigger"; and each page's examples
+ * (`<NumberInputControl aria-label="Quantity" />`,
+ * `<ComboboxInput aria-label="Fruit" />`,
+ * `<DatePickerInput aria-label="Due date" />`).
+ */
+const controlParts: readonly UiSdkLabelPart[] = [
+  { entry: AUTOCOMPLETE, names: "Autocomplete", part: "AutocompleteInput" },
+  { entry: COMBOBOX, names: "Combobox", part: "ComboboxInput" },
+  { entry: DATE_PICKER, names: "DatePicker", part: "DatePickerInput" },
+  // [docs:file-input] "A trigger is enough when you only need the system
+  // file picker": its text ("Browse Files") names the control.
+  { entry: FILE_INPUT, names: "FileInput", part: "FileInputTrigger" },
+  { entry: NUMBER_INPUT, names: "NumberInput", part: "NumberInputControl" },
+  {
+    entry: PASSWORD_INPUT,
+    names: "PasswordInput",
+    part: "PasswordInputControl",
+  },
+  { entry: SELECT, names: "Select", part: "SelectTrigger" },
+  { entry: SLIDER, names: "Slider", part: "SliderThumb" },
+  // [docs:token-input] "Give it a visible label through a Field, or an
+  // `aria-label`" (`<TokenInputEditor aria-label="Prompt" />`).
+  { entry: TOKEN_INPUT, names: "TokenInput", part: "TokenInputEditor" },
+];
+
+/**
  * Items and tabs, named only by their visible text. [agent-ready §1] "Items
  * and tabs are named by their visible text. `aria-label` on an item is
  * ignored." Accordion sections are left out until burn-in shows whether
@@ -178,6 +207,15 @@ const textNamedParts: readonly UiSdkPartRef[] = [
   { entry: TOAST, part: "ToastClose" },
   { entry: TOGGLE, part: "Toggle" },
   { entry: TOOLBAR, part: "ToolbarButton" },
+];
+
+/**
+ * Parts that show their own text when written without children: a toast's
+ * action renders the label passed to the toaster ([docs:toast]
+ * `<ToastAction data-variant="solid" />`).
+ */
+const selfLabelledParts: readonly UiSdkPartRef[] = [
+  { entry: TOAST, part: "ToastAction" },
 ];
 
 /**
@@ -229,10 +267,12 @@ const UI_SDK_MANIFEST_OVERLAY = {
   autoSecretControlPattern: AUTO_SECRET_CONTROL_PATTERN,
   autoSecretParts,
   confirmParts,
+  controlParts,
   entryOwnedParts,
   fieldLabelledParts,
   itemParts,
   labelParts,
+  selfLabelledParts,
   textNamedParts,
   /** The `@ui-sdk/react` version this overlay was last reviewed against. */
   verifiedVersion: "0.1.0-beta.24",

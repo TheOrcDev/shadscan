@@ -46,6 +46,18 @@
       "adapters": [
         "core"
       ],
+      "category": "agent-ready",
+      "confidence": "low",
+      "description": "Checks that every rendered UI SDK control has the accessible name agents find it by: a FieldLabel, the component's label part, visible text, or aria-label where text doesn't apply.",
+      "id": "ui-sdk-controls-named",
+      "maxScore": 5,
+      "severity": "error",
+      "title": "UI SDK controls are named"
+    },
+    {
+      "adapters": [
+        "core"
+      ],
       "category": "foundation",
       "confidence": "low",
       "description": "Checks that UI SDK apps declare @ui-sdk/react and @ui-sdk/core at the same version, with React 19 and, under TypeScript, @types/react 19.2.10 or newer.",
@@ -845,5 +857,5 @@
       "title": "dialogs have accessible names"
     }
   ],
-  "rulesetVersion": "2026.12.52"
+  "rulesetVersion": "2026.12.53"
 }

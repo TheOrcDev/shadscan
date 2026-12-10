@@ -81,6 +81,21 @@ stable releases published under `latest`.
     `skills-lock.json`. One that mentions UI SDK but points elsewhere (the
     online docs) is an advisory; no agent context fails, and the remediation
     quotes the upstream Quick Start note and skill command.
+  - `ui-sdk-controls-named` (Agent-ready UI) checks that every rendered UI
+    SDK control has the accessible name agents find it by. Buttons,
+    triggers and toggles need visible text or `aria-label`; items and tabs
+    need visible text (`aria-label` on an item is ignored, so an item named
+    only by it fails); form controls need a `FieldLabel` in their own
+    `Field`, their label part (`SelectLabel`), a named inner part
+    (`SliderThumb`, `NumberInputControl`), a `Label` or `<label>` around or
+    pointing at them, or `aria-label`; dialog, alert dialog and drawer
+    content needs its title part or `aria-label`; a `TabsList` needs
+    `aria-label`; and a `createParts` root whose role is a group
+    (`radiogroup`, `toolbar`, …) needs `aria-label`. Dynamic text
+    (`{t("save")}`) counts as a name. Controls marked `data-agent-hidden`
+    or `aria-hidden` are skipped. A spread, a `render` function, children
+    that are a function of state, or a component child whose text can't be
+    read is an advisory that names the boundary.
 
 ### Changed
 
@@ -103,7 +118,7 @@ stable releases published under `latest`.
   `shadcn-config-present` is not applicable for it. A project that has
   `components.json` (parseable or not) is checked as before, with or without
   UI SDK.
-- Advance the bundled ruleset to `2026.12.52` (from `2026.11.47`) for the
+- Advance the bundled ruleset to `2026.12.53` (from `2026.11.47`) for the
   `shadcn-config-present` change and the UI SDK rules above. Reports carry
   the new ruleset version; scores change only for UI SDK apps without
   `components.json`.
