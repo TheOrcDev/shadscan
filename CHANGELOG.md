@@ -118,6 +118,16 @@ stable releases published under `latest`.
     in differently labelled sections (two "Name" fields under "Billing" and
     "Shipping"), are advisories. Dialog content, tab lists and group roots
     aren't compared.
+  - `ui-sdk-overlays-addressable` (Agent-ready UI) fails a `Dialog` or
+    `AlertDialog` with several triggers (inside it, sharing its
+    `controller`, or one per `.map` row) whose content has no
+    `keepMounted`; a `MenuTrigger` rendered per row, in its own `Menu`,
+    whose name is the same in every row; a `Tooltip` shared by several
+    triggers without `aria-label`; an `Avatar` without `role="img"` and
+    `aria-label` (unless `aria-hidden`); and an `Accordion` with two or more
+    written `AccordionItem`s and no `aria-label`. A `Menu` shared between
+    rows, dialog content rendered by another component, and a spread that
+    may set the name are advisories.
 
 ### Changed
 
@@ -140,7 +150,7 @@ stable releases published under `latest`.
   `shadcn-config-present` is not applicable for it. A project that has
   `components.json` (parseable or not) is checked as before, with or without
   UI SDK.
-- Advance the bundled ruleset to `2026.12.55` (from `2026.11.47`) for the
+- Advance the bundled ruleset to `2026.12.56` (from `2026.11.47`) for the
   `shadcn-config-present` change and the UI SDK rules above. Reports carry
   the new ruleset version; scores change only for UI SDK apps without
   `components.json`.

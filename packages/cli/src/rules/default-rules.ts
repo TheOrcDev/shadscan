@@ -54,6 +54,7 @@ import { uiSdkControlsArePartsRule } from "./ui-sdk-controls-are-parts";
 import { uiSdkControlsNamedRule } from "./ui-sdk-controls-named";
 import { uiSdkLabelsUnambiguousRule } from "./ui-sdk-labels-unambiguous";
 import { uiSdkLayerCssImportedRule } from "./ui-sdk-layer-css-imported";
+import { uiSdkOverlaysAddressableRule } from "./ui-sdk-overlays-addressable";
 import { uiSdkPackagesAlignedRule } from "./ui-sdk-packages-aligned";
 import { uiSdkPublicEntriesOnlyRule } from "./ui-sdk-public-entries-only";
 import { validationWiredToFormRule } from "./validation-wired-to-form";
@@ -64,6 +65,7 @@ const defaultRules = [
   uiSdkControlsNamedRule,
   uiSdkControlsArePartsRule,
   uiSdkLabelsUnambiguousRule,
+  uiSdkOverlaysAddressableRule,
   uiSdkPackagesAlignedRule,
   uiSdkPublicEntriesOnlyRule,
   uiSdkLayerCssImportedRule,

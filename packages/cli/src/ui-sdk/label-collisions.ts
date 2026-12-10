@@ -1,14 +1,4 @@
-import {
-  isArrowFunction,
-  isCallExpression,
-  isFunctionDeclaration,
-  isFunctionExpression,
-  isJsxElement,
-  isMethodDeclaration,
-  isPropertyAccessExpression,
-  type JsxElement,
-  type Node,
-} from "typescript";
+import { isJsxElement, type JsxElement, type Node } from "typescript";
 import { getJsxTagName } from "../ast";
 import {
   getUiSdkNamedControls,
@@ -19,10 +9,10 @@ import { readAttributeText, readJsxChildren } from "./jsx-text";
 import { UI_SDK_MANIFEST_OVERLAY } from "./manifest-overlay";
 import { getNodePosition } from "./project-index/syntax";
 import type { UiSdkIndex, UiSdkPartInstance } from "./project-index/types";
+import { getRowCallback, isFunctionNode } from "./rows";
 
 const WORD_PATTERN = /[\p{L}\p{N}]+/gu;
 const DIACRITIC_PATTERN = /\p{Diacritic}/gu;
-const ROW_METHODS = new Set(["flatMap", "map"]);
 /** Overlay parts and the trigger that opens them. */
 const OVERLAY_TRIGGERS: Readonly<Record<string, string>> = {
   AlertDialogContent: "AlertDialogTrigger",
@@ -86,12 +76,6 @@ const isSubset = (
   large: ReadonlySet<string>
 ): boolean => [...small].every((word) => large.has(word));
 
-const isFunctionNode = (node: Node): boolean =>
-  isArrowFunction(node) ||
-  isFunctionDeclaration(node) ||
-  isFunctionExpression(node) ||
-  isMethodDeclaration(node);
-
 /** The outermost function around a node: the component that renders it. */
 const getOwner = (node: Node): Node | null => {
   let owner: Node | null = null;
@@ -106,23 +90,7 @@ const getOwner = (node: Node): Node | null => {
 };
 
 /** Whether a node sits in a callback passed to `.map` or `.flatMap`. */
-const isInRows = (node: Node): boolean => {
-  for (let current = node.parent; current; current = current.parent) {
-    const call = current.parent;
-
-    if (
-      isFunctionNode(current) &&
-      call &&
-      isCallExpression(call) &&
-      isPropertyAccessExpression(call.expression) &&
-      ROW_METHODS.has(call.expression.name.text)
-    ) {
-      return true;
-    }
-  }
-
-  return false;
-};
+const isInRows = (node: Node): boolean => getRowCallback(node) !== null;
 
 const readLegend = (element: JsxElement): string | null => {
   for (const child of element.children) {

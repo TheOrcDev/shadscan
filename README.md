@@ -16,7 +16,7 @@
   <a href="https://www.shadscan.com">Website</a> ·
   <a href="https://www.shadscan.com/scan">Scan a repository</a> ·
   <a href="https://www.shadscan.com/docs">Docs</a> ·
-  <a href="docs/rules.md">69 rules</a> ·
+  <a href="docs/rules.md">70 rules</a> ·
   <a href="https://www.shadscan.com/sponsors">Sponsor</a>
 </p>
 
@@ -166,7 +166,7 @@ navigations remain blocked. Reports use the resolved origin as their target;
 human output also identifies the originally requested origin when it changed.
 
 This rendered UI suite is separate from the default static source audit. Its
-overflow check does not add a rule, score, or grade, and it leaves the 69-rule
+overflow check does not add a rule, score, or grade, and it leaves the 70-rule
 catalog and existing `mobile-overflow-absent` advisory unchanged. Shadscan does
 not start or build the target app, so start it yourself first or pass a deployed
 URL. The command can run outside a project directory.
@@ -272,13 +272,13 @@ files. Details and per-client setup live in [docs/mcp.md](docs/mcp.md).
 
 ## What It Checks
 
-The bundled ruleset contains 69 deterministic checks across six weighted
+The bundled ruleset contains 70 deterministic checks across six weighted
 categories. A seventh, Agent-ready UI, applies only to apps that declare
 `@ui-sdk/react`; reports for other apps leave it out.
 
 | Category | Examples |
 | --- | --- |
-| Agent-ready UI | UI SDK apps only: agent context (AGENTS.md or the ui-sdk skill), controls built from UI SDK parts with unique names |
+| Agent-ready UI | UI SDK apps only: agent context (AGENTS.md or the ui-sdk skill), controls built from UI SDK parts with unique names, addressable dialogs and menus |
 | Foundation | shadcn config or UI SDK packages, entries and layer.css, mounted theme provider, metadata, favicon, not-found and error boundaries |
 | Interaction | dark-mode and command-menu shortcuts, safe global hotkeys, mobile navigation, focus visibility |
 | States | loading and Suspense fallbacks, empty states, retryable errors, pending actions, mounted toasts |

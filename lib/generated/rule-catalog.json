@@ -82,6 +82,18 @@
       "adapters": [
         "core"
       ],
+      "category": "agent-ready",
+      "confidence": "low",
+      "description": "Checks that UI SDK dialogs, menus, shared tooltips, avatars and accordions can be found by name: keepMounted for multi-trigger dialogs, a menu per row, and aria-label where the component can't name itself.",
+      "id": "ui-sdk-overlays-addressable",
+      "maxScore": 2,
+      "severity": "warning",
+      "title": "UI SDK overlays are addressable"
+    },
+    {
+      "adapters": [
+        "core"
+      ],
       "category": "foundation",
       "confidence": "low",
       "description": "Checks that UI SDK apps declare @ui-sdk/react and @ui-sdk/core at the same version, with React 19 and, under TypeScript, @types/react 19.2.10 or newer.",
@@ -881,5 +893,5 @@
       "title": "dialogs have accessible names"
     }
   ],
-  "rulesetVersion": "2026.12.55"
+  "rulesetVersion": "2026.12.56"
 }
