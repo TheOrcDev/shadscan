@@ -177,6 +177,43 @@ describe("the agent-ready category", () => {
     expect(report.agentReady).toBeNull();
   });
 
+  it("runs a requires: ui-sdk rule in another category only for UI SDK projects", async () => {
+    let calls = 0;
+    const uiSdkFoundationRule = createRule({
+      category: "foundation",
+      id: "ui-sdk-foundation",
+      requires: "ui-sdk",
+      run: () => {
+        calls += 1;
+        return { status: "fail" };
+      },
+    });
+    const rules = [uiSdkFoundationRule, passingFoundationRule];
+
+    const plain = track(await createRuleFixture());
+    const coreOnly = track(
+      await createRuleFixture({
+        "@ui-sdk/core": DEFAULT_UI_SDK_VERSION,
+        react: "19.2.4",
+      })
+    );
+    for (const fixture of [plain, coreOnly]) {
+      const report = await runAudit(fixture.rootDir, { rules });
+      expect(report.findings.map(({ id }) => id)).toEqual([
+        "foundation-passing",
+      ]);
+    }
+    expect(calls).toBe(0);
+
+    const uiSdk = track(await createUiSdkFixture());
+    const report = await runAudit(uiSdk.rootDir, { rules });
+    expect(calls).toBe(1);
+    expect(report.findings.map(({ id }) => id)).toEqual([
+      "ui-sdk-foundation",
+      "foundation-passing",
+    ]);
+  });
+
   it("scores the agentReady headline and weighs it into the overall score", async () => {
     const fixture = track(await createUiSdkFixture());
 

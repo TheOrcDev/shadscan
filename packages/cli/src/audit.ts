@@ -11,6 +11,7 @@ import {
   type ProjectDiscovery,
   type UiSdkDiscovery,
 } from "./discovery";
+import { isUiSdkProject } from "./ui-sdk/applicability";
 
 const AUDIT_CATEGORIES = [
   "agent-ready",
@@ -109,6 +110,13 @@ interface AuditRuleResult {
   status: AuditRuleStatus;
 }
 
+/**
+ * What a project must use for a rule to run. `ui-sdk` rules are skipped,
+ * adding no finding, for projects that don't use UI SDK (`isUiSdkProject`),
+ * so the reports of every other project are unchanged by them (D6).
+ */
+type AuditRuleRequirement = "ui-sdk";
+
 interface AuditRule {
   adapters: AuditRuleAdapter[];
   category: AuditCategory;
@@ -116,6 +124,7 @@ interface AuditRule {
   description: string;
   id: string;
   maxScore: number;
+  requires?: AuditRuleRequirement;
   run: (context: AuditContext) => Promise<AuditRuleResult> | AuditRuleResult;
   severity: AuditSeverity;
   title: string;
@@ -559,12 +568,11 @@ const normalizeFindingPaths = (
   }));
 
 /**
- * D6: `agent-ready` applies when the project declares `@ui-sdk/react`
- * (directly, or through a hoisting workspace root). A project that declares
- * only `@ui-sdk/core` has no React bindings for these rules to check.
+ * D6: `agent-ready` applies exactly when the UI SDK rules do: the project
+ * declares `@ui-sdk/react` (directly, or through a hoisting workspace root).
  */
 const isAgentReadyApplicable = (project: ProjectDiscovery): boolean =>
-  (project.uiSdk?.reactVersion ?? null) !== null;
+  isUiSdkProject(project);
 
 const shouldRunRule = ({
   category,
@@ -580,13 +588,14 @@ const shouldRunRule = ({
   }
 
   /**
-   * Gated here rather than in each rule, so an `agent-ready` rule never adds
-   * a not-applicable finding to the report of a project without UI SDK.
+   * Gated here rather than in each rule, so neither an `agent-ready` rule nor
+   * a UI SDK rule in another category ever adds a not-applicable finding to
+   * the report of a project without UI SDK.
    */
-  if (
-    rule.category === AGENT_READY_CATEGORY &&
-    !isAgentReadyApplicable(project)
-  ) {
+  const requiresUiSdk =
+    rule.requires === "ui-sdk" || rule.category === AGENT_READY_CATEGORY;
+
+  if (requiresUiSdk && !isUiSdkProject(project)) {
     return false;
   }
 
@@ -1652,6 +1661,7 @@ export type {
   AuditReport,
   AuditRule,
   AuditRuleAdapter,
+  AuditRuleRequirement,
   AuditRuleResult,
   AuditRuleStatus,
   AuditSeverity,

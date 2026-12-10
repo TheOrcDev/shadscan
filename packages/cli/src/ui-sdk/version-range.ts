@@ -397,4 +397,11 @@ const versionRangesIntersect = (
   );
 };
 
-export { satisfiesVersionRange, versionRangesIntersect };
+/**
+ * Whether a declared version is a semver range at all. `workspace:*`,
+ * `catalog:`, `latest`, aliases and URLs aren't, so they can't be compared.
+ */
+const isVersionRange = (range: string): boolean =>
+  parseVersionRange(range) !== null;
+
+export { isVersionRange, satisfiesVersionRange, versionRangesIntersect };

@@ -44,7 +44,7 @@ const createRuleFixture = async (
 /** The `@ui-sdk/react` and `@ui-sdk/core` release the UI SDK plan targets. */
 const DEFAULT_UI_SDK_VERSION = "0.1.0-beta.24";
 const UI_SDK_FIXTURE_REACT_VERSION = "19.2.4";
-const UI_SDK_FIXTURE_TYPES_REACT_VERSION = "19.2.2";
+const UI_SDK_FIXTURE_TYPES_REACT_VERSION = "19.2.10";
 
 interface UiSdkFixtureOptions {
   /** Extra or overriding dependencies, such as `next` or `vite`. */

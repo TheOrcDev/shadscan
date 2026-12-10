@@ -6,8 +6,10 @@ import {
   AUDIT_REPORT_SCHEMA_VERSION,
   type AuditReport,
   AuditReportSchema,
+  runAudit,
 } from "../src/audit";
 import { discoverProject } from "../src/discovery";
+import { defaultRules } from "../src/rules/default-rules";
 import { scanProject } from "../src/scan";
 import { scanWorkspace } from "../src/scan-workspace";
 import {
@@ -432,8 +434,17 @@ describe("shadcn checks for UI SDK apps", () => {
       await fixture.write("src/App.tsx", APP_SOURCE);
     }
 
-    const shadcnReport = await scanProject(shadcnOnly.rootDir);
-    const uiSdkReport = await scanProject(withUiSdk.rootDir);
+    // The UI SDK rules (`requires: "ui-sdk"`) run only for the UI SDK app;
+    // every other rule must score both apps the same.
+    const sharedRules = defaultRules.filter(
+      (rule) => rule.requires !== "ui-sdk"
+    );
+    const shadcnReport = await runAudit(shadcnOnly.rootDir, {
+      rules: sharedRules,
+    });
+    const uiSdkReport = await runAudit(withUiSdk.rootDir, {
+      rules: sharedRules,
+    });
 
     expect(uiSdkReport.findings).toEqual(shadcnReport.findings);
     expect(uiSdkReport.warnings).toEqual(shadcnReport.warnings);

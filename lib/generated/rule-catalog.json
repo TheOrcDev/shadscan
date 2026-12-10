@@ -35,6 +35,18 @@
         "core"
       ],
       "category": "foundation",
+      "confidence": "low",
+      "description": "Checks that UI SDK apps declare @ui-sdk/react and @ui-sdk/core at the same version, with React 19 and, under TypeScript, @types/react 19.2.10 or newer.",
+      "id": "ui-sdk-packages-aligned",
+      "maxScore": 3,
+      "severity": "error",
+      "title": "UI SDK packages are aligned"
+    },
+    {
+      "adapters": [
+        "core"
+      ],
+      "category": "foundation",
       "confidence": "high",
       "description": "Checks whether the app has a parseable shadcn components.json.",
       "id": "shadcn-config-present",
@@ -797,5 +809,5 @@
       "title": "dialogs have accessible names"
     }
   ],
-  "rulesetVersion": "2026.12.48"
+  "rulesetVersion": "2026.12.49"
 }

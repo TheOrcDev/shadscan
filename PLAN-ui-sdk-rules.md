@@ -23,6 +23,14 @@ Sources are cited as:
   UI SDK.")` unless `project.uiSdk` is set, or the UI SDK index (I4) found
   `@ui-sdk/react` imports. A rule whose subject is absent (no primitives, no
   bridge) returns `notApplicable` with a specific message.
+  - **As built in slice 6.** Every UI SDK rule sets `requires: "ui-sdk"`
+    on its `AuditRule`. `shouldRunRule` skips such rules (and every
+    `agent-ready` rule) unless `isUiSdkProject` (`src/ui-sdk/applicability.ts`)
+    is true, so other reports gain no finding (D6). The predicate is
+    "declares `@ui-sdk/react`, directly or through a hoisting workspace
+    root", the same one `agent-ready` uses. Import detection isn't part of
+    it: the gate runs before any source is read. Each rule still returns
+    `notApplicable(UI_SDK_NOT_APPLICABLE_MESSAGE)` when called directly.
 - **Launch mode.** Every rule ships with `confidence: "low"`, which makes
   its fails advisories, until slice 12 promotes it. The "max" column is the
   score after promotion. Rules marked **unscored** keep `maxScore: 0`

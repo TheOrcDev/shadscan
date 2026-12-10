@@ -38,6 +38,19 @@ stable releases published under `latest`.
   lead the agent handoff, and the handoff suggests the upstream `ui-sdk`
   skill (`npx skills@latest add vercel-labs/ui --skill ui-sdk`) when there
   are any. `--fail-under` still gates the overall score.
+- The first UI SDK rules, in the Foundation category. Like the agent-ready
+  rules, they run only for projects that declare `@ui-sdk/react` (directly or
+  through a hoisting workspace root), so every other report gains no
+  findings. Each launches at low confidence: a fail is reported as an
+  advisory and doesn't lower the score until the rules are promoted after
+  burn-in.
+  - `ui-sdk-packages-aligned` checks that `@ui-sdk/react` and `@ui-sdk/core`
+    are both declared at the same exact version (a hoisted `@ui-sdk/core`
+    counts), that `react` and `react-dom` are 19 or newer, and, when the app
+    has a `tsconfig.json`, that `@types/react` is 19.2.10 or newer. A range
+    it can't compare (`workspace:*`, `catalog:`, `latest`), or a
+    `@ui-sdk/react` version outside the supported range, is an advisory that
+    names the declared and supported versions.
 
 ### Changed
 
@@ -60,9 +73,10 @@ stable releases published under `latest`.
   `shadcn-config-present` is not applicable for it. A project that has
   `components.json` (parseable or not) is checked as before, with or without
   UI SDK.
-- Advance the bundled ruleset to `2026.12.48` (from `2026.11.47`) for the
-  `shadcn-config-present` change above. Reports carry the new ruleset
-  version; scores change only for UI SDK apps without `components.json`.
+- Advance the bundled ruleset to `2026.12.49` (from `2026.11.47`) for the
+  `shadcn-config-present` change and the UI SDK rules above. Reports carry
+  the new ruleset version; scores change only for UI SDK apps without
+  `components.json`.
 
 ## 0.18.0 - 2026-12-01
 
