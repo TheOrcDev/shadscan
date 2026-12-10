@@ -47,6 +47,18 @@
         "core"
       ],
       "category": "foundation",
+      "confidence": "low",
+      "description": "Checks that UI SDK apps import @ui-sdk/react and @ui-sdk/core only from public entries, never a package root, internal or dist path.",
+      "id": "ui-sdk-public-entries-only",
+      "maxScore": 2,
+      "severity": "error",
+      "title": "UI SDK imports use public entries"
+    },
+    {
+      "adapters": [
+        "core"
+      ],
+      "category": "foundation",
       "confidence": "high",
       "description": "Checks whether the app has a parseable shadcn components.json.",
       "id": "shadcn-config-present",
@@ -809,5 +821,5 @@
       "title": "dialogs have accessible names"
     }
   ],
-  "rulesetVersion": "2026.12.49"
+  "rulesetVersion": "2026.12.50"
 }

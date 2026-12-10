@@ -16,7 +16,7 @@
   <a href="https://www.shadscan.com">Website</a> &middot;
   <a href="https://www.shadscan.com/scan">Scan a repository</a> &middot;
   <a href="https://www.shadscan.com/docs">Docs</a> &middot;
-  <a href="https://www.shadscan.com/docs">63 rules</a> &middot;
+  <a href="https://www.shadscan.com/docs">64 rules</a> &middot;
   <a href="https://www.shadscan.com/sponsors">Sponsor</a>
 </p>
 
@@ -156,7 +156,7 @@ blocked. Reports use the resolved origin as their target; human output also
 identifies the originally requested origin when it changed.
 
 This is separate from the default static source audit. It does not add a rule,
-score, or grade, and the 63-rule catalog and existing
+score, or grade, and the 64-rule catalog and existing
 `mobile-overflow-absent` advisory stay unchanged. Shadscan does not start or
 build the target app, and the command does not need a project directory.
 
@@ -235,14 +235,14 @@ configure Git, or add a Husky or native pre-commit hook.
 
 ## What It Checks
 
-The bundled ruleset contains 63 deterministic checks across six weighted
+The bundled ruleset contains 64 deterministic checks across six weighted
 categories. A seventh, Agent-ready UI, applies only to apps that declare
 `@ui-sdk/react` and has no rules yet; reports for other apps leave it out.
 
 | Category | Examples |
 | --- | --- |
 | Agent-ready UI | UI SDK apps only; rules are coming in later releases |
-| Foundation | shadcn config or aligned UI SDK packages, mounted theme provider, metadata, favicon, not-found and error boundaries |
+| Foundation | shadcn config or aligned UI SDK packages and entries, mounted theme provider, metadata, favicon, not-found and error boundaries |
 | Interaction | dark-mode and command-menu shortcuts, safe global hotkeys, mobile navigation, focus visibility |
 | States | loading and Suspense fallbacks, empty states, retryable errors, pending actions, mounted toasts |
 | Accessibility | names and labels, semantic controls, alt text, landmarks, live regions, keyboard and focus behavior |

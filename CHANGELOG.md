@@ -51,6 +51,15 @@ stable releases published under `latest`.
     it can't compare (`workspace:*`, `catalog:`, `latest`), or a
     `@ui-sdk/react` version outside the supported range, is an advisory that
     names the declared and supported versions.
+  - `ui-sdk-public-entries-only` checks every `@ui-sdk/react` and
+    `@ui-sdk/core` import, re-export and dynamic import (type-only ones
+    included) against the manifest's public entries. The `@ui-sdk/react`
+    package root, `internal/` paths, `dist/` paths and unlisted entries
+    fail, one evidence item per import, naming the public entry to use where
+    it can (`@ui-sdk/react/dist/components/select/index.js` becomes
+    `@ui-sdk/react/select`, and a part imported from the root maps to its
+    component's entry). An unlisted entry is an advisory instead when the
+    declared `@ui-sdk/react` version is outside the manifest's range.
 
 ### Changed
 
@@ -73,7 +82,7 @@ stable releases published under `latest`.
   `shadcn-config-present` is not applicable for it. A project that has
   `components.json` (parseable or not) is checked as before, with or without
   UI SDK.
-- Advance the bundled ruleset to `2026.12.49` (from `2026.11.47`) for the
+- Advance the bundled ruleset to `2026.12.50` (from `2026.11.47`) for the
   `shadcn-config-present` change and the UI SDK rules above. Reports carry
   the new ruleset version; scores change only for UI SDK apps without
   `components.json`.

@@ -16,7 +16,7 @@ interface ScanOptions {
   source?: ScanSource;
 }
 
-const BUNDLED_RULESET_VERSION = "2026.12.49";
+const BUNDLED_RULESET_VERSION = "2026.12.50";
 
 const toRunAuditOptions = (options: ScanOptions): RunAuditOptions => ({
   category: options.category,
