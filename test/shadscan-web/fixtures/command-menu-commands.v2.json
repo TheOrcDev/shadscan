@@ -1,0 +1,3 @@
+{
+  "sourceCommand": "npx --yes @shadscan/cli /path/to/app"
+}

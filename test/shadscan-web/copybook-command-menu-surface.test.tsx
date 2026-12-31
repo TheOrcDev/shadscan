@@ -30,7 +30,7 @@ interface CommandMenuFixture {
 const readFixture = (): CommandMenuFixture =>
   JSON.parse(
     readFileSync(
-      new URL("fixtures/command-menu-commands.v1.json", import.meta.url),
+      new URL("fixtures/command-menu-commands.v2.json", import.meta.url),
       "utf8"
     )
   ) as CommandMenuFixture;
@@ -63,9 +63,9 @@ const findElement = <P,>(
 };
 
 describe("command menu Copybook surface", () => {
-  it("renders the source command on the server byte-identically to the v1 fixture", async () => {
-    // Delete this v1 fixture check in the first PR that intentionally changes
-    // the command menu spelling (slice 5).
+  it("renders the source command on the server byte-identically to the v2 fixture", async () => {
+    // v2 is the canonical spelling per package manager (decision D2, slice 5).
+    // Update it in the PR that intentionally changes this copy.
     const fixture = readFixture();
     const { default: RootLayout } = await import("@/app/layout");
     const layoutTree = await RootLayout({ children: null });

@@ -9,7 +9,6 @@ placements:
   - site/command-menu
 params:
   packageManager: npm
-  style: canonical
   version: null
 embeds: []
 hash: sha256:31ebcace0a031238

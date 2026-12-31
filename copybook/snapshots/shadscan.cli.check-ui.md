@@ -9,7 +9,6 @@ placements:
   - site/command-menu
 params:
   packageManager: npm
-  style: canonical
   version: null
   url: http://localhost:3000
   route: null

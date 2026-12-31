@@ -162,6 +162,14 @@ stable releases published under `latest`.
   `shadcn-config-present` change and the UI SDK rules above. Reports carry
   the new ruleset version; scores change only for UI SDK apps without
   `components.json`.
+- The site now shows one `@shadscan/cli` command spelling per package
+  manager, the same ones the CLI prints in `verification.shadscanCommand`:
+  `npx --yes`, `pnpm dlx`, `yarn dlx --package @shadscan/cli shadscan`, and
+  `bunx`. The home page, the command menu, and the scan page's local scan
+  command now use `npx --yes` instead of `npx`; the docs' yarn commands drop
+  `--quiet`; and the Claude Code MCP command on the docs, in the README, and
+  in the MCP guide uses `npx --yes` instead of `npx -y`. This changes only
+  the site and repository docs, not the CLI.
 
 ## 0.18.0 - 2026-12-01
 

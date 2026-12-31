@@ -7,7 +7,6 @@ placements:
   - site/docs
 params:
   packageManager: npm
-  style: canonical
   version: null
   mode: "yes"
 embeds: []

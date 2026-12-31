@@ -152,7 +152,7 @@ to the `publish.yml` run that staged it.
 6. Run `npx --yes @shadscan/cli@<version> --version` and representative audits
    from a clean directory.
 7. Only after those checks pass, replace source-preview commands in public
-   documentation and product UI with `npx @shadscan/cli` or
+   documentation and product UI with `npx --yes @shadscan/cli` or
    `pnpm dlx @shadscan/cli` examples.
 8. Bump every exact pin that advertises a version to the new one. These go
    stale silently because nothing else references them: the CI example and
