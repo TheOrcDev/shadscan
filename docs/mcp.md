@@ -75,13 +75,14 @@ every call.
 | Input | Type | Meaning |
 |---|---|---|
 | `path` | string? | Directory to scan, relative to the first root. Default: the first root. |
-| `category` | enum? | One audit category (`foundation`, `interaction`, `states`, `accessibility`, `forms`, `production-polish`). |
+| `category` | enum? | One audit category (`agent-ready`, `foundation`, `interaction`, `states`, `accessibility`, `forms`, `production-polish`). |
 | `severity` | enum? | `error` or `warning`. |
 | `packageDir` | string? | One workspace package (monorepos). Unknown values fail with the list of valid ones. |
 | `full` | boolean? | Include the complete findings array, not just actionables. |
 
-The compact response (default) carries the score, grade, per-category
-counts, and actionables — each with `findingId`, `priority`, `scoreImpact`,
+The compact response (default) carries the score, grade, `agentReady` (the
+primary Agent-ready UI score and grade, or `null` when the project doesn't
+declare `@ui-sdk/react`), per-category counts, and actionables — each with `findingId`, `priority`, `scoreImpact`,
 `suggestedFix`, `acceptanceCriteria`, and its first evidence location. When
 more than 50 actionables match, the response keeps the 20 with the highest
 score impact and says so in `actionablesNote` — the server never truncates

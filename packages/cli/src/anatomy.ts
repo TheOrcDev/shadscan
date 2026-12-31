@@ -24,6 +24,10 @@ import {
   type ParsedSourceFile,
   visitJsxNodes,
 } from "./ast";
+import {
+  isShadcnUiModule,
+  isShadcnUiSourceFile,
+} from "./component-library/shadcn";
 
 const ICON_TAG_PATTERN = /(?:Icon$|^Icon(?:[A-Z0-9]|$)|^Spinner$)/;
 const COMPONENT_TAG_PATTERN = /^[A-Z]/;
@@ -68,31 +72,6 @@ interface AnatomyEvaluation {
   uncertainInstances: number;
   violation: AnatomyViolation | null;
 }
-
-const escapeModuleFile = (moduleFile: string): string =>
-  moduleFile.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-const isShadcnUiModule = (
-  moduleName: string,
-  uiAlias: string | undefined,
-  moduleFile: string
-): boolean => {
-  const uiPathPattern = new RegExp(
-    `(?:^|/)ui/(?:components/)?${escapeModuleFile(moduleFile)}$`
-  );
-  if (uiPathPattern.test(moduleName)) {
-    return true;
-  }
-
-  if (!uiAlias) {
-    return false;
-  }
-
-  const normalizedAlias = uiAlias.endsWith("/")
-    ? uiAlias.slice(0, -1)
-    : uiAlias;
-  return moduleName === `${normalizedAlias}/${moduleFile}`;
-};
 
 const collectUiModuleImports = (
   sourceFile: SourceFile,
@@ -203,11 +182,8 @@ const collectModuleExportNames = (
   files: readonly ParsedSourceFile[],
   moduleFile: string
 ): Set<string> | null => {
-  const modulePathPattern = new RegExp(
-    `(?:^|/)ui/(?:components/)?${escapeModuleFile(moduleFile)}\\.(?:tsx|jsx|ts|js)$`
-  );
   const moduleSource = files.find((file) =>
-    modulePathPattern.test(file.filePath)
+    isShadcnUiSourceFile(file.filePath, moduleFile)
   );
   if (!moduleSource) {
     return null;
@@ -690,6 +666,5 @@ export {
   collectUiModuleImports,
   evaluateComponentAnatomy,
   evaluateContainerContracts,
-  isShadcnUiModule,
   resolveUiTagName,
 };

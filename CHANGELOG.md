@@ -6,16 +6,170 @@ stable releases published under `latest`.
 
 ## Unreleased
 
+### Added
+
+- Discovery detects [UI SDK](https://ui-sdk.dev) (`@ui-sdk/react` and
+  `@ui-sdk/core`) from the package's dependencies, falling back to the
+  workspace root's `package.json` when a monorepo hoists them there. The
+  report gains an optional `uiSdk` object (`coreVersion` and `reactVersion`
+  are the declared ranges; `supported` says whether the rules know the
+  `@ui-sdk/react` version). It is present only for UI SDK projects, and a
+  workspace report carries it when any scanned package uses UI SDK.
+- The CLI ships a generated UI SDK manifest for the upcoming UI SDK rules:
+  every public `@ui-sdk/react` and `@ui-sdk/core` entry, and for each of the
+  55 shipped components its parts, Composition-tree parents, data slots and
+  attributes, and `agent` key, read from the docs and type declarations of
+  the pinned `@ui-sdk/react@0.1.0-beta.24`. A hand-curated overlay adds the
+  naming, secret-field and confirm facts the trees don't carry.
+  `pnpm docs:ui-sdk` regenerates it, and `pnpm docs:check` fails when it's
+  stale. No rules use it yet.
+- A new `agent-ready` category, "Agent-ready UI" (weight 40), comes first in
+  the category list and in `--category` for the CLI, MCP, the hosted API and
+  the GitHub Action. Its rules run only for projects that declare
+  `@ui-sdk/react` (see the UI SDK rules below). A project without
+  `@ui-sdk/react` gets no `agent-ready` entry in `categories` or
+  `scope.categories`, so its score, grade, findings and work items don't
+  change. A UI SDK project lists it as not applicable while its rules are in
+  burn-in.
+- Reports gain `agentReady`, the primary Agent-ready UI score and grade
+  (`{ "score", "grade" }`), scored from the `agent-ready` category alone. It is
+  `null` when the category doesn't apply, which is every project until the
+  agent-ready rules are promoted after burn-in. A workspace report pools it
+  across applications, as it does `score`. The MCP `scan` tool returns it
+  too. Agent-ready work items lead the agent handoff, and the handoff
+  suggests the upstream `ui-sdk` skill
+  (`npx skills@latest add vercel-labs/ui --skill ui-sdk`) when there are
+  any. `--fail-under` still gates the overall score.
+- The first UI SDK rules, in the Foundation and Agent-ready UI categories.
+  They run only for projects that declare `@ui-sdk/react` (directly or
+  through a hoisting workspace root), so every other report gains no
+  findings. Each launches at low confidence and stays out of the score until
+  the rules are promoted after burn-in: a fail is reported as an advisory
+  and doesn't lower the score, and a pass doesn't raise it
+  (`impactsScore: false` on every status), so the rules can't bias a UI SDK
+  app's score upward.
+  - `ui-sdk-packages-aligned` checks that `@ui-sdk/react` and `@ui-sdk/core`
+    are both declared at the same exact version (a hoisted `@ui-sdk/core`
+    counts), that `react` and `react-dom` are 19 or newer, and, when the app
+    has a `tsconfig.json`, that `@types/react` is 19.2.10 or newer. A range
+    it can't compare (`workspace:*`, `catalog:`, `latest`), or a
+    `@ui-sdk/react` version outside the supported range, is an advisory that
+    names the declared and supported versions.
+  - `ui-sdk-public-entries-only` checks every `@ui-sdk/react` and
+    `@ui-sdk/core` import, re-export and dynamic import (type-only ones
+    included) against the manifest's public entries. The `@ui-sdk/react`
+    package root, `internal/` paths, `dist/` paths and unlisted entries
+    fail, one evidence item per import, naming the public entry to use where
+    it can (`@ui-sdk/react/dist/components/select/index.js` becomes
+    `@ui-sdk/react/select`, and a part imported from the root maps to its
+    component's entry). An unlisted entry is an advisory instead when the
+    declared `@ui-sdk/react` version is outside the manifest's range.
+  - `ui-sdk-layer-css-imported` checks, for apps that render UI SDK
+    components, that `@ui-sdk/core/layer.css` (or `web.css`, which bundles
+    it) is imported. It looks in the global stylesheet (discovery's
+    stylesheet, or the one the root layout or entry module imports),
+    following its local `@import`s, and also accepts an import from
+    JavaScript. A missing import fails; one that comes after
+    `@import "tailwindcss"`, a project with no global stylesheet, and a CSS
+    Modules-only project are advisories.
+  - `ui-sdk-agent-context-present` (Agent-ready UI) checks that coding agents
+    are pointed at the UI SDK docs that match the installed version: an
+    `AGENTS.md`, `CLAUDE.md`, Cursor rule or Copilot instructions file, in the
+    package or the workspace root, that mentions
+    `node_modules/@ui-sdk/react/docs/llms.txt`, or the `ui-sdk` skill
+    installed under `.agents/skills`, `.claude/skills` or in
+    `skills-lock.json`. One that mentions UI SDK but points elsewhere (the
+    online docs) is an advisory; no agent context fails, and the remediation
+    quotes the upstream Quick Start note and skill command.
+  - `ui-sdk-controls-named` (Agent-ready UI) checks that every rendered UI
+    SDK control has the accessible name agents find it by. Buttons,
+    triggers and toggles need visible text or `aria-label`; items and tabs
+    need visible text (`aria-label` on an item is ignored, so an item named
+    only by it fails); form controls need a `FieldLabel` in their own
+    `Field`, their label part (`SelectLabel`), a named inner part
+    (`SliderThumb`, `NumberInputControl`), a `Label` or `<label>` around or
+    pointing at them, or `aria-label`; dialog, alert dialog and drawer
+    content needs its title part or `aria-label`; a `TabsList` needs
+    `aria-label`; and a `createParts` root whose role is a group
+    (`radiogroup`, `toolbar`, …) needs `aria-label`. Dynamic text
+    (`{t("save")}`) counts as a name. Controls marked `data-agent-hidden`
+    or `aria-hidden` are skipped. A spread, a `render` function, children
+    that are a function of state, or a component child whose text can't be
+    read is an advisory that names the boundary.
+  - `ui-sdk-controls-are-parts` (Agent-ready UI) flags native `button`,
+    `input` (except `type="hidden"`), `textarea` and `select` elements, and
+    a bare `FieldControl`, in files that render `@ui-sdk/react` components
+    and the components they mount: agents only see UI SDK parts. A native
+    element passed as a part's `render` element (or returned by its
+    `render` function) is fine. The fail gives the count and the first 5,
+    each naming the part to use (`<input type="checkbox">` becomes
+    `Checkbox`). Controls that all sit inside `data-agent-hidden` are an
+    advisory, since hiding them is deliberate.
+  - `ui-sdk-labels-unambiguous` (Agent-ready UI) compares the static names
+    of UI SDK controls rendered by the same component (items only within
+    their own list): lowercased, without accents, split into words. A pair
+    where one name holds every word of the other fails ("Tip" and "Custom
+    tip", or a "Water the plants" button and a "Done today: Water the
+    plants" checkbox), since a label matches every label that holds its
+    words. A trigger and the controls inside the overlay it opens, controls
+    in two different overlays, a control and the parts inside it, and parts
+    owned by their component's entry (number-input steppers, the password
+    toggle) aren't compared. Collisions in `.map` rows, or between controls
+    in differently labelled sections (two "Name" fields under "Billing" and
+    "Shipping"), are advisories. Dialog content, tab lists and group roots
+    aren't compared.
+  - `ui-sdk-overlays-addressable` (Agent-ready UI) fails a `Dialog` or
+    `AlertDialog` with several triggers (inside it, sharing its
+    `controller`, or one per `.map` row) whose content has no
+    `keepMounted`; a `MenuTrigger` rendered per row, in its own `Menu`,
+    whose name is the same in every row; a `Tooltip` shared by several
+    triggers without `aria-label`; an `Avatar` without `role="img"` and
+    `aria-label` (unless `aria-hidden`); and an `Accordion` with two or more
+    written `AccordionItem`s and no `aria-label`. A `Menu` shared between
+    rows, dialog content rendered by another component, and a spread that
+    may set the name are advisories.
+  - `ui-sdk-links-pressable` (Agent-ready UI, info) applies once the app
+    creates an agent bridge (`createAgent`). It reports how many `<a href>`
+    and router links (`next/link`, React Router, TanStack Router) in files
+    that render UI SDK components are a part's `render` element, which
+    agents can press, and lists the ones in the app's navigation (`nav`,
+    Navigation Menu, Menubar, Toolbar, Pagination) or used as a primary call
+    to action (in a dialog, drawer, popover or card) that aren't. Links in
+    prose or in a `<footer>` never count against it.
+
 ### Changed
 
+- The JSON report schema version is now 11 for the required `agentReady`
+  field and the `agent-ready` category above. A report for a project without
+  UI SDK differs from schema 9 only in `schemaVersion`, `rulesetVersion` and
+  `agentReady: null`.
+- The JSON report schema version was 10 for the optional `uiSdk` field
+  above. Reports for projects without UI SDK are otherwise unchanged, and the
+  GitHub Action (which reads `score` and `grade`) is unaffected. The hosted
+  API's OpenAPI document gains `uiSdk` and now lists every framework adapter
+  in `framework.adapter`.
+- `uiSdk.supported` now comes from the manifest's supported range,
+  `>=0.1.0-beta.24 <0.1.0`: this beta and later prereleases of 0.1.0. A
+  declared `@ui-sdk/react` range that can't reach it (such as
+  `0.1.0-beta.20`) reports `false`; one that isn't a semver range
+  (`workspace:*`, `catalog:`, `latest`) still reports `true`.
+- A UI SDK app without `components.json` is no longer told to add shadcn
+  config: discovery drops the "components.json was not found" warning and
+  `shadcn-config-present` is not applicable for it. A project that has
+  `components.json` (parseable or not) is checked as before, with or without
+  UI SDK.
+- Advance the bundled ruleset to `2026.12.57` (from `2026.11.47`) for the
+  `shadcn-config-present` change and the UI SDK rules above. Reports carry
+  the new ruleset version; scores change only for UI SDK apps without
+  `components.json`.
 - The site now shows one `@shadscan/cli` command spelling per package
   manager, the same ones the CLI prints in `verification.shadscanCommand`:
   `npx --yes`, `pnpm dlx`, `yarn dlx --package @shadscan/cli shadscan`, and
   `bunx`. The home page, the command menu, and the scan page's local scan
   command now use `npx --yes` instead of `npx`; the docs' yarn commands drop
   `--quiet`; and the Claude Code MCP command on the docs, in the README, and
-  in the MCP guide uses `npx --yes` instead of `npx -y`. The published CLI is
-  unchanged.
+  in the MCP guide uses `npx --yes` instead of `npx -y`. This changes only
+  the site and repository docs, not the CLI.
 
 ## 0.18.0 - 2026-12-01
 

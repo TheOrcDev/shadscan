@@ -33,6 +33,10 @@ Biome (the underlying engine) provides robust linting and formatting. Most issue
   - `lib/copybook/prompts/pre-commit.ts`: the `/docs` pre-commit skill agent prompt and `AGENTS.md` project rule.
 - The CLI's agent handoff stays in `packages/cli/src/render-agent-prompt.ts` (the published CLI never imports Copybook). `copybook/definitions/cli-handoff.ts` snapshots it from the fixture report in `packages/cli/test/fixtures/prompt-report.ts`, so changing the handoff text or the report fields it serializes means re-running `pnpm copybook:snapshot`, and bumping `AGENT_PROMPT_VERSION` when the contract changes.
 - After changing a definition, run `pnpm copybook:snapshot` and commit the `copybook/snapshots` diff. Never edit snapshots by hand; `pnpm copybook:check` must pass.
+- Agent prompt evals (`pnpm copybook:eval`) live in `copybook/verify` with sandbox apps in `copybook/evals/templates` (see `docs/copybook-evals.md`):
+  - Run them only on Warchief, from a Claude Hub thread, in a disposable git worktree. Never in the main checkout, on the Mac, or in GitHub Actions.
+  - The agent under test is Claude Code on Opus 5.5 via `hubClaudeCode()`. Never add an API key or pass `ANTHROPIC_API_KEY`, and never print the hub's `settings.json` or key helper output.
+  - The templates fail a shadscan rule on purpose and store manifests as `package.template.json` so this repo's own scans skip them. Don't rename them to `package.json` or "fix" the failing rule.
 - Reference: `https://copybook.dev/llms.txt`. Plan and status: `PLAN-copybook.md`.
 
 ---

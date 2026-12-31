@@ -35,7 +35,7 @@ const SCANNER_TRACE_EXCLUDES = [
   "./CHANGELOG.md",
   "./CONTRIBUTING.md",
   "./LICENSE.md",
-  "./PLAN-copybook.md",
+  "./PLAN-*.md",
   "./README.md",
   "./SECURITY.md",
   "./action.yml",

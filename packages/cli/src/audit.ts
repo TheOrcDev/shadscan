@@ -9,9 +9,12 @@ import {
   discoverProject,
   type FrameworkAdapter,
   type ProjectDiscovery,
+  type UiSdkDiscovery,
 } from "./discovery";
+import { isUiSdkProject } from "./ui-sdk/applicability";
 
 const AUDIT_CATEGORIES = [
+  "agent-ready",
   "foundation",
   "interaction",
   "states",
@@ -20,7 +23,13 @@ const AUDIT_CATEGORIES = [
   "production-polish",
 ] as const;
 
-const AUDIT_REPORT_SCHEMA_VERSION = 9 as const;
+/**
+ * The primary category. It applies only to projects that use UI SDK (D6):
+ * everywhere else it runs no rules and is left out of the report, so those
+ * reports are unchanged by its existence.
+ */
+const AGENT_READY_CATEGORY = "agent-ready" as const;
+const AUDIT_REPORT_SCHEMA_VERSION = 11 as const;
 const ENGINE_VERSION = packageJson.version;
 const CUSTOM_RULESET_VERSION = "custom";
 const WINDOWS_ABSOLUTE_PATH_PATTERN = /^[a-zA-Z]:[\\/]/;
@@ -29,6 +38,10 @@ const CATEGORY_DETAILS = {
   accessibility: {
     title: "Accessibility",
     weight: 20,
+  },
+  "agent-ready": {
+    title: "Agent-ready UI",
+    weight: 40,
   },
   forms: {
     title: "Forms and Data Entry",
@@ -97,6 +110,13 @@ interface AuditRuleResult {
   status: AuditRuleStatus;
 }
 
+/**
+ * What a project must use for a rule to run. `ui-sdk` rules are skipped,
+ * adding no finding, for projects that don't use UI SDK (`isUiSdkProject`),
+ * so the reports of every other project are unchanged by them (D6).
+ */
+type AuditRuleRequirement = "ui-sdk";
+
 interface AuditRule {
   adapters: AuditRuleAdapter[];
   category: AuditCategory;
@@ -104,6 +124,7 @@ interface AuditRule {
   description: string;
   id: string;
   maxScore: number;
+  requires?: AuditRuleRequirement;
   run: (context: AuditContext) => Promise<AuditRuleResult> | AuditRuleResult;
   severity: AuditSeverity;
   title: string;
@@ -205,8 +226,23 @@ interface AgentHandoff {
   workItems: AgentWorkItem[];
 }
 
+/**
+ * The primary score: the `agent-ready` category on its own, scored and
+ * graded the same way as the overall score.
+ */
+interface AgentReadyHeadline {
+  grade: AuditGrade;
+  score: number;
+}
+
 interface AuditReport {
   agentHandoff: AgentHandoff;
+  /**
+   * Null when the `agent-ready` category doesn't apply to the project, or
+   * when none of its rules affected the score (as `score` is null when no
+   * rule does).
+   */
+  agentReady: AgentReadyHeadline | null;
   categories: AuditCategoryScore[];
   coverage: {
     source: ProjectDiscovery["sourceCoverage"];
@@ -231,6 +267,11 @@ interface AuditReport {
     "confidence" | "configPath" | "style"
   >;
   source: ScanSource;
+  /**
+   * Present only when the project declares `@ui-sdk/react` or
+   * `@ui-sdk/core`, so reports for every other project are unchanged.
+   */
+  uiSdk?: UiSdkDiscovery | null;
   versions: ProjectDiscovery["versions"];
   warnings: string[];
   /** Populated only by a workspace scan; null for a single-package scan. */
@@ -365,6 +406,12 @@ const WorkspaceReportSchema = z.object({
 
 const AuditReportSchema = z.object({
   agentHandoff: AgentHandoffSchema,
+  agentReady: z
+    .object({
+      grade: z.enum(["A", "B", "C", "D", "F"]),
+      score: z.number().min(0).max(100),
+    })
+    .nullable(),
   categories: z.array(
     z.object({
       applicable: z.boolean(),
@@ -418,6 +465,14 @@ const AuditReportSchema = z.object({
     kind: ScanSourceKindSchema,
     revision: z.string().min(1).nullable(),
   }),
+  uiSdk: z
+    .object({
+      coreVersion: z.string().nullable(),
+      reactVersion: z.string().nullable(),
+      supported: z.boolean(),
+    })
+    .nullable()
+    .optional(),
   versions: z.object({
     astro: z.string().nullable(),
     inertia: z.string().nullable(),
@@ -512,6 +567,26 @@ const normalizeFindingPaths = (
     evidence: normalizeEvidencePaths(finding.evidence, rootDir),
   }));
 
+/**
+ * D6: `agent-ready` applies exactly when the UI SDK rules do: the project
+ * declares `@ui-sdk/react` (directly, or through a hoisting workspace root).
+ */
+const isAgentReadyApplicable = (project: ProjectDiscovery): boolean =>
+  isUiSdkProject(project);
+
+/** UI SDK rules: `requires: "ui-sdk"`, or any rule in `agent-ready`. */
+const isUiSdkRule = (rule: AuditRule): boolean =>
+  rule.requires === "ui-sdk" || rule.category === AGENT_READY_CATEGORY;
+
+/**
+ * A UI SDK rule ships with `confidence: "low"` until the slice 12 burn-in
+ * promotes it. Low confidence already turns its fails into advisories, which
+ * don't count, so its passes mustn't count either: otherwise the rule could
+ * only ever raise a UI SDK app's score. It never impacts the score.
+ */
+const isBurnInRule = (rule: AuditRule): boolean =>
+  rule.confidence === "low" && isUiSdkRule(rule);
+
 const shouldRunRule = ({
   category,
   project,
@@ -522,6 +597,15 @@ const shouldRunRule = ({
   rule: AuditRule;
 }): boolean => {
   if (category && rule.category !== category) {
+    return false;
+  }
+
+  /**
+   * Gated here rather than in each rule, so neither an `agent-ready` rule nor
+   * a UI SDK rule in another category ever adds a not-applicable finding to
+   * the report of a project without UI SDK.
+   */
+  if (isUiSdkRule(rule) && !isUiSdkProject(project)) {
     return false;
   }
 
@@ -548,7 +632,10 @@ const normalizeFinding = (
   const advisoryFail = result.status === "fail" && confidence === "low";
   const status: AuditRuleStatus = advisoryFail ? "advisory" : result.status;
   const impactsScore =
-    rule.maxScore > 0 && status !== "advisory" && status !== "not-applicable";
+    rule.maxScore > 0 &&
+    !isBurnInRule(rule) &&
+    status !== "advisory" &&
+    status !== "not-applicable";
   const maxScore = status === "not-applicable" ? 0 : rule.maxScore;
   const score = (() => {
     if (status === "pass" || status === "advisory") {
@@ -576,8 +663,36 @@ const normalizeFinding = (
   };
 };
 
-const getCategoryScores = (findings: AuditFinding[]): AuditCategoryScore[] =>
-  AUDIT_CATEGORIES.map((category) => {
+/**
+ * Every other category is always listed, applicable or not. `agent-ready` is
+ * listed only when it applies to the project, was asked for with
+ * `--category`, or produced findings (a pooled workspace report), so the
+ * report of a project without UI SDK is unchanged by the category existing.
+ */
+const getReportedCategories = ({
+  category,
+  findings,
+  project,
+}: {
+  category?: AuditCategory;
+  findings: AuditFinding[];
+  project: ProjectDiscovery;
+}): AuditCategory[] => {
+  const reportsAgentReady =
+    category === AGENT_READY_CATEGORY ||
+    isAgentReadyApplicable(project) ||
+    findings.some((finding) => finding.category === AGENT_READY_CATEGORY);
+
+  return AUDIT_CATEGORIES.filter(
+    (id) => reportsAgentReady || id !== AGENT_READY_CATEGORY
+  );
+};
+
+const getCategoryScores = (
+  findings: AuditFinding[],
+  reportedCategories: readonly AuditCategory[]
+): AuditCategoryScore[] =>
+  reportedCategories.map((category) => {
     const categoryFindings = findings.filter(
       (finding) => finding.category === category
     );
@@ -627,6 +742,28 @@ const getTotalScore = (categories: AuditCategoryScore[]): number | null => {
 
   return Math.round((weightedScore / activeWeight) * 100);
 };
+
+/**
+ * Scored from the `agent-ready` category alone. A workspace report pools its
+ * applications' findings before this runs, so its headline is the pooled
+ * agent-ready score, exactly as its overall score is the pooled score.
+ */
+const getAgentReadyHeadline = (
+  categories: AuditCategoryScore[]
+): AgentReadyHeadline | null => {
+  const score = getTotalScore(
+    categories.filter((category) => category.id === AGENT_READY_CATEGORY)
+  );
+
+  return score === null ? null : { grade: getGrade(score), score };
+};
+
+/**
+ * Agent-ready work leads the handoff, ahead of priority, because it feeds the
+ * primary score. Every other work item keeps its existing relative order.
+ */
+const getCategoryPriority = (categories: readonly AuditCategory[]): number =>
+  categories.includes(AGENT_READY_CATEGORY) ? 0 : 1;
 
 const PRIORITY_ORDER: Record<ActionablePriority, number> = {
   P0: 0,
@@ -1129,6 +1266,8 @@ const createScopedWorkItems = (
 
   return workItems.sort(
     (left, right) =>
+      getCategoryPriority(left.categories) -
+        getCategoryPriority(right.categories) ||
       PRIORITY_ORDER[left.priority] - PRIORITY_ORDER[right.priority] ||
       DISPOSITION_ORDER[left.disposition] -
         DISPOSITION_ORDER[right.disposition] ||
@@ -1196,6 +1335,18 @@ const getSuggestedSkills = ({
 
   if (needsRegressionThinking) {
     skills.add("tdd");
+  }
+
+  /**
+   * The upstream UI SDK skill, installed with
+   * `npx skills@latest add vercel-labs/ui --skill ui-sdk`.
+   */
+  if (
+    actionables.some(
+      (actionable) => actionable.category === AGENT_READY_CATEGORY
+    )
+  ) {
+    skills.add("ui-sdk");
   }
 
   return [...skills];
@@ -1327,7 +1478,12 @@ const createAuditReport = ({
   workspace?: WorkspaceReport | null;
 }): AuditReport => {
   const normalizedFindings = normalizeFindingPaths(findings, project.rootDir);
-  const categories = getCategoryScores(normalizedFindings);
+  const reportedCategories = getReportedCategories({
+    category,
+    findings: normalizedFindings,
+    project,
+  });
+  const categories = getCategoryScores(normalizedFindings, reportedCategories);
   const score = getTotalScore(categories);
   const grade = score === null ? null : getGrade(score);
   const report: AuditReport = {
@@ -1338,6 +1494,7 @@ const createAuditReport = ({
       project,
       score,
     }),
+    agentReady: getAgentReadyHeadline(categories),
     categories,
     coverage: {
       source: project.sourceCoverage,
@@ -1354,7 +1511,7 @@ const createAuditReport = ({
     schemaVersion: AUDIT_REPORT_SCHEMA_VERSION,
     score,
     scope: {
-      categories: category ? [category] : [...AUDIT_CATEGORIES],
+      categories: category ? [category] : reportedCategories,
     },
     shadcn: {
       confidence: project.shadcn.confidence,
@@ -1365,6 +1522,7 @@ const createAuditReport = ({
       style: project.shadcn.style,
     },
     source,
+    ...(project.uiSdk ? { uiSdk: project.uiSdk } : {}),
     versions: project.versions,
     warnings: project.warnings,
     workspace: workspace ?? null,
@@ -1505,6 +1663,7 @@ export type {
   ActionablePriority,
   AgentActionable,
   AgentHandoff,
+  AgentReadyHeadline,
   AgentVerification,
   AgentWorkItem,
   AuditCategory,
@@ -1515,6 +1674,7 @@ export type {
   AuditReport,
   AuditRule,
   AuditRuleAdapter,
+  AuditRuleRequirement,
   AuditRuleResult,
   AuditRuleStatus,
   AuditSeverity,
@@ -1526,6 +1686,7 @@ export type {
   WorkspaceReportProject,
 };
 export {
+  AGENT_READY_CATEGORY,
   AUDIT_CATEGORIES,
   AUDIT_REPORT_SCHEMA_VERSION,
   AuditReportSchema,
@@ -1533,6 +1694,7 @@ export {
   CATEGORY_DETAILS,
   createAuditReport,
   ENGINE_VERSION,
+  getCategoryPriority,
   getGrade,
   runAudit,
 };

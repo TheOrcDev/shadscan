@@ -66,45 +66,51 @@ export default function RulesPage() {
                   </span>
                 </AccordionTrigger>
                 <AccordionContent>
-                  <ul className="grid gap-3 sm:grid-cols-2 sm:gap-4">
-                    {categoryRules.map((rule) => (
-                      <li className="min-w-0" key={rule.id}>
-                        <article
-                          aria-labelledby={`${rule.id}-title`}
-                          className="flex h-full scroll-mt-6 flex-col border border-border p-4"
-                          data-rule-id={rule.id}
-                          id={rule.id}
-                        >
-                          <h3
-                            className="font-heading font-medium text-base"
-                            id={`${rule.id}-title`}
+                  {categoryRules.length === 0 ? (
+                    <p className="text-muted-foreground text-sm leading-6">
+                      No rules yet.
+                    </p>
+                  ) : (
+                    <ul className="grid gap-3 sm:grid-cols-2 sm:gap-4">
+                      {categoryRules.map((rule) => (
+                        <li className="min-w-0" key={rule.id}>
+                          <article
+                            aria-labelledby={`${rule.id}-title`}
+                            className="flex h-full scroll-mt-6 flex-col border border-border p-4"
+                            data-rule-id={rule.id}
+                            id={rule.id}
                           >
-                            <a
-                              className="underline-offset-4 hover:underline"
-                              href={`#${rule.id}`}
+                            <h3
+                              className="font-heading font-medium text-base"
+                              id={`${rule.id}-title`}
                             >
-                              {rule.title}
-                            </a>
-                          </h3>
-                          <p className="mt-2 flex-1 text-muted-foreground text-sm leading-6">
-                            {rule.description}
-                          </p>
-                          <div className="mt-3 flex flex-wrap items-center gap-2">
-                            <Badge variant="outline">{rule.confidence}</Badge>
-                            {rule.maxScore === 0 ||
-                            rule.confidence === "low" ? (
-                              <Badge variant="secondary">Advisory</Badge>
-                            ) : (
-                              <Badge variant="secondary">
-                                {rule.maxScore}{" "}
-                                {rule.maxScore === 1 ? "point" : "points"}
-                              </Badge>
-                            )}
-                          </div>
-                        </article>
-                      </li>
-                    ))}
-                  </ul>
+                              <a
+                                className="underline-offset-4 hover:underline"
+                                href={`#${rule.id}`}
+                              >
+                                {rule.title}
+                              </a>
+                            </h3>
+                            <p className="mt-2 flex-1 text-muted-foreground text-sm leading-6">
+                              {rule.description}
+                            </p>
+                            <div className="mt-3 flex flex-wrap items-center gap-2">
+                              <Badge variant="outline">{rule.confidence}</Badge>
+                              {rule.maxScore === 0 ||
+                              rule.confidence === "low" ? (
+                                <Badge variant="secondary">Advisory</Badge>
+                              ) : (
+                                <Badge variant="secondary">
+                                  {rule.maxScore}{" "}
+                                  {rule.maxScore === 1 ? "point" : "points"}
+                                </Badge>
+                              )}
+                            </div>
+                          </article>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </AccordionContent>
               </AccordionItem>
             );

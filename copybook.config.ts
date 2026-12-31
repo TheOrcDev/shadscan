@@ -5,6 +5,11 @@ import { defineConfig } from "@copybook/cli";
 // never by hand. See PLAN-copybook.md and https://copybook.dev/llms.txt.
 export default defineConfig({
   content: ["lib/copybook/**/*.ts", "copybook/definitions/**/*.ts"],
+  // Copybook-engine evals (`pnpm copybook:eval`). Agents, trials (3), and the
+  // per-trial spend cap ($2) live in copybook/verify/agents.ts
+  // (evalAgents, EVAL_DEFAULTS); Copybook's config only takes the globs.
+  // Evals run on Warchief only; see docs/copybook-evals.md.
+  verify: ["copybook/verify/**/*.verify.ts"],
   placements: {
     "site/home/get-started": { route: "/" },
     "site/docs": { route: "/docs" },

@@ -200,6 +200,7 @@ const scanTool = async (
   return {
     ...VERSIONS,
     actionables: capped.map(toActionableSummary),
+    agentReady: report.agentReady,
     actionablesNote:
       capped.length < filtered.length
         ? `${filtered.length} actionables matched; returning the ${capped.length} with the highest score impact. Filter by category, severity, or packageDir to see the rest.`

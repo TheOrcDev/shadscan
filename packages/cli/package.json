@@ -50,6 +50,8 @@
     "build": "tsup",
     "docs:rules": "node --import tsx scripts/generate-rule-catalog.ts",
     "docs:rules:check": "node --import tsx scripts/generate-rule-catalog.ts --check",
+    "docs:ui-sdk": "node --import tsx scripts/generate-ui-sdk-manifest.ts",
+    "docs:ui-sdk:check": "node --import tsx scripts/generate-ui-sdk-manifest.ts --check",
     "prepack": "pnpm build",
     "release:check": "node scripts/check-release.mjs",
     "presmoke": "pnpm build",
@@ -72,6 +74,8 @@
   "devDependencies": {
     "@modelcontextprotocol/sdk": "1.30.0",
     "@types/node": "26.3.0",
+    "@ui-sdk/core": "0.1.0-beta.24",
+    "@ui-sdk/react": "0.1.0-beta.24",
     "commander": "15.0.0",
     "execa": "10.0.1",
     "tsup": "8.5.1",

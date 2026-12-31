@@ -587,6 +587,7 @@ const OPENAPI_DOCUMENT = {
         additionalProperties: false,
         required: [
           "agentHandoff",
+          "agentReady",
           "categories",
           "coverage",
           "durationMs",
@@ -608,7 +609,28 @@ const OPENAPI_DOCUMENT = {
         ],
         properties: {
           agentHandoff: { $ref: "#/components/schemas/AgentHandoff" },
+          agentReady: {
+            description:
+              "The primary Agent-ready UI score: the agent-ready category scored on its own. Null when the category doesn't apply (the project doesn't declare @ui-sdk/react) or none of its rules affected the score.",
+            oneOf: [
+              {
+                type: "object",
+                additionalProperties: false,
+                required: ["grade", "score"],
+                properties: {
+                  grade: {
+                    enum: ["A", "B", "C", "D", "F"],
+                    type: "string",
+                  },
+                  score: { maximum: 100, minimum: 0, type: "number" },
+                },
+              },
+              { type: "null" },
+            ],
+          },
           categories: {
+            description:
+              "Every category, applicable or not, except agent-ready, which is listed only when it applies to the project or was requested with category.",
             items: { $ref: "#/components/schemas/AuditCategoryScore" },
             type: "array",
           },
@@ -636,10 +658,14 @@ const OPENAPI_DOCUMENT = {
             properties: {
               adapter: {
                 enum: [
+                  "astro-react",
                   "generic-react",
+                  "laravel-inertia-react",
                   "next-app-router",
                   "next-hybrid-router",
                   "next-pages-router",
+                  "react-router-framework",
+                  "tanstack-start",
                   "vite-react",
                 ],
                 type: "string",
@@ -696,6 +722,18 @@ const OPENAPI_DOCUMENT = {
             },
           },
           source: { $ref: "#/components/schemas/ScanSource" },
+          uiSdk: {
+            description:
+              "Present only when the project declares @ui-sdk/react or @ui-sdk/core. Versions are the declared ranges.",
+            type: "object",
+            additionalProperties: false,
+            required: ["coreVersion", "reactVersion", "supported"],
+            properties: {
+              coreVersion: { type: ["string", "null"] },
+              reactVersion: { type: ["string", "null"] },
+              supported: { type: "boolean" },
+            },
+          },
           versions: {
             type: "object",
             additionalProperties: false,

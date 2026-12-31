@@ -84,6 +84,7 @@ const createReport = (): AuditReport => ({
       },
     ],
   },
+  agentReady: null,
   categories: [
     {
       applicable: true,

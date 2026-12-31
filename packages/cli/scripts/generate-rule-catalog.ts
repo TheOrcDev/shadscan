@@ -55,6 +55,7 @@ const findStaleAdvertisedCounts = async (): Promise<string[]> => {
 
 const CATEGORY_TITLES = {
   accessibility: "Accessibility",
+  "agent-ready": "Agent-ready UI",
   forms: "Forms and Data Entry",
   foundation: "Foundation",
   interaction: "Interaction",
@@ -82,9 +83,14 @@ const renderRuleRow = (rule: RuleCatalogEntry): string =>
 
 const renderCategory = (category: AuditCategory): string => {
   const rules = RULE_CATALOG.filter((rule) => rule.category === category);
+  const heading = `## ${CATEGORY_TITLES[category]} (${rules.length})`;
+
+  if (rules.length === 0) {
+    return [heading, "", "No rules yet.", ""].join("\n");
+  }
 
   return [
-    `## ${CATEGORY_TITLES[category]} (${rules.length})`,
+    heading,
     "",
     "| Rule | What it checks | Confidence | Score behavior | Adapters |",
     "| --- | --- | --- | --- | --- |",
@@ -103,6 +109,8 @@ const renderCatalog = (): string =>
     "Raw rule points are normalized inside each weighted category to produce the 100-point score. Low-confidence failures and zero-point rules are advisories: they appear in the report but do not lower the score.",
     "",
     "Rules only run for matching adapters. A rule can also return `not-applicable` when the relevant UI surface is absent; non-applicable rules are excluded from scoring.",
+    "",
+    "Agent-ready UI rules run only for projects that declare `@ui-sdk/react`. Other projects run none of them, and their reports leave the category out.",
     "",
     ...AUDIT_CATEGORIES.map(renderCategory),
   ].join("\n");
